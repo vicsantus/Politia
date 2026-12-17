@@ -37,10 +37,14 @@ export function App() {
       const m = e.data;
       if (m.type === 'world') {
         setData({ seed: m.seed, geometry: m.geometry, world: m.world });
+        setSeedText(String(m.seed));
         setPlayerId(m.playerId);
         setSelected(m.playerId);
         setError('');
-      } else if (m.type === 'clock') setClock(m.clock);
+      } else if (m.type === 'snapshot') {
+        setClock(m.clock);
+        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries } });
+      }
       else if (m.type === 'saves') setSaves(m.saves);
       else setError(m.message);
     };

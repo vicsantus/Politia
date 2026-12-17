@@ -1,3 +1,4 @@
+import { treasury } from '../engine/systems/state.ts';
 import type { World } from '../engine/types.ts';
 import { ARCH, COLONY, CURRENCY, fmt } from './text.ts';
 
@@ -10,7 +11,8 @@ export function CountryCard({ world, id }: { world: World; id: number }) {
     ['PIB per capita', `US$ ${fmt(c.gdpPerCap)} (PPC 2021)`],
     ['Províncias', String(provinces)],
     ['Moeda', CURRENCY[c.currency] + (c.centralBank ? ' + Banco Central' : '')],
-    ['Dívida pública', `${c.debtPct}% do PIB`],
+    ['Receita do Tesouro', `${fmt(treasury(c), 1)}% do PIB`],
+    ['Dívida pública', `${fmt(c.debtPct)}% do PIB`],
   ];
   if (c.metropole >= 0) {
     rows.push(['Metrópole', world.countries[c.metropole].name], ['Tipo de colônia', COLONY[c.colonyType!]]);

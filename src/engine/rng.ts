@@ -29,3 +29,6 @@ export function shuffle<T>(r: Rng, a: T[]): T[] {
   }
   return a;
 }
+
+/** Normal padrão (Box–Muller; consome 2 sorteios). */
+export const normal = (r: Rng) => Math.sqrt(-2 * Math.log(1 - r.next())) * Math.cos(2 * Math.PI * r.next());

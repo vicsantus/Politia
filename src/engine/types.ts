@@ -1,5 +1,6 @@
 // v2: geografia com margem de mar; saves v1 apontam para polígonos que não existem mais
-export const SCHEMA_VERSION = 2;
+// v3: economia orgânica, tesouro, classes e eixos de regime (Fase 2a)
+export const SCHEMA_VERSION = 3;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
@@ -22,6 +23,54 @@ export interface Province {
   plantation: number; // 0–1, aptidão
   settlerMortality: number; // mortes por 1.000 colonos/ano (B4)
   pop: number; // milhões
+}
+
+/** Instrumentos fiscais da Era 0 (A1). O dízimo vai para a Igreja, não para o Tesouro. */
+export type Tax = 'land' | 'tithe' | 'customs' | 'excise';
+/** Alavancas −/+ (alíquotas e gastos, em p.p. do PIB ou da base). */
+export type LeverId = Tax | 'army' | 'cadastre';
+export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy';
+
+/** Vetor contínuo de 9 eixos (doc 2, Tabela B3.1), todos 0–1. */
+export interface Axes { pol: number; lib: number; leg: number; pers: number; mil: number; part: number; cler: number; olig: number; her: number }
+
+/** Tabela A3.1. Fixos até o CCMPP e a migração da Fase 3. */
+export interface Demo { urban: number; literacy: number; tfr: number; e0: number; gini: number }
+
+/** Economia orgânica (B1). Y em milhões de US$ PPC 2021 por ano. */
+export interface Econ {
+  x: number; // terra arável efetiva X_eff
+  aAgr: number;
+  aMan: number;
+  agrLabor: number; // fração do trabalho no campo
+  kMerc: number; // capital mercantil, milhões de US$
+  hArt: number; // capital humano artesanal
+  kappa: number; // calibra WR = κ·salário agrário/730
+  yAgr: number;
+  yMan: number;
+  yMerc: number;
+  harvest: number; // choque de safra do ano, 1 = normal
+  merc: number; // índice mercantilista 0–1
+  comp: number; // companhias privilegiadas 0–1
+  bFin: number; // profundidade bancária 0–1
+  open: number; // comércio exterior / PIB
+}
+
+/** Tesouro (A1 + B1). Valores em % do PIB por ano. */
+export interface Fiscal {
+  revenue: Record<Tax, number>;
+  spending: { court: number; army: number; cadastre: number; subsidy: number; debt: number };
+  coupon: number; // juro médio da dívida existente
+  rSov: number; // juro marginal (B1)
+  lAdm: number; // legibilidade administrativa (A1)
+  consolidated: boolean;
+  lastDefault: number; // ano do último calote; -1 = nunca
+}
+
+export interface Policy {
+  rates: Record<LeverId, number>; // p.p.
+  subsidy: boolean;
+  pending: { id: DecreeId; due: number }[]; // decretos com prazo (tickIndex de efeito)
 }
 
 /** Atributos de partida da Tabela B5.1 (doc 9). */
@@ -47,6 +96,12 @@ export interface Country {
   currency: Currency;
   centralBank: boolean;
   debtPct: number; // % do PIB
+  axes: Axes;
+  demo: Demo;
+  econ: Econ;
+  fiscal: Fiscal;
+  classes: { pi: number[]; z: number[] }; // C1–C4 (A3) e limiares z1–z3
+  policy: Policy;
 }
 
 export interface Global {
@@ -69,6 +124,7 @@ export interface GameState {
   scenario: '1771';
   seed: number;
   tickIndex: number; // meses desde o início
+  rng: number; // estado do mulberry32 do motor
   year: number;
   month: number; // 1–12
   playerId: number; // -1 enquanto o jogador não escolheu

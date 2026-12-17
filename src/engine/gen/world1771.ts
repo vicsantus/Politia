@@ -1,7 +1,10 @@
-// generateWorld1771 — doc 9 Anexo 2, passos 1–5 (B5.1, B4, invariantes de B5).
-// Passos 6–14 (demografia, classes, 9 eixos, grupos, ideologias, líderes, comércio, desbloqueios) entram na Fase 2+.
+// generateWorld1771 — doc 9 Anexo 2, passos 1–9 (B5.1, B4, A3.1, B1, A2, A3, B3.1 e invariantes de B5).
+// Passos 10–14 (grupos, ideologias, líderes, comércio, desbloqueios) entram na Fase 2b+.
+import { initEconomy } from '../economy/organic.ts';
 import { int, mulberry32, pick, range, shuffle, type Rng } from '../rng.ts';
-import { SCHEMA_VERSION, type Archetype, type ColonyType, type Country, type GameState, type Province, type World } from '../types.ts';
+import { initClasses } from '../systems/classes.ts';
+import { initFiscal } from '../systems/state.ts';
+import { SCHEMA_VERSION, type Archetype, type Axes, type ColonyType, type Country, type Demo, type GameState, type Province, type World } from '../types.ts';
 import { generateGeography } from './geography.ts';
 
 type R2 = [number, number];
@@ -17,13 +20,55 @@ export const B51: Record<Archetype, Spec> = {
   agrario: { count: [8, 10], prov: [5, 12], pop: [4, 20], gdp: [1150, 1900], cest: [0.2, 0.4], kcad: [0.15, 0.45], coal: [0.1, 0.5], uknow: [0.1, 0.35], gguild: [0.6, 0.9], privest: [0.6, 0.85], debt: [5, 45], wr: [0.8, 1.6], regimes: ['Monarquia Absoluta', 'Monarquia Eletiva'] },
   cidade: { count: [3, 4], prov: [1, 3], pop: [0.5, 3], gdp: [3800, 5350], cest: [0.55, 0.75], kcad: [0.55, 0.85], coal: [0.1, 0.35], uknow: [0.5, 0.7], gguild: [0.4, 0.75], privest: [0.2, 0.4], debt: [80, 180], wr: [2.0, 4.0], regimes: ['República Oligárquica'] },
   colonia: { count: [10, 12], prov: [3, 8], pop: [0.8, 12], gdp: [1050, 3150], cest: [0.18, 0.4], kcad: [0.1, 0.35], coal: [0.05, 0.5], uknow: [0.05, 0.45], gguild: [0.15, 0.5], privest: [0.3, 0.75], debt: [0, 25], wr: [0.8, 3.0], regimes: ['Dependente'] },
-  fronteira: { count: [3, 4], prov: [4, 8], pop: [0.5, 4], gdp: [730, 1050], cest: [0.05, 0.15], kcad: [0, 0.05], coal: [0.05, 0.4], uknow: [0.02, 0.08], gguild: [0, 0], privest: [0.1, 0.25], debt: [0, 0], wr: [0.6, 1.0], regimes: ['Descentralizado / Chefias'] },
+  fronteira: { count: [3, 4], prov: [4, 8], pop: [0.5, 4], gdp: [730, 1050], cest: [0.05, 0.15], kcad: [0, 0.05], coal: [0.05, 0.4], uknow: [0.02, 0.08], gguild: [0, 0], privest: [0.1, 0.25], debt: [0, 0], wr: [0.75, 1.0], regimes: ['Descentralizado / Chefias'] },
 };
+
+/** Tabela A3.1 (urbanização, alfabetização, TFR, e0, Gini). Entreposto não tem linha no doc: design. */
+type DemoKey = 'cidade' | 'maritimo' | 'continental' | 'agrario' | 'povoamento' | 'extrativa' | 'entreposto' | 'fronteira';
+export const A31: Record<DemoKey, Record<keyof Demo, R2>> = {
+  cidade: { urban: [0.25, 0.45], literacy: [0.5, 0.65], tfr: [4.5, 5.2], e0: [34, 40], gini: [0.52, 0.6] },
+  maritimo: { urban: [0.15, 0.24], literacy: [0.35, 0.55], tfr: [4.8, 5.5], e0: [33, 39], gini: [0.46, 0.54] },
+  continental: { urban: [0.07, 0.14], literacy: [0.08, 0.32], tfr: [5.0, 6.5], e0: [24, 34], gini: [0.32, 0.55] },
+  agrario: { urban: [0.06, 0.13], literacy: [0.05, 0.25], tfr: [4.8, 6.5], e0: [25, 34], gini: [0.38, 0.5] },
+  povoamento: { urban: [0.06, 0.12], literacy: [0.55, 0.75], tfr: [6.0, 7.5], e0: [35, 42], gini: [0.35, 0.44] },
+  extrativa: { urban: [0.08, 0.15], literacy: [0.04, 0.15], tfr: [5.5, 7.0], e0: [22, 32], gini: [0.52, 0.65] },
+  entreposto: { urban: [0.12, 0.2], literacy: [0.08, 0.2], tfr: [5.5, 7.0], e0: [25, 32], gini: [0.5, 0.62] },
+  fronteira: { urban: [0.01, 0.04], literacy: [0, 0.03], tfr: [5.5, 7.0], e0: [22, 29], gini: [0.25, 0.35] },
+};
+const demoKey = (a: Archetype, t: ColonyType | null): DemoKey =>
+  t === 'povoamento' || t === 'entreposto' ? t : t ? 'extrativa' : (a as DemoKey);
+
+/** Tabela B3.1 (eixos por regime). Dependente e Chefias não estão no doc: design. Ordem: pol lib leg pers mil part cler olig her. */
+const AXES: Record<string, R2[]> = {
+  'Monarquia Absoluta': [[0.03, 0.08], [0.08, 0.22], [0, 0.1], [0.65, 0.85], [0.4, 0.65], [0, 0], [0.35, 0.65], [0.55, 0.75], [0.9, 1]],
+  'Monarquia Limitada': [[0.16, 0.28], [0.45, 0.62], [0.55, 0.8], [0.15, 0.3], [0.15, 0.3], [0, 0], [0.15, 0.3], [0.55, 0.7], [0.8, 0.95]],
+  'República Oligárquica': [[0.12, 0.25], [0.38, 0.58], [0.5, 0.75], [0.1, 0.25], [0.15, 0.35], [0, 0], [0.1, 0.25], [0.75, 0.95], [0.15, 0.45]],
+  'Monarquia Eletiva': [[0.08, 0.18], [0.2, 0.35], [0.35, 0.6], [0.15, 0.35], [0.35, 0.55], [0, 0], [0.3, 0.5], [0.8, 0.95], [0.1, 0.3]],
+  'Império Patrimonial': [[0.02, 0.06], [0.05, 0.18], [0, 0.05], [0.55, 0.8], [0.5, 0.75], [0, 0], [0.25, 0.7], [0.45, 0.7], [0.85, 1]],
+  Dependente: [[0, 0.05], [0.05, 0.2], [0, 0.1], [0.3, 0.5], [0.3, 0.5], [0, 0], [0.2, 0.5], [0.6, 0.85], [0, 0]],
+  'Dependente (Assembleia local)': [[0.15, 0.3], [0.35, 0.55], [0.4, 0.6], [0.1, 0.25], [0.1, 0.3], [0, 0], [0.1, 0.3], [0.5, 0.7], [0, 0]],
+  'Descentralizado / Chefias': [[0, 0.1], [0.05, 0.2], [0, 0.1], [0.4, 0.7], [0.3, 0.6], [0, 0], [0.2, 0.5], [0.3, 0.6], [0.3, 0.7]],
+};
+AXES['Monarquia Absoluta Mercantil'] = AXES['Monarquia Absoluta'];
+const AXIS_KEYS: (keyof Axes)[] = ['pol', 'lib', 'leg', 'pers', 'mil', 'part', 'cler', 'olig', 'her'];
+
+/** B1 de partida (design): companhias privilegiadas, índice mercantilista e profundidade bancária. */
+const B1_START: Record<Archetype, { comp: R2; merc: R2; bFin: R2 }> = {
+  maritimo: { comp: [0.4, 0.8], merc: [0.5, 0.8], bFin: [0.35, 0.6] },
+  cidade: { comp: [0.2, 0.6], merc: [0.3, 0.6], bFin: [0.55, 0.8] },
+  continental: { comp: [0, 0], merc: [0.3, 0.6], bFin: [0.1, 0.3] },
+  agrario: { comp: [0, 0], merc: [0.2, 0.5], bFin: [0.05, 0.25] },
+  colonia: { comp: [0, 0], merc: [0, 0], bFin: [0.05, 0.2] },
+  fronteira: { comp: [0, 0], merc: [0, 0], bFin: [0, 0] },
+};
+
+/** Calibração D1 1771: nos Continentais e Agrários, o PIB/cap cai com a população (âncora Qing/Índia em A3.1). */
+export const POP_GDP_K = 8;
 
 export const ARCHETYPES: Archetype[] = ['maritimo', 'continental', 'agrario', 'cidade', 'colonia', 'fronteira'];
 const SOVEREIGN: Archetype[] = ['maritimo', 'cidade', 'continental', 'agrario'];
-/** Quem absorve terra sem dono primeiro: entidades frouxas antes das centralizadas. */
-const ABSORB: Archetype[] = ['fronteira', 'colonia', 'continental', 'agrario', 'maritimo', 'cidade'];
+/** Quem absorve terra sem dono primeiro: entidades frouxas antes das centralizadas; colônias primeiro (D1: área colonial 25–40%). */
+const ABSORB: Archetype[] = ['colonia', 'fronteira', 'continental', 'agrario', 'maritimo', 'cidade'];
 
 /** Limiares do invariante 1 (B5): Coal ≥ 0,75, WR_bb ≥ 3,0, G_guild ≤ 0,30, U_know ≥ 0,50. */
 export const INDUSTRIAL = { coal: 0.75, wr: 3.0, gguild: 0.3, uknow: 0.5 };
@@ -172,40 +217,60 @@ export function generateWorld1771(seed: number): World {
     }
   land.forEach((i) => (provinces[i].owner = owner[i]));
 
-  // Atributos dos países (B5.1)
+  // Atributos dos países (B5.1, A3.1, B3.1)
   const used = new Set<string>();
+  const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+  const at = (k: R2, t: number) => k[0] + (k[1] - k[0]) * t;
   const countries: Country[] = entities.map((e, id) => {
     const s = B51[e.archetype];
     const v = (k: R2) => range(r, k[0], k[1]);
     const settler = e.colonyType === 'povoamento';
+    const name = makeName(r, used);
+    const popQ = r.next();
+    const gdpQ = e.archetype === 'continental' || e.archetype === 'agrario' ? clamp01((1 - popQ) ** POP_GDP_K + range(r, -0.05, 0.05)) : r.next();
+    // Colônias pelo subtipo (A3.1), dentro da faixa da B5.1
+    const gdp: R2 = settler ? [2560, 3150] : e.colonyType === 'plantation' || e.colonyType === 'extrativa' ? [1050, 1950] : s.gdp;
+    const wq = clamp01(gdpQ + range(r, -0.15, 0.15)); // salário, urbanização e alfabetização acompanham a renda
+    const uq = clamp01(gdpQ + range(r, -0.25, 0.25));
+    const regime = settler ? 'Dependente (Assembleia local)' : pick(r, s.regimes);
+    const d = A31[demoKey(e.archetype, e.colonyType)];
     return {
       id,
-      name: makeName(r, used),
+      name,
       archetype: e.archetype,
       capital: e.seed,
       metropole: e.metropole,
       colonyType: e.colonyType,
-      pop: v(s.pop),
-      gdpPerCap: Math.round(v(s.gdp)),
+      pop: at(s.pop, popQ),
+      gdpPerCap: Math.round(at(gdp, gdpQ)),
       cest: v(s.cest),
       kcad: v(s.kcad),
       coal: v(s.coal),
       uknow: v(s.uknow),
       gguild: v(s.gguild),
       privest: v(s.privest),
-      wageRatio: e.archetype === 'colonia' ? (settler ? range(r, 2.0, 3.0) : range(r, 0.8, 1.5)) : v(s.wr),
+      wageRatio: e.archetype === 'colonia' ? at(settler ? [2.0, 3.0] : [0.8, 1.5], wq) : at(s.wr, wq),
       phiCred: e.archetype === 'continental' ? range(r, 0.1, 0.35) : range(r, 0.3, 0.6),
       forcedLabor: e.colonyType === 'plantation' ? range(r, 0.35, 0.75) : e.colonyType === 'extrativa' ? range(r, 0.2, 0.5) : 0,
-      regime: settler ? 'Dependente (Assembleia local)' : pick(r, s.regimes),
+      regime,
       currency: e.archetype === 'colonia' ? 'METROPOLE' : e.archetype === 'fronteira' ? 'ESCAMBO' : e.archetype === 'cidade' ? 'BIM' : e.archetype === 'agrario' ? 'MET' : pick(r, ['MET', 'BIM'] as const),
       centralBank: false,
       debtPct: Math.round(v(s.debt)),
+      axes: Object.fromEntries(AXIS_KEYS.map((k, i) => [k, v(AXES[regime][i])])) as unknown as Axes,
+      demo: { urban: at(d.urban, uq), literacy: at(d.literacy, uq), tfr: v(d.tfr), e0: v(d.e0), gini: v(d.gini) },
+      policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, army: 0, cadastre: 0 }, subsidy: false, pending: [] },
+      // preenchidos nos passos 6–9, abaixo
+      econ: null!,
+      fiscal: null!,
+      classes: null!,
     };
   });
 
-  // Invariante 3: Banco Central + dívida consolidada em exatamente 1 Império Marítimo e 1–2 Cidades-Estado (Φ_cred ≥ 0,65)
+  // Invariante 3: Banco Central + dívida consolidada em exatamente 1 Império Marítimo e 1–2 Cidades-Estado (Φ_cred ≥ 0,65).
+  // D1: BC entre 8% e 15% dos soberanos em 1771–1820, então a 2ª Cidade-Estado só ganha BC com ≥ 20 soberanos.
   const byType = (a: Archetype) => countries.filter((c) => c.archetype === a);
-  const banked = [pick(r, byType('maritimo')), ...shuffle(r, byType('cidade')).slice(0, int(r, 1, 2))];
+  const sovereigns = countries.filter((c) => c.archetype !== 'colonia' && c.archetype !== 'fronteira').length;
+  const banked = [pick(r, byType('maritimo')), ...shuffle(r, byType('cidade')).slice(0, sovereigns >= 20 ? int(r, 1, 2) : 1)];
   for (const c of banked) Object.assign(c, { centralBank: true, phiCred: range(r, 0.65, 0.85) });
   banked[0].currency = 'BIM';
 
@@ -229,13 +294,24 @@ export function generateWorld1771(seed: number): World {
     mine.forEach((i, k) => (provinces[i].pop = (c.pop * w[k]) / sum));
   }
 
-  return {
+  const world: World = {
     global: { perezEra: 0, yFrontier: 4300, normTerritorialIntegrity: 0.15, normDecolonization: 0.05, globalMetallicRatio: 15.5, globalWaveRev: 0 },
     countries,
     provinces,
   };
+
+  // Passos 7–9: economia pré-industrial (B1), finanças públicas (A1, A2) e classes sob a IPF (A3)
+  for (const c of countries) {
+    const b = B1_START[c.archetype];
+    const bFin = range(r, ...b.bFin);
+    initEconomy(c, provinces, provinces[c.capital].coastal, range(r, ...b.comp), range(r, ...b.merc), c.centralBank ? Math.max(0.5, bFin) : bFin);
+    initFiscal({ year: 1771, world }, c, r);
+    initClasses(c, world.global.yFrontier);
+  }
+  return world;
 }
 
 export function newGame1771(seed: number): GameState {
-  return { schemaVersion: SCHEMA_VERSION, scenario: '1771', seed, tickIndex: 0, year: 1771, month: 1, playerId: -1, world: generateWorld1771(seed) };
+  const world = generateWorld1771(seed);
+  return { schemaVersion: SCHEMA_VERSION, scenario: '1771', seed, tickIndex: 0, rng: (seed ^ 0x5bd1e995) >>> 0, year: 1771, month: 1, playerId: -1, world };
 }

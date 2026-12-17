@@ -20,7 +20,8 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 const post = (m: FromWorker) => postMessage(m);
 const postClock = () =>
-  state && post({ type: 'clock', clock: { tickIndex: state.tickIndex, year: state.year, month: state.month, running, speed } });
+  state &&
+  post({ type: 'snapshot', clock: { tickIndex: state.tickIndex, year: state.year, month: state.month, running, speed }, countries: state.world.countries });
 const postWorld = (s: GameState) =>
   post({ type: 'world', seed: s.seed, playerId: s.playerId, geometry: generateGeography(s.seed).geometry, world: s.world });
 

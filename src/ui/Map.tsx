@@ -17,7 +17,8 @@ const TAP_SLOP = 6; // px: abaixo disso o gesto é toque, não arraste
 
 /** Camada estática: só muda com mundo ou lente, não com zoom nem relógio. */
 const Provinces = memo(function Provinces({ geometry, world, lens }: { geometry: Geometry; world: World; lens: Lens }) {
-  const political = useMemo(() => politicalColors(world, geometry), [world, geometry]);
+  // Cores, bordas e rótulos dependem das províncias; o snapshot mensal só troca os países
+  const political = useMemo(() => politicalColors(world, geometry), [world.provinces, geometry]);
   const { fill } = useMemo(() => paint(lens, world, political), [lens, world, political]);
   const { borders, coast } = useMemo(() => {
     let borders = '', coast = '';
@@ -29,7 +30,7 @@ const Provinces = memo(function Provinces({ geometry, world, lens }: { geometry:
       else if (a.land && a.owner !== b.owner) borders += seg;
     }
     return { borders, coast };
-  }, [world, geometry]);
+  }, [world.provinces, geometry]);
   return (
     <>
       {world.provinces.map((p, i) =>
@@ -54,7 +55,7 @@ function Outline({ geometry, world, country }: { geometry: Geometry; world: Worl
       if (a !== b) d += `M${e[k + 2].toFixed(1)},${e[k + 3].toFixed(1)}L${e[k + 4].toFixed(1)},${e[k + 5].toFixed(1)}`;
     }
     return d;
-  }, [geometry, world, country]);
+  }, [geometry, world.provinces, country]);
   return <path d={d} className="map-selected" />;
 }
 
@@ -104,7 +105,7 @@ export function WorldMap({ geometry, world, lens, selected, onSelect }: Props) {
   const landscape = fit.u1 - fit.u0 >= fit.v1 - fit.v0;
   const shown = clampView(view ?? { k: landscape ? minK : 1, x: 0, y: 0 });
   const update = (f: (v: View) => View) => setView((v) => f(v ? clampView(v) : shown));
-  useEffect(() => setView(null), [world]); // mundo novo, vista padrão
+  useEffect(() => setView(null), [geometry]); // mundo novo, vista padrão (não a cada mês)
 
   // wheel precisa de listener não-passivo para impedir a rolagem da página
   useEffect(() => {
@@ -165,7 +166,7 @@ export function WorldMap({ geometry, world, lens, selected, onSelect }: Props) {
         const y = mine.reduce((s, p) => s + p[1], 0) / mine.length;
         return { id: c.id, name: c.name, x, y, size: mine.length };
       }),
-    [world, geometry],
+    [world.provinces, geometry],
   );
   const fontPx = 12;
   const fontUnits = fontPx / (fit.s * shown.k);

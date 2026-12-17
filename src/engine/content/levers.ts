@@ -1,0 +1,45 @@
+// Alavancas e decretos da Era 0 (doc 9 A1, B1, B3, A3; Anexo 1). Números de design: docs/pesquisa/equacoes/fiscal-a1.md.
+import type { Archetype, DecreeId, LeverId, Tax } from '../types.ts';
+
+export const TAXES: Tax[] = ['land', 'tithe', 'customs', 'excise'];
+export const LEVERS: LeverId[] = [...TAXES, 'army', 'cadastre'];
+
+export const LEVER: Record<LeverId, { label: string; max: number; step: number }> = {
+  land: { label: 'Imposto sobre a terra', max: 20, step: 1 },
+  tithe: { label: 'Dízimo (vai para a Igreja)', max: 10, step: 1 },
+  customs: { label: 'Alfândega', max: 40, step: 1 },
+  excise: { label: 'Excise (consumo)', max: 20, step: 1 },
+  army: { label: 'Gasto militar (% do PIB)', max: 10, step: 0.5 },
+  cadastre: { label: 'Levantamento cadastral (% do PIB)', max: 1, step: 0.1 },
+};
+
+/** Prazo em meses até o efeito. */
+export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
+  consolidateDebt: { label: 'Consolidar a dívida com controle parlamentar', delay: 12 },
+  centralBank: { label: 'Fundar banco central', delay: 24 },
+  abolishGuilds: { label: 'Abolir privilégios das guildas', delay: 0 },
+  protectGuilds: { label: 'Proteger as guildas', delay: 0 },
+  navigationActs: { label: 'Atos de Navegação e companhia privilegiada', delay: 6 },
+  taxPrivileged: { label: 'Tributar nobreza e clero', delay: 0 },
+  breadSubsidy: { label: 'Subsídio do pão (liga/desliga)', delay: 0 },
+};
+
+/** Alíquotas de partida (p.p.) por arquétipo: o gerador escala os impostos até a receita-alvo. Também é o alvo da IA mínima. */
+export const DEFAULT_RATES: Record<Archetype, Record<Tax, number>> = {
+  maritimo: { land: 4, tithe: 5, customs: 20, excise: 8 },
+  cidade: { land: 2, tithe: 4, customs: 15, excise: 10 },
+  continental: { land: 8, tithe: 8, customs: 12, excise: 5 },
+  agrario: { land: 7, tithe: 9, customs: 10, excise: 4 },
+  colonia: { land: 4, tithe: 6, customs: 15, excise: 3 },
+  fronteira: { land: 0, tithe: 0, customs: 0, excise: 0 },
+};
+
+/** Receita-alvo (% do PIB) e faixa do exército (% do PIB) no gerador. Âncora: D1.1, avançados 1771 = 8–12% [6–15%]. */
+export const FISCAL_START: Record<Archetype, { revenue: [number, number]; army: [number, number] }> = {
+  maritimo: { revenue: [10, 13], army: [2, 5] },
+  cidade: { revenue: [10, 14], army: [1, 3] },
+  continental: { revenue: [6, 9], army: [2, 6] },
+  agrario: { revenue: [5, 8], army: [1, 4] },
+  colonia: { revenue: [3, 5], army: [0.5, 2] },
+  fronteira: { revenue: [0, 0], army: [0, 0] },
+};

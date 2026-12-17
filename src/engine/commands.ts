@@ -1,5 +1,10 @@
-// shortcut: Fases 0/1 não têm ações de jogo; os primeiros comandos reais (alavancas) entram na Fase 2.
-export type CommandBody = { kind: 'noop' };
+import type { DecreeId, LeverId } from './types.ts';
+
+/** Ações do jogador. Agem sobre `playerId`; a IA usa as mesmas regras direto no tick. */
+export type CommandBody =
+  | { kind: 'noop' }
+  | { kind: 'setLever'; lever: LeverId; value: number }
+  | { kind: 'decree'; id: DecreeId };
 export type Command = CommandBody & { tickIndex: number };
 
 /** Insere mantendo a ordem por tickIndex (estável para o mesmo tick). */

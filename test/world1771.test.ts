@@ -68,6 +68,10 @@ describe('generateWorld1771', () => {
     expect(bc.filter((c) => c.archetype === 'cidade').length).toBeGreaterThanOrEqual(1);
     expect(bc.filter((c) => c.archetype === 'cidade').length).toBeLessThanOrEqual(2);
     expect(bc.length).toBe(bc.filter((c) => c.archetype === 'maritimo' || c.archetype === 'cidade').length);
+    // D1 1771 ∩ 1800 ∩ 1820: BC entre 8% e 15% dos soberanos
+    const sov = cs.filter((c) => c.archetype !== 'colonia' && c.archetype !== 'fronteira').length;
+    expect(bc.length / sov).toBeGreaterThanOrEqual(0.08);
+    expect(bc.length / sov).toBeLessThanOrEqual(0.15);
 
     // território de cada soberano é contíguo
     for (const c of cs.filter((c) => c.archetype !== 'colonia' && c.archetype !== 'fronteira')) {

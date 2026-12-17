@@ -1,5 +1,5 @@
 import type { CommandBody } from '../engine/commands.ts';
-import type { Geometry, World } from '../engine/types.ts';
+import type { Country, Geometry, World } from '../engine/types.ts';
 
 export type Speed = 1 | 2 | 4 | 8;
 export type SlotKey = 'slot1' | 'auto';
@@ -20,6 +20,6 @@ export interface Clock { tickIndex: number; year: number; month: number; running
 
 export type FromWorker =
   | { type: 'world'; seed: number; playerId: number; geometry: Geometry; world: World }
-  | { type: 'clock'; clock: Clock }
+  | { type: 'snapshot'; clock: Clock; countries: Country[] } // a cada tick; províncias só mudam com 'world'
   | { type: 'saves'; saves: Partial<Record<SlotKey, SaveMeta>> }
   | { type: 'error'; message: string };

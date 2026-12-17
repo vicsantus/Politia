@@ -1,0 +1,81 @@
+# Equações — instrumentos fiscais e desbloqueio da Era 0 (A1, Anexo 1)
+
+Transcrito dos PNGs do doc 9 (§A1, Anexo 1) e conferido contra o texto em volta. Imagens em `docs/game-politica/media/doc9/`. Onde o doc não dá número, a linha diz **design (Politia)**.
+
+## Símbolos
+
+| Imagem | LaTeX | Significado |
+|---|---|---|
+| image3 | $K_{\text{cad}}$ | Estoque cadastral, 0–1 |
+| image88 | $B_{\text{fin}}$ | Profundidade bancária, 0–1 |
+| image178 | $F_{\text{lab}}$ | Formalização laboral, 0–1 |
+| image40 | $L_{\text{adm}}$ | Legibilidade administrativa, 0–1 |
+| image180 | $C_{\text{est}}$ | Capacidade estatal (doc 2) |
+| image187 | $Lit$ | Alfabetização adulta |
+| image56 | $I_{\text{cad}}$ | Investimento administrativo em cadastro (fração do PIB) |
+| image89 | $\tau_{k,t}$ | Alíquota do instrumento $k$ |
+| image28 / image96 | $\chi_k$ / $\chi_k^{\max}$ | Vazamento fiscal / vazamento máximo |
+| image117 | $\gamma_k \in [0{,}8;\ 2{,}0]$ | Curvatura informacional |
+| image382 / image12 | $U_k$ / $U_k >$ … | Prontidão do instrumento (limiar cortado) |
+| image17 | $E_{\text{Perez}} >$ … | Era mínima (limiar cortado; vem da coluna "Era Perez Mín.") |
+
+## Equações
+
+Legibilidade administrativa (image60):
+
+$$L_{\text{adm},t} = 0{,}40\,C_{\text{est},t} + 0{,}35\,K_{\text{cad},t} + 0{,}25\,Lit_t$$
+
+Receita efetiva por instrumento (image73):
+
+$$R^{\text{efetiva}}_{k,t} = \tau_{k,t}\cdot \text{Base}_{k,t}\cdot\big(1 - \chi_k^{\max}(1 - L_{\text{adm},t})^{\gamma_k}\big)\cdot \mathbb{I}(U_{k,t} \ge 1)$$
+
+Cadastro (image81):
+
+$$K_{\text{cad},t+1} = \text{clip}_{[0,1]}\big(K_{\text{cad},t} + \eta_{\text{cad}}\,I_{\text{cad},t}\,C_{\text{est},t}\,(0{,}5 + 0{,}5\,Lit_t) - \delta_{\text{cad}}\,K_{\text{cad},t}\big)$$
+
+com $\eta_{\text{cad}} = 2{,}5$ (image121) e $\delta_{\text{cad}} = 0{,}005$/ano (image122).
+
+**Contradição no doc.** O texto diz que esses valores reproduzem os 20–40 anos de um cadastro parcelar nacional. Com $I_{\text{cad}}$ em fração do PIB (0,3%–0,8%), $\eta = 2{,}5$ dá ~0,004/ano, ou seja ~250 anos. **Design (Politia):** $\eta_{\text{cad}} = 25$. Com 0,5% do PIB, $C_{\text{est}} = 0{,}45$ e $Lit = 0{,}3$, o cadastro sobe ~0,036/ano e vai de 0,3 a 0,9 em ~20 anos.
+
+## Instrumentos da Era 0
+
+Os limiares dos pré-requisitos estão **cortados nas próprias imagens**: image92 mostra só "$C_{\text{est}} >$", image98 "$B_{\text{fin}} >$", image141 "$K_{\text{cad}} >$", image84 "$Lit >$", image223 "$F_{\text{lab}} >$", image312 "$G_{\text{guild}} >$", image340 "$Merc >$", image316 "$R_{\text{fx}} >$". Os números abaixo são design.
+
+| Instrumento | $\chi^{\max}$ (doc) | $\gamma$ (design) | Base (design) | Pré-requisito (design onde cortado) |
+|---|---|---|---|---|
+| Imposto sobre a terra | 0,55 | 1,5 | $Y_{\text{agr}}\,(1 - 0{,}6\,Priv_{\text{est}})$ | $C_{\text{est}} > 0{,}15$; alíquota > 5% exige $K_{\text{cad}} > 0{,}40$ |
+| Dízimo | 0,30 | 1,0 | $Y_{\text{agr}}$ | $Cler \ge 0{,}25$ (doc) |
+| Alfândega | 0,25 | 0,8 | $\text{open}\cdot Y\cdot(1 + 0{,}5\,Merc)$ | $C_{\text{est}} > 0{,}15$ e litoral ou fronteira terrestre |
+| Excise | 0,35 | 1,2 | $\text{urb}\cdot s_C\cdot Y$ | $C_{\text{est}} > 0{,}15$, urbanização ≥ 10% (doc), $L_{\text{adm}} \ge 0{,}35$ (burocracia assalariada) |
+| Dívida consolidada | — | — | — | $B_{\text{fin}} > 0{,}30$, $C_{\text{est}} > 0{,}15$, ≥ 10 anos sem calote (doc) |
+| Banco central | — | — | — | $B_{\text{fin}} > 0{,}40$, $C_{\text{est}} > 0{,}15$, dívida consolidada |
+| Abolir / proteger guildas | — | — | — | $G_{\text{guild}} > 0$ / $G_{\text{guild}} < 1$ |
+| Atos de Navegação / companhia | — | — | — | Capital no litoral e $Merc < 1$ |
+| Cadastro ($I_{\text{cad}}$) | — | — | — | $C_{\text{est}} > 0{,}15$ |
+| Tributar nobreza e clero | — | — | — | $Priv_{\text{est}} > 0$ |
+| Subsídio do pão | — | — | — | nenhum (A3, alavanca sem linha no Anexo 1) |
+
+- **Dízimo vai para a Igreja**, não para o Tesouro: design (Politia). Baixá-lo agrada C1/C2 e desagrada IR (2b).
+- **Privilégio:** $0{,}6$ é a fração da terra nas mãos de EA e IR (design). "Tributar nobreza e clero" reduz $Priv_{\text{est}}$ em 0,40, como a Carta outorgada da B3.
+- **Atos de Navegação:** $Merc$ +0,30 e $Comp_{\text{priv}}$ +0,20 (design; B1 dá +1%–2% do PIB em alfândega).
+- **Guildas:** abolir dá $G_{\text{guild}}$ −0,50 (doc B1); proteger dá +0,20 (design).
+- **Consolidar dívida:** Leg +0,20 (doc B1: ConfLeg +0,20).
+- **Banco central:** $B_{\text{fin}}$ +0,10 (design).
+
+## Gatilhos do A1 (para a 2b)
+
+| Evento | Condição | Imagem |
+|---|---|---|
+| Revolta fiscal | receita/PIB sobe > 2,5 p.p. em 2 anos com $L_{\text{adm}} < 0{,}40$ e sem consentimento legislativo | image320 |
+| Queda de credibilidade | calote externo derruba o acesso a crédito em 50% por 8–15 anos | texto |
+
+## Gastos (design, Politia)
+
+| Item | Valor |
+|---|---|
+| Corte e administração | 1,5% do PIB (Cidade-Estado 1,0%) |
+| Exército | alavanca −/+; nasce no que sobra da receita após corte, serviço da dívida e cadastro, limitado às faixas do arquétipo |
+| Serviço da dívida | $i_{\text{eff}} \cdot d$ (ver `economia-era0.md`) |
+| Subsídio do pão | $\text{urb}\cdot s_C\cdot Y\cdot(0{,}05 + \max(0, 1 - h))$ |
+
+A receita-alvo do gerador por arquétipo é design: Marítimo 10–13%, Cidade-Estado 10–14%, Continental 6–9%, Agrário 5–8%, Colônia 3–5% e Fronteira 0%. Âncora: Tabela D1.1, avançados 1771 = 8–12% [6–15%]. Países endividados nascem com receita maior: alvo $= \max(\text{faixa},\ \min(14\%,\ \text{serviço}/0{,}5))$. Se nem assim o serviço couber, a dívida inicial é cortada até o serviço ficar ≤ 50% da receita-alvo, abaixo do calote automático (60%). As Fronteiras não têm Tesouro nem gasto de corte.

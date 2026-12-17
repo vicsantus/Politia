@@ -3,7 +3,5 @@ node_modules/
 dist/
 .claude
 docs/PLANO.md
-docs/PLANO2.md
-docs/PLANO3.md
-docs/PLANO4.md
-docs/PLANO5.md
+docs/PLANO*.md
+docs/fase2

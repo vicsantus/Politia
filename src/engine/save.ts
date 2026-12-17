@@ -1,7 +1,13 @@
+import { newGame1771 } from './gen/world1771.ts';
 import { SCHEMA_VERSION, type GameState } from './types.ts';
 
 /** Migrações: chave = versão de origem; cada uma leva à versão seguinte. */
-const migrations: Record<number, (s: any) => any> = {};
+const migrations: Record<number, (s: any) => any> = {
+  // v1/v2 não tinham dinâmica: regenera pela semente em 1771-01. O gerador v3 sorteia em outra ordem,
+  // então a mesma semente dá outro mundo e o jogador volta para a escolha de país.
+  1: (s) => newGame1771(s.seed),
+  2: (s) => newGame1771(s.seed),
+};
 
 export function migrate(raw: any): GameState {
   let s = raw;

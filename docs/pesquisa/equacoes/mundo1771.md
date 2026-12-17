@@ -53,7 +53,17 @@ Impérios Continentais começam com crédito caro, $\Phi_{\text{cred}} \le 0{,}3
 | Variável | Faixa usada | Base |
 |---|---|---|
 | $WR_{\text{bb}}$ Império Marítimo / Cidade-Estado | 1,8–4,0 / 2,0–4,0 | Londres 3,5–5,0 vs. Pequim ~1 (B2, Allen) |
-| $WR_{\text{bb}}$ Continental / Agrário / Fronteira | 0,9–1,8 / 0,8–1,6 / 0,6–1,0 | idem |
+| $WR_{\text{bb}}$ Continental / Agrário / Fronteira | 0,9–1,8 / 0,8–1,6 / 0,75–1,0 | idem. Fronteira sobe de 0,6 para 0,75: abaixo disso o malthusiano esvazia as chefias antes de 1800. |
 | $WR_{\text{bb}}$ Colônia | 0,8–3,0 (povoamento no topo) | B4: poder de compra das 13 Colônias ≈ Inglaterra |
 | $\Phi_{\text{cred}}$ sem Banco Central | 0,30–0,60 (Continental 0,10–0,35) | invariante 3 |
 | Mortalidade de colonos por bioma | temperado 12–25, subtropical 25–120, tropical 70–250 (−40% em altitude) | B4 |
+
+## Calibração para o D1 (Fase 2) — design (Politia)
+
+| Item | Valor | Por quê |
+|---|---|---|
+| PIB/cap × população em Continental e Agrário | quantil do PIB/cap $= (1 - q_{\text{pop}})^{8} \pm 0{,}05$ | Os impérios mais populosos nascem mais pobres (âncora Qing/Índia). Sem isso, o PIB/cap mundial de 1771 fica em 1.560–1.890, acima da faixa 1.050–1.500 da D1.1. |
+| PIB/cap das colônias | povoamento 2.560–3.150; plantation e extrativa 1.050–1.950 | B4: as 13 Colônias ≈ Inglaterra; o resto, perto da subsistência |
+| Ordem de absorção das províncias órfãs | colônias primeiro | Leva a área colonial para perto da faixa 22–40% de 1771 |
+| Banco Central na 2ª Cidade-Estado | só com ≥ 20 soberanos | Mantém BC entre 8% e 15% dos soberanos, faixa comum a 1771, 1800 e 1820 |
+| Spread do D1 | PIB/cap do decil mais rico da população mundial ÷ o do decil mais pobre | Com quintis (20%), o spread de 1771 dava ~2,3. Os decis reproduzem o ~3 de Maddison para 1820. |
