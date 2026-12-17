@@ -1,6 +1,6 @@
 // PolicyUnlockGraph da Era 0 (doc 9 A1 + Anexo 1). Limiares cortados nas imagens do doc são design:
 // docs/pesquisa/equacoes/fiscal-a1.md.
-import type { Country, DecreeId, GameState, LeverId } from './types.ts';
+import type { Country, DecreeId, GameState, GroupId, LeverId } from './types.ts';
 
 export interface Unlock { ok: boolean; falta: string[] }
 /** O que as regras leem do estado (o gerador passa só ano e mundo). */
@@ -63,6 +63,10 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
 
 /** Colônias e fronteiras cobram tributos, mas não decidem na Fase 2. */
 export const sovereign = (c: Country) => c.archetype !== 'colonia' && c.archetype !== 'fronteira';
+
+/** Grupo abaixo do limiar de radicalização (doc 2): usa a sua "arma de crise". */
+export const SABOTAGE = 0.3;
+export const sabot = (c: Country, g: GroupId) => !!c.pol && c.pol.groups[g].loy < SABOTAGE;
 
 /** Teto de alíquota: imposto sobre a terra acima de 5% sem arrendamento exige cadastro > 0,40 (A1). */
 export const rateCap = (c: Country, id: LeverId, max: number) => (id === 'land' && c.kcad <= 0.4 ? Math.min(5, max) : max);

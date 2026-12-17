@@ -69,6 +69,19 @@ Os limiares dos pré-requisitos estão **cortados nas próprias imagens**: image
 | Revolta fiscal | receita/PIB sobe > 2,5 p.p. em 2 anos com $L_{\text{adm}} < 0{,}40$ e sem consentimento legislativo | image320 |
 | Queda de credibilidade | calote externo derruba o acesso a crédito em 50% por 8–15 anos | texto |
 
+### Crédito racionado (2b)
+
+O calote de um soberano raciona o crédito por **10 anos** (meio da faixa de 8–15 do texto; mesma janela da trava do calote e da consolidação). Enquanto durar:
+
+- só **50% do déficit** do trimestre vira dívida (e entra na média do cupom). Em superávit, 100% abate a dívida;
+- a outra metade são **atrasos**: soldos e fornecedores não pagos, que não viram dívida. Eles são derivados ($0{,}5\cdot\text{déficit}$) e não ficam no estado;
+- os atrasos derrubam a meta da FA (`grupos.md`), e a IA não sobe o exército (`ia-minima.md`).
+
+Sem isso, impérios continentais e reinos agrários caíam numa armadilha: terra travada em 5% sem cadastro, excise travada, exército no piso e $r_{\text{sov}}$ de ~12,5% depois do calote. O déficit era só de juros, a dívida virava bola de neve e a crise fiscal da Coroa reabria a cada fim de cooldown (3,5 por soberano em 50 anos; um país chegava a 30).
+
+- shortcut: colônias e fronteiras seguem com o calote automático, sem racionamento, até decidirem (Fase 5).
+- shortcut: sob racionamento, cadastro e subsídio do pão entregam 100% do efeito, e a BUR não sente os atrasos além do termo de 2 anos pós-calote. Validar na 2c se isso vira exploit do jogador.
+
 ## Gastos (design, Politia)
 
 | Item | Valor |
@@ -78,4 +91,6 @@ Os limiares dos pré-requisitos estão **cortados nas próprias imagens**: image
 | Serviço da dívida | $i_{\text{eff}} \cdot d$ (ver `economia-era0.md`) |
 | Subsídio do pão | $\text{urb}\cdot s_C\cdot Y\cdot(0{,}05 + \max(0, 1 - h))$ |
 
-A receita-alvo do gerador por arquétipo é design: Marítimo 10–13%, Cidade-Estado 10–14%, Continental 6–9%, Agrário 5–8%, Colônia 3–5% e Fronteira 0%. Âncora: Tabela D1.1, avançados 1771 = 8–12% [6–15%]. Países endividados nascem com receita maior: alvo $= \max(\text{faixa},\ \min(14\%,\ \text{serviço}/0{,}5))$. Se nem assim o serviço couber, a dívida inicial é cortada até o serviço ficar ≤ 50% da receita-alvo, abaixo do calote automático (60%). As Fronteiras não têm Tesouro nem gasto de corte.
+A receita-alvo do gerador por arquétipo é design: Marítimo 10–13%, Cidade-Estado 10–14%, Continental 6–9%, Agrário 5–8%, Colônia 3–5% e Fronteira 0%. Âncora: Tabela D1.1, avançados 1771 = 8–12% [6–15%]. Países endividados nascem com receita maior: alvo $= \max(\text{faixa},\ \min(14\%,\ \text{serviço}/0{,}5))$. Se nem assim o serviço couber, a dívida inicial é cortada até o serviço ficar ≤ 50% da receita-alvo, abaixo do calote automático (60%). Na 2b, depois de escalar as alíquotas, a dívida é cortada de novo até o serviço ficar ≤ 45% da receita **real**: os tetos (terra a 5% sem cadastro, excise travada) deixavam países nascendo com serviço de 80–100% e crise fiscal no primeiro mês. As Fronteiras não têm Tesouro nem gasto de corte.
+
+Tributo travado (`available` falso) nasce com alíquota **0**, em `policy.rates` e em `policy.target`. Antes ele nascia com a alíquota do arquétipo escalada: não arrecadava (`revenueOf` devolve 0), mas pesava na meta dos grupos (78% dos soberanos nasciam com o SIN sabotando por uma excise que não era cobrada) e, ao destravar, a receita saltava de 0 para a alíquota cheia. Hoje o tributo destrava em 0 e só sobe pela correção fiscal (IA) ou pelo jogador. shortcut: saves migrados da v3 mantêm as alíquotas antigas; os grupos leem só a alíquota efetiva (`grupos.md`).

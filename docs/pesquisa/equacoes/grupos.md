@@ -1,0 +1,77 @@
+# Equações — grupos de interesse (doc 2 §2, doc 9 B3)
+
+O doc 2 §2 descreve os grupos, sua "arma de crise" e o limiar de radicalização, mas não dá equações. Tudo aqui é **design (Politia)**, exceto o choque de −0,35 em EA e IR ao tributar nobreza e clero (doc 9 B3) e as coalizões da Tabela B3.1 (`regime-b3.md`).
+
+Sete grupos na Fase 2: Forças Armadas (FA), Grande capital (GC), Trabalhadores urbanos (SIN), Elite agrária (EA), Burocracia (BUR), Igreja (IR) e Intelectuais e imprensa (IE). O GER entra na Fase 3. Só soberanos têm grupos.
+
+## Peso (anual, normalizado para somar 1)
+
+Lê parcelas do PIB de `MacroSignals` (agr, merc, man).
+
+| Grupo | Peso bruto |
+|---|---|
+| FA | (exército/4) · (0,5 + Mil) |
+| GC | 3 · (merc + 0,5 · man · (1 − $G_{\text{guild}}$)) |
+| SIN | 1,5 · (man · $G_{\text{guild}}$ + Urb) |
+| EA | 1,5 · agr · (0,5 + $Priv_{\text{est}}$) |
+| BUR | 0,2 · receita/PIB · $C_{\text{est}}$ |
+| IR | Cler · (agr + dízimo efetivo/20) |
+| IE | 8 · Lit · Urb |
+
+Calibração: no Absolutismo, EA + IR + FA + BUR somam 68–86% do peso em 1771 (mediana 80%; alvo > 50%).
+
+## Lealdade
+
+- Todo mês: $\text{loy} \mathrel{+}= (\text{meta} - \text{loy})/12$, meia-vida de ~8 meses.
+- Choques (decreto, crise, ruptura) entram direto e se dissipam rumo à meta.
+- Nasce na meta: sem crise no primeiro mês.
+
+**Meta** = 0,65 para grupos da coalizão no poder e 0,50 para os demais, mais os termos abaixo, recortada em [0,05; 0,95].
+
+| Grupo | Termos |
+|---|---|
+| FA | $+0{,}5\,\text{clip}_{[-1;\ 0{,}3]}(\text{exército}/\text{alvo} - 1)$; −0,20 com calote há < 2 anos; $-0{,}8\max(0;\ \text{serviço/receita} - 0{,}45)$ (soldos atrasados); $-0{,}35\min(1;\ \text{atrasos}/\max(0{,}5;\ \text{exército}))$ sob crédito racionado |
+| GC | +0,15 · protecionismo; +0,05 com banco central; −0,25 com calote há < 10 anos; −0,15 · $Priv_{\text{est}}$ |
+| SIN | +0,15 · $G_{\text{guild}}$; +0,08 com subsídio do pão; −excise efetiva/60; −0,15 com WR < 1 |
+| EA | +0,15 · $Priv_{\text{est}}$; −terra/50 |
+| BUR | $+0{,}15\,\text{clip}_{[-1;1]}(\text{receita}/10 - 1)$; +0,05 com cadastro; −0,20 com calote há < 2 anos |
+| IR | +dízimo efetivo/50; +0,10 · Cler; +0,10 · $Priv_{\text{est}}$ |
+| IE | +0,20 · Lib; −0,15 · $Priv_{\text{est}}$; −0,10 · Cler |
+
+Calibração: cortar 50% do exército leva a FA de 0,65 para baixo de 0,45 em 19 meses (alvo ≤ 24; teste em `politics.test.ts`).
+
+O termo de soldos atrasados na FA é o que liga a crise fiscal ao exército desleal da 1789. Sem ele, a FA só caía abaixo de 0,45 por corte de exército e a 1789 quase não ocorria (1 em 20 rodadas).
+
+**Atrasos sob crédito racionado** (`fiscal-a1.md`): depois de um calote, metade do déficit não é paga. Em % do PIB, $\text{atrasos} = 0{,}5\cdot\text{déficit}$, lido do sinal `deficit` (0–100, em que 100 = 10% do PIB) como $0{,}5\cdot\text{deficit}/10$. Fora do racionamento ou em superávit, o termo é 0. $K = 0{,}35$ (design): com o racionamento, a 1789 caía para 17% das rodadas; com $K$ de 0,35, volta a 28% (alvo ≥ 25%).
+
+**Alíquota efetiva:** tributo travado (`available` falso) conta como 0 nos grupos. Vale para a excise no SIN e para o dízimo na IR (meta e peso), que trava com Cler < 0,25 e depois da 1789. Antes, 78% dos soberanos nasciam com o SIN sabotando por uma excise que não era cobrada. O divisor da excise passou de 40 para 60 (design): com a excise cobrada a 12%, o SIN perde 0,20 em vez de 0,30.
+
+## Choques de decreto (`enactDue`, jogador e IA)
+
+| Decreto | Choque | Origem |
+|---|---|---|
+| Tributar nobreza e clero | EA −0,35, IR −0,35 | doc 9 B3 ("−35 pontos") |
+| Abolir guildas | SIN −0,25 | design (B1 cita o protesto de C2/C3, sem número) |
+| Proteger guildas | SIN +0,10, GC −0,08 | design |
+| Atos de Navegação | GC +0,10 | design |
+| Consolidar a dívida | GC +0,10, EA −0,05 | design (cessão do orçamento ao Legislativo) |
+
+Uma opção de crise que promulga um decreto não repete o choque: ele vem só do `enactDue`.
+
+## Sabotagem (lealdade < 0,30)
+
+O limiar de radicalização do doc 2. Cada grupo usa uma "arma de crise":
+
+| Grupo | Efeito |
+|---|---|
+| FA | risco de golpe sobe (multiplicador em `lideres-a6.md`); a repressão falha (FA < 0,45) |
+| GC | $B_{\text{fin}}$ −0,02/ano; $r_{\text{sov}}$ +1 p.p. (greve de capital) |
+| SIN | MMP +0,10 |
+| EA | vazamento do imposto sobre a terra +0,15 (boicote) |
+| BUR | $L_{\text{adm}}$ −0,05 (corpo mole) |
+| IR | SFD +0,10 (deslegitimação) |
+| IE | EMP +0,10 |
+
+## Confiança
+
+Confiança = $\sum_g w_g\,\text{loy}_g$. Entra no SFD (`psi.md`).

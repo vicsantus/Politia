@@ -11,6 +11,11 @@ export interface MacroSignals {
   deficit: number; // déficit: 0 → 0, 10% do PIB → 100
   debt: number; // dívida/PIB: 0 → 0, 200% → 100
   credibility: number; // Φ_cred
+  agr: number; // parcela agrária do PIB, %
+  merc: number; // parcela mercantil do PIB, %
+  man: number; // parcela manufatureira (proto-indústria e ofícios) do PIB, %
+  company: number; // monopólio de companhias privilegiadas, 0–100
+  protection: number; // índice mercantilista (Atos de Navegação), 0–100
 }
 
 const clip = (v: number) => Math.min(100, Math.max(0, v));
@@ -18,6 +23,7 @@ const lin = (v: number, lo: number, hi: number) => clip((100 * (v - lo)) / (hi -
 
 export function signals(c: Country): MacroSignals {
   const rev = treasury(c);
+  const e = c.econ, y = e.yAgr + e.yMan + e.yMerc;
   return {
     income: lin(Math.log(c.gdpPerCap), Math.log(500), Math.log(50000)),
     wage: lin(c.wageRatio, 0.5, 4),
@@ -26,5 +32,10 @@ export function signals(c: Country): MacroSignals {
     deficit: lin(spending(c) - rev, 0, 10),
     debt: lin(c.debtPct, 0, 200),
     credibility: clip(100 * c.phiCred),
+    agr: (100 * e.yAgr) / y,
+    merc: (100 * e.yMerc) / y,
+    man: (100 * e.yMan) / y,
+    company: clip(100 * e.comp),
+    protection: clip(100 * e.merc),
   };
 }

@@ -1,11 +1,16 @@
 // generateWorld1771 — doc 9 Anexo 2, passos 1–9 (B5.1, B4, A3.1, B1, A2, A3, B3.1 e invariantes de B5).
-// Passos 10–14 (grupos, ideologias, líderes, comércio, desbloqueios) entram na Fase 2b+.
+// Passos 10 (grupos) e 12 (líderes): initPolitics (Fase 2b). Ideologias, comércio e desbloqueios: Fases 3+.
 import { initEconomy } from '../economy/organic.ts';
 import { int, mulberry32, pick, range, shuffle, type Rng } from '../rng.ts';
 import { initClasses } from '../systems/classes.ts';
+import { COALITION, GROUPS, target, weigh } from '../systems/groups.ts';
+import { hereditary, newLeader } from '../systems/leaders.ts';
+import { updatePsi } from '../systems/psi.ts';
 import { initFiscal } from '../systems/state.ts';
+import { sovereign } from '../unlock.ts';
 import { SCHEMA_VERSION, type Archetype, type Axes, type ColonyType, type Country, type Demo, type GameState, type Province, type World } from '../types.ts';
 import { generateGeography } from './geography.ts';
+import { makeName } from './names.ts';
 
 type R2 = [number, number];
 interface Spec {
@@ -74,16 +79,6 @@ const ABSORB: Archetype[] = ['colonia', 'fronteira', 'continental', 'agrario', '
 export const INDUSTRIAL = { coal: 0.75, wr: 3.0, gguild: 0.3, uknow: 0.5 };
 export const isIndustrialCandidate = (c: Country) =>
   c.coal >= INDUSTRIAL.coal && c.wageRatio >= INDUSTRIAL.wr && c.gguild <= INDUSTRIAL.gguild && c.uknow >= INDUSTRIAL.uknow;
-
-const SYL = ['ar', 'bel', 'cor', 'dan', 'el', 'fa', 'gor', 'hal', 'is', 'ka', 'lor', 'mar', 'nor', 'os', 'pra', 'ral', 'sa', 'tor', 'ul', 'ven', 'zar', 'qui', 'bra', 'mon', 'tes', 'ri', 'va', 'lin', 'go', 'dra'];
-function makeName(r: Rng, used: Set<string>): string {
-  for (;;) {
-    const syl = Array.from({ length: int(r, 2, 3) }, () => pick(r, SYL));
-    if (new Set(syl).size < syl.length) continue; // sem sílaba repetida ("Brabra")
-    const name = syl.join('').replace(/^./, (ch) => ch.toUpperCase());
-    if (!used.has(name)) return used.add(name), name;
-  }
-}
 
 function sampleCounts(r: Rng): Record<Archetype, number> {
   for (;;) {
@@ -258,7 +253,8 @@ export function generateWorld1771(seed: number): World {
       debtPct: Math.round(v(s.debt)),
       axes: Object.fromEntries(AXIS_KEYS.map((k, i) => [k, v(AXES[regime][i])])) as unknown as Axes,
       demo: { urban: at(d.urban, uq), literacy: at(d.literacy, uq), tfr: v(d.tfr), e0: v(d.e0), gini: v(d.gini) },
-      policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, army: 0, cadastre: 0 }, subsidy: false, pending: [] },
+      policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, army: 0, cadastre: 0 }, subsidy: false, pending: [], target: null! },
+      pol: null,
       // preenchidos nos passos 6–9, abaixo
       econ: null!,
       fiscal: null!,
@@ -308,10 +304,37 @@ export function generateWorld1771(seed: number): World {
     initFiscal({ year: 1771, world }, c, r);
     initClasses(c, world.global.yFrontier);
   }
+  initPolitics(world, seed, 1771);
   return world;
+}
+
+/**
+ * Passos 10 e 12 do Anexo 2: líder, grupos, coalizão e Ψ dos soberanos. Rng próprio derivado da semente, então
+ * o mapa e os países são os mesmos da v3. Também usado na migração v3→v4.
+ */
+export function initPolitics(world: World, seed: number, year: number, t = 0) {
+  const r = mulberry32((seed ^ 0x2545f491) >>> 0);
+  for (const c of world.countries) {
+    if (!sovereign(c)) continue;
+    const groups = Object.fromEntries(GROUPS.map((g) => [g, { w: 0, loy: 0 }])) as NonNullable<Country['pol']>['groups'];
+    c.pol = {
+      leader: newLeader(r, range(r, 25, 60), hereditary(c), t),
+      groups,
+      coalition: COALITION[c.regime],
+      psi: { v: 0, mass: 0, elite: 0, state: 0, shock: 0 },
+      crisis: null,
+      // Carência de 12 meses (design): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca
+      cooldown: Object.fromEntries((['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham'] as const).map((k) => [k, t + 12])),
+      vacuumUntil: -1,
+      revSince: -1,
+    };
+    weigh({ year, world }, c);
+    for (const g of GROUPS) groups[g].loy = target({ year, world }, c, g); // nasce na meta: sem crise no 1º mês
+    updatePsi(c);
+  }
 }
 
 export function newGame1771(seed: number): GameState {
   const world = generateWorld1771(seed);
-  return { schemaVersion: SCHEMA_VERSION, scenario: '1771', seed, tickIndex: 0, rng: (seed ^ 0x5bd1e995) >>> 0, year: 1771, month: 1, playerId: -1, world };
+  return { schemaVersion: SCHEMA_VERSION, scenario: '1771', seed, tickIndex: 0, rng: (seed ^ 0x5bd1e995) >>> 0, year: 1771, month: 1, playerId: -1, world, events: [] };
 }

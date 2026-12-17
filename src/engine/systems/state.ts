@@ -1,7 +1,7 @@
 // Tesouro e capacidade fiscal (doc 9 A1 + B1). Equações e design: docs/pesquisa/equacoes/fiscal-a1.md e economia-era0.md.
 import { FISCAL_START, LEVER, DEFAULT_RATES, TAXES } from '../content/levers.ts';
 import { range, type Rng } from '../rng.ts';
-import { available, rateCap, type Ctx } from '../unlock.ts';
+import { available, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
 import type { Country, Tax } from '../types.ts';
 
 const CHI: Record<Tax, number> = { land: 0.55, tithe: 0.3, customs: 0.25, excise: 0.35 };
@@ -9,9 +9,15 @@ const GAMMA: Record<Tax, number> = { land: 1.5, tithe: 1.0, customs: 0.8, excise
 export const S_C = 0.8; // consumo/PIB em 1771 (A3; valor cortado na imagem, design)
 const ETA_CAD = 25; // design: η = 2,5 do doc dá ~250 anos, contra os 20–40 do texto
 const DELTA_CAD = 0.005;
-const DEFAULT_SHARE = 0.6; // serviço > 60% da receita → calote automático (2a)
+const DEFAULT_SHARE = 0.6; // colônias e fronteiras: serviço > 60% da receita → calote automático
+/** Anos de crédito racionado depois do calote (B1: 8–15 anos; igual à trava do calote e da consolidação). */
+export const RATION_YEARS = 10;
 
-export const lAdm = (c: Country) => 0.4 * c.cest + 0.35 * c.kcad + 0.25 * c.demo.literacy;
+/** L_adm (image60). Burocracia sabotando (shirking) tira 0,05 (design). */
+export const lAdm = (c: Country) => Math.max(0, 0.4 * c.cest + 0.35 * c.kcad + 0.25 * c.demo.literacy - (sabot(c, 'BUR') ? 0.05 : 0));
+
+/** Vazamento do tributo (A1). Elite agrária sabotando boicota o imposto sobre a terra: +0,15 (design). */
+export const leak = (c: Country, k: Tax) => CHI[k] * (1 - c.fiscal.lAdm) ** GAMMA[k] + (k === 'land' && sabot(c, 'EA') ? 0.15 : 0);
 
 /** Base do tributo como fração do PIB. */
 function base(c: Country, k: Tax): number {
@@ -28,19 +34,35 @@ function base(c: Country, k: Tax): number {
 /** Receita efetiva em % do PIB (A1). */
 export function revenueOf(s: Ctx, c: Country, k: Tax): number {
   if (!available(s, c, k).ok) return 0;
-  const leak = CHI[k] * (1 - c.fiscal.lAdm) ** GAMMA[k];
-  return c.policy.rates[k] * base(c, k) * (1 - leak);
+  return c.policy.rates[k] * base(c, k) * Math.max(0, 1 - leak(c, k));
 }
 
 /** Receita do Tesouro (sem o dízimo, que vai para a Igreja). */
 export const treasury = (c: Country) => c.fiscal.revenue.land + c.fiscal.revenue.customs + c.fiscal.revenue.excise;
 export const spending = (c: Country) => Object.values(c.fiscal.spending).reduce((a, b) => a + b, 0);
 
-/** Prêmio de risco soberano (B1, image176) + 2 p.p. para dívida não consolidada (design). */
+/** Prêmio de risco soberano (B1, image176) + 2 p.p. para dívida não consolidada + 1 p.p. com o grande capital sabotando (design). */
 export function rSov(c: Country): number {
   const phi = c.phiCred, d = c.debtPct / 100;
-  return 0.03 + 0.075 * (1 - phi) + 0.04 * Math.max(0, d - 0.8) * (1 - 0.7 * phi) + (c.fiscal.consolidated ? 0 : 0.02);
+  return 0.03 + 0.075 * (1 - phi) + 0.04 * Math.max(0, d - 0.8) * (1 - 0.7 * phi) + (c.fiscal.consolidated ? 0 : 0.02) + (sabot(c, 'GC') ? 0.01 : 0);
 }
+
+/** Calote parcial: dívida × 0,5 e Φ_cred −0,45 (B1). Opção da crise fiscal da Coroa; automático só fora dos soberanos. */
+export function defaultDebt(s: Ctx, c: Country) {
+  c.debtPct *= 0.5;
+  c.fiscal.lastDefault = s.year;
+  c.phiCred = Math.max(0, c.phiCred - 0.45);
+  // O estoque que sobra mantém o cupom contratado; só a dívida nova paga o r_sov do calote (quarterFiscal).
+  // Repreçar o estoque anulava o alívio: o serviço voltava ao nível de antes e o calote se repetia (2a: 1.070 calotes)
+  collect(s, c);
+}
+
+/**
+ * Crédito racionado (B1: calote corta o acesso a crédito em 50% por 8–15 anos): só metade do déficit vira dívida.
+ * A outra metade são atrasos (soldos, fornecedores), derivados: 0,5 × déficit. Sem campo novo no estado.
+ * shortcut: colônias e fronteiras seguem com o calote automático da 2a, sem racionamento.
+ */
+export const rationed = (s: Ctx, c: Country) => sovereign(c) && c.fiscal.lastDefault >= 0 && s.year - c.fiscal.lastDefault < RATION_YEARS;
 
 function collect(s: Ctx, c: Country) {
   const f = c.fiscal;
@@ -54,25 +76,21 @@ function collect(s: Ctx, c: Country) {
   sp.debt = f.coupon * c.debtPct;
 }
 
-/** Trimestral: arrecada, paga, financia o déficit e, se o serviço estrangular a receita, dá o calote. */
+/** Trimestral: arrecada, paga e financia o déficit. Nos soberanos o calote é opção da crise fiscal da Coroa (2b). */
 export function quarterFiscal(s: Ctx, c: Country) {
   collect(s, c);
   const f = c.fiscal;
   const deficit = spending(c) - treasury(c); // % do PIB por ano
   const quarter = deficit / 4;
-  if (quarter > 0 && c.debtPct + quarter > 0) f.coupon = (f.coupon * c.debtPct + f.rSov * quarter) / (c.debtPct + quarter);
-  c.debtPct = Math.max(0, c.debtPct + quarter);
-  if (treasury(c) > 0 && f.spending.debt > DEFAULT_SHARE * treasury(c)) {
-    // shortcut: calote automático até a crise fiscal da Coroa (2b) dar opções ao jogador e à IA
-    c.debtPct *= 0.5;
-    f.lastDefault = s.year;
-    c.phiCred = Math.max(0, c.phiCred - 0.45);
-    f.coupon = rSov(c);
-    collect(s, c);
-  }
+  // shortcut: sob racionamento, cadastro e subsídio do pão seguem com 100% do efeito; só a FA sente os atrasos (groups.ts)
+  const add = quarter > 0 && rationed(s, c) ? quarter * 0.5 : quarter;
+  if (add > 0 && c.debtPct + add > 0) f.coupon = (f.coupon * c.debtPct + f.rSov * add) / (c.debtPct + add);
+  c.debtPct = Math.max(0, c.debtPct + add);
+  // shortcut: colônias e fronteiras não decidem até a Fase 5, então o calote delas segue automático
+  if (!sovereign(c) && treasury(c) > 0 && f.spending.debt > DEFAULT_SHARE * treasury(c)) defaultDebt(s, c);
 }
 
-/** Anual: Φ_cred (B1), cadastro (A1), juro médio rumo ao marginal e profundidade bancária. */
+/** Anual: Φ_cred (B1), cadastro (A1), juro médio rumo ao marginal, profundidade bancária e históricos da revolta fiscal. */
 export function yearFiscal(c: Country) {
   const f = c.fiscal, e = c.econ, a = c.axes;
   // Meta em média geométrica (design): o produto puro leva a Grã-Bretanha a ~0,18, contra o invariante 3
@@ -81,6 +99,9 @@ export function yearFiscal(c: Country) {
   f.coupon += 0.05 * (f.rSov - f.coupon);
   const kY = e.kMerc / (e.yAgr + e.yMan + e.yMerc);
   e.bFin += 0.02 * (Math.min(0.9, 0.5 * kY + (c.centralBank ? 0.2 : 0)) - e.bFin);
+  if (sabot(c, 'GC')) e.bFin = Math.max(0, e.bFin - 0.02); // greve de capital (doc 2)
+  f.revHist = [...f.revHist.slice(1), treasury(c)];
+  f.ratesHist = [...f.ratesHist.slice(1), { land: c.policy.rates.land, tithe: c.policy.rates.tithe, customs: c.policy.rates.customs, excise: c.policy.rates.excise }];
 }
 
 /**
@@ -98,21 +119,39 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
     lAdm: lAdm(c),
     consolidated: c.centralBank,
     lastDefault: -1,
+    legalRatio: 15.5, // BIM: cunhagem livre a 15,5:1 (A2)
+    revHist: [],
+    ratesHist: [],
   };
   const rates = c.policy.rates;
   Object.assign(rates, DEFAULT_RATES[c.archetype]);
+  // Tributo travado nasce em 0: sem alíquota fantasma na meta dos grupos nem salto de receita quando destravar.
+  // shortcut: saves migrados da v3 mantêm as alíquotas antigas; groups.ts lê só a alíquota efetiva
+  for (const t of TAXES) if (!available(s, c, t).ok) rates[t] = 0;
   collect(s, c);
   const target = Math.max(range(r, ...start.revenue), Math.min(14, (c.fiscal.coupon * c.debtPct) / 0.5));
   // Não nasce em bancarrota (Anexo 2): o serviço fica ≤ 50% da receita-alvo, abaixo do calote automático (60%)
   c.debtPct = Math.min(c.debtPct, Math.round((0.5 * target) / c.fiscal.coupon));
-  const service = c.fiscal.coupon * c.debtPct;
   const now = treasury(c);
   if (now > 0) {
     const k = target / now;
     for (const t of ['land', 'customs', 'excise'] as const) rates[t] = Math.min(rateCap(c, t, LEVER[t].max), Math.round(rates[t] * k));
   }
   collect(s, c);
+  // Tetos (terra sem cadastro, excise travada) podem deixar a receita abaixo do alvo: o serviço fica ≤ 45% da receita real,
+  // abaixo do gatilho da crise fiscal da Coroa (B1)
+  c.debtPct = Math.min(c.debtPct, Math.round((0.45 * treasury(c)) / c.fiscal.coupon));
+  const service = c.fiscal.coupon * c.debtPct;
   const room = treasury(c) - c.fiscal.spending.court - service;
   rates.army = Math.round(2 * Math.min(start.army[1], Math.max(start.army[0], room))) / 2;
   collect(s, c);
+  fillHistory(c);
+  c.policy.target = { ...rates };
+}
+
+/** Históricos da revolta fiscal com 3 cópias do estado atual: sem revolta falsa nos 2 primeiros anos (nem após a migração). */
+export function fillHistory(c: Country) {
+  const { land, tithe, customs, excise } = c.policy.rates;
+  c.fiscal.revHist = [0, 1, 2].map(() => treasury(c));
+  c.fiscal.ratesHist = [0, 1, 2].map(() => ({ land, tithe, customs, excise }));
 }

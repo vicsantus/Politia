@@ -1,8 +1,14 @@
 import type { Command } from './commands.ts';
-import { quarterEconomy, yearEconomy } from './economy/organic.ts';
-import { mulberry32 } from './rng.ts';
+import { applyTfp, quarterEconomy, yearEconomy } from './economy/organic.ts';
+import { mulberry32, normal } from './rng.ts';
+import { aiYear } from './systems/ai.ts';
 import { yearClasses } from './systems/classes.ts';
+import { checkCrises, resolveCrisis, yearCompany } from './systems/crises.ts';
+import { monthGroups, weigh } from './systems/groups.ts';
+import { monthLeader, tfpEffect, yearLeader } from './systems/leaders.ts';
 import { decree, enactDue, setLever } from './systems/policy.ts';
+import { updatePsi } from './systems/psi.ts';
+import { checkRegime } from './systems/regime.ts';
 import { quarterFiscal, yearFiscal } from './systems/state.ts';
 import type { GameState } from './types.ts';
 
@@ -11,6 +17,7 @@ function apply(s: GameState, cmd: Command) {
   if (!c) return;
   switch (cmd.kind) {
     case 'noop':
+    case 'crisisChoice': // fase 0
       return;
     case 'setLever':
       setLever(s, c, cmd.lever, cmd.value);
@@ -23,27 +30,53 @@ function apply(s: GameState, cmd: Command) {
 
 /**
  * Avança 1 mês. Os comandos são os do tickIndex atual. Muta o estado.
- * Relógio multi-escala (PLANO5 §2): trimestral = economia e Tesouro; anual (janeiro) = safra, população,
- * classes, cadastro e Φ_cred. Países em ordem fixa de id, com o rng do estado: determinístico.
+ * Relógio multi-escala (PLANO5 §2): trimestral = economia, Tesouro e Ψ; anual (janeiro) = safra, população,
+ * classes, cadastro, Φ_cred, pesos dos grupos e IA de alavancas. Fases na ordem do doc 2 §6.
+ * Países em ordem fixa de id, com o rng do estado: determinístico.
  */
 export function step(s: GameState, cmds: Command[]) {
   const r = mulberry32(s.rng);
-  const { countries, provinces } = s.world;
+  const { countries, provinces, global: g } = s.world;
   const coastal = (c: (typeof countries)[number]) => provinces[c.capital].coastal;
+  const sov = countries.filter((c) => c.pol);
+  const jan = s.month === 1, quarter = s.tickIndex % 3 === 0;
+  // 0. Escolha de crise do jogador: antes de tudo, como o Worker faz entre dois ticks (replay = partida ao vivo)
+  for (const cmd of cmds) if (cmd.kind === 'crisisChoice') resolveCrisis(s, cmd.option);
   // 1. Economia e demografia
-  if (s.month === 1) for (const c of countries) yearEconomy(c, provinces, coastal(c), r);
-  if (s.tickIndex % 3 === 0) for (const c of countries) quarterEconomy(c, coastal(c));
-  // 2. Decisões (jogador; a IA entra na 2b)
+  g.globalMetallicRatio += 0.01 * (15.5 - g.globalMetallicRatio) + 0.05 * normal(r); // ρ_mkt (economia-era0.md)
+  if (jan)
+    for (const c of countries) {
+      if (c.pol) applyTfp(c, tfpEffect(c)); // competência do líder (A6) antes de recalcular o produto
+      yearEconomy(c, provinces, coastal(c), r);
+    }
+  if (quarter) for (const c of countries) quarterEconomy(c, coastal(c));
+  // 2. Decisões: jogador, depois a IA (janeiro)
   for (const cmd of cmds) apply(s, cmd);
+  if (jan) for (const c of sov) if (c.id !== s.playerId) aiYear(s, c, r);
   // 3. Execução estatal
   for (const c of countries) enactDue(s, c);
-  if (s.tickIndex % 3 === 0) for (const c of countries) quarterFiscal(s, c);
-  if (s.month === 1)
+  if (quarter) for (const c of countries) quarterFiscal(s, c);
+  if (jan)
     for (const c of countries) {
       yearFiscal(c);
-      yearClasses(c, s.world.global.yFrontier);
+      yearClasses(c, g.yFrontier);
     }
-  // 4–5. Reação dos grupos e rupturas: Fase 2b
+  // 4. Grupos: pesos no ano, lealdade no mês, Ψ no trimestre
+  for (const c of sov) {
+    if (jan) {
+      weigh(s, c);
+      yearLeader(c, r);
+      yearCompany(s, c);
+    }
+    monthGroups(s, c);
+    if (quarter) updatePsi(c);
+  }
+  // 5. Rupturas: regime → líder → crises
+  for (const c of sov) {
+    if (checkRegime(s, c, r)) continue;
+    monthLeader(s, c, r);
+    checkCrises(s, c, r);
+  }
   s.rng = r.state;
   s.tickIndex++;
   s.month++;

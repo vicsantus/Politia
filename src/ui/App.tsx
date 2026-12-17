@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Geometry, World } from '../engine/types.ts';
+import type { GameEvent, Geometry, World } from '../engine/types.ts';
 import type { Clock, FromWorker, SaveMeta, SlotKey, Speed, ToWorker } from '../worker/protocol.ts';
 import { CountryCard } from './CountryCard.tsx';
+import { CrisisCard } from './CrisisCard.tsx';
+import { EventFeed } from './EventFeed.tsx';
 import { LENSES, paint, politicalColors, type Lens } from './lenses.ts';
 import { WorldMap } from './Map.tsx';
 import { ARCH, fmtDate } from './text.ts';
@@ -17,6 +19,7 @@ export function App() {
   const [data, setData] = useState<Loaded | null>(null);
   const [playerId, setPlayerId] = useState(-1);
   const [clock, setClock] = useState<Clock | null>(null);
+  const [events, setEvents] = useState<GameEvent[]>([]);
   const [saves, setSaves] = useState<Partial<Record<SlotKey, SaveMeta>>>({});
   const [selected, setSelected] = useState(-1);
   const [lens, setLens] = useState<Lens>('politico');
@@ -43,6 +46,7 @@ export function App() {
         setError('');
       } else if (m.type === 'snapshot') {
         setClock(m.clock);
+        setEvents(m.events);
         setData((d) => d && { ...d, world: { ...d.world, countries: m.countries } });
       }
       else if (m.type === 'saves') setSaves(m.saves);
@@ -56,6 +60,8 @@ export function App() {
   }, []);
 
   const inGame = playerId >= 0;
+  const player = inGame ? data?.world.countries[playerId] : undefined;
+  const crisis = player?.pol?.crisis ?? null;
 
   // Atalhos: espaço pausa/continua; 1–4 escolhem a velocidade
   useEffect(() => {
@@ -64,12 +70,12 @@ export function App() {
       if ((e.target as HTMLElement).closest('input, textarea, select')) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        send({ type: clock?.running ? 'pause' : 'play' });
+        if (!crisis) send({ type: clock?.running ? 'pause' : 'play' });
       } else if (/^[1-4]$/.test(e.key)) send({ type: 'speed', speed: SPEEDS[Number(e.key) - 1] });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [inGame, clock?.running]);
+  }, [inGame, clock?.running, crisis]);
 
   const legend = useMemo(
     () => (data ? paint(lens, data.world, politicalColors(data.world, data.geometry)).legend : []),
@@ -88,7 +94,7 @@ export function App() {
         {inGame && clock && (
           <>
             <span className="date" aria-live="polite">{fmtDate(clock.year, clock.month)}</span>
-            <button className="primary" onClick={() => send({ type: clock.running ? 'pause' : 'play' })} aria-label={clock.running ? 'Pausar' : 'Continuar'}>
+            <button className="primary" disabled={!!crisis} onClick={() => send({ type: clock.running ? 'pause' : 'play' })} aria-label={clock.running ? 'Pausar' : 'Continuar'}>
               {clock.running ? '❚❚' : '▶'}
             </button>
             <div className="speeds" role="group" aria-label="Velocidade">
@@ -199,7 +205,8 @@ export function App() {
               </div>
             </section>
           )}
-          {data && selected >= 0 && <CountryCard world={data.world} id={selected} />}
+          {data && selected >= 0 && <CountryCard world={data.world} id={selected} year={clock?.year} />}
+          {inGame && data && <EventFeed world={data.world} events={events} playerId={playerId} />}
           {inGame && data && selected !== playerId && (
             <button className="wide" onClick={() => setSelected(playerId)}>
               Voltar para {data.world.countries[playerId].name}
@@ -207,6 +214,15 @@ export function App() {
           )}
         </aside>
       </main>
+      {crisis && player && data && clock && (
+        <CrisisCard
+          key={`${crisis.id}-${crisis.opened}`}
+          world={data.world}
+          year={clock.year}
+          country={player}
+          onChoose={(option) => send({ type: 'command', body: { kind: 'crisisChoice', option } })}
+        />
+      )}
     </div>
   );
 }

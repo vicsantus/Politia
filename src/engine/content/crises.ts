@@ -1,0 +1,116 @@
+// As 7 crises da Era 0 e os cards informativos (doc 9 A1, A2, A6, B1, B3; doc 5). Efeitos de design:
+// docs/pesquisa/equacoes/crises-era0.md. Os textos ficam na UI (src/ui/text.ts).
+import { signals } from '../economy/adapter.ts';
+import { FA_CRIT, shock } from '../systems/groups.ts';
+import { psiShock } from '../systems/psi.ts';
+import { defaultDebt } from '../systems/state.ts';
+import { available, type Ctx } from '../unlock.ts';
+import type { Axes, Country, CrisisId, DecreeId, GameState, GroupId } from '../types.ts';
+import { TAXES } from './levers.ts';
+
+export interface CrisisOption {
+  loy?: Partial<Record<GroupId, number>>; // choque de lealdade
+  axes?: Partial<Axes>;
+  psi?: number; // choque em Ψ
+  debt?: number; // p.p. do PIB somados à dívida
+  decree?: DecreeId; // promulga o decreto; o choque vem do enactDue (não repete)
+  relief?: number; // alívio do serviço da dívida (a IA pesa na crise fiscal da Coroa)
+  ok?: (s: Ctx, c: Country) => boolean; // trava
+  act?: (s: GameState, c: Country) => void; // efeito que não cabe nos campos acima
+}
+
+const clip = (v: number) => Math.min(1, Math.max(0, v));
+const svc = (c: Country) => signals(c).fiscalStress / 100;
+const breadOn = (c: Country) => (c.policy.subsidy = true); // decree('breadSubsidy') alterna; aqui só liga
+const companyReset = (c: Country) => (c.econ.companyLoss = 0);
+
+export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[] }> = {
+  // A1 (image320): receita +2,5 p.p. em 2 anos com L_adm < 0,40 e sem consentimento legislativo
+  fiscalRevolt: {
+    cooldown: 24,
+    options: [
+      { loy: { SIN: 0.05, EA: 0.05 }, act: (_, c) => TAXES.forEach((k) => (c.policy.rates[k] = Math.min(c.policy.rates[k], c.fiscal.ratesHist[0][k]))) },
+      {
+        loy: { SIN: -0.1 },
+        act: (_, c) => {
+          if (c.pol!.groups.FA.loy >= FA_CRIT) return psiShock(c, 0.05);
+          psiShock(c, 0.1);
+          shock(c, { FA: -0.1 });
+          TAXES.forEach((k) => (c.policy.rates[k] = Math.min(c.policy.rates[k], c.fiscal.ratesHist[0][k]))); // a tropa não obedece: recua à força
+        },
+      },
+      { axes: { leg: 0.05 }, loy: { EA: 0.1 }, act: (_, c) => (c.privest = clip(c.privest + 0.05)) },
+    ],
+  },
+  // B1 (image174): quebra de safra > 20% com WR < 1
+  subsistence: {
+    cooldown: 24,
+    options: [
+      { loy: { SIN: 0.1 }, act: (_, c) => breadOn(c) },
+      { debt: 1, loy: { SIN: 0.1, IR: 0.05 } },
+      { loy: { SIN: -0.2, FA: -0.05 }, psi: 0.1 },
+      { loy: { SIN: -0.15, IE: -0.05 }, psi: 0.05 },
+    ],
+  },
+  // B1 (image173): Comp_priv > 0,60 e custo militar colonial > lucro da companhia por 3 anos
+  company: {
+    cooldown: 24,
+    options: [
+      { debt: 3, loy: { GC: 0.05, BUR: 0.05 }, act: (_, c) => ((c.econ.comp = clip(c.econ.comp - 0.3)), companyReset(c)) },
+      { loy: { GC: -0.3 }, act: (_, c) => ((c.econ.bFin = clip(c.econ.bFin - 0.1)), (c.econ.kMerc *= 0.85), companyReset(c)) },
+      { debt: 5, loy: { GC: 0.1 }, act: (_, c) => ((c.phiCred = clip(c.phiCred - 0.05)), companyReset(c)) },
+    ],
+  },
+  // B1 (image172): serviço > 45% da receita com Φ < 0,40, ou > 60% com qualquer Φ
+  crownFiscal: {
+    cooldown: 24,
+    options: [
+      {
+        loy: { GC: -0.25, BUR: -0.05 },
+        relief: 0.5,
+        ok: (s, c) => c.fiscal.lastDefault < 0 || s.year - c.fiscal.lastDefault >= 10 || svc(c) > 0.8,
+        act: (s, c) => defaultDebt(s, c),
+      },
+      { decree: 'taxPrivileged', relief: 0.2, ok: (s, c) => available(s, c, 'taxPrivileged').ok },
+      { axes: { leg: 0.15 }, psi: -0.2, loy: { EA: -0.1, IR: -0.1, GC: 0.1, IE: 0.1 } },
+      { loy: { IE: -0.1 }, relief: -0.1, act: (_, c) => (c.fiscal.coupon += 0.01) },
+    ],
+  },
+  // A6: morte do monarca e sorteio de P(CriseSuc) (image204); golpe × 3 por 12 meses
+  vacuum: {
+    cooldown: 0,
+    options: [
+      { loy: { EA: 0.15 }, act: (s, c) => (c.pol!.vacuumUntil = Math.min(c.pol!.vacuumUntil, s.tickIndex + 6)) },
+      { loy: { BUR: 0.15 }, axes: { leg: 0.05 } },
+      { loy: { EA: 0.1 }, axes: { olig: 0.1, her: -0.15 } },
+    ],
+  },
+  // Ψ > 0,60 (design): o aviso antes do 0,72 da 1789
+  riot: {
+    cooldown: 24,
+    options: [
+      {
+        loy: { SIN: -0.1 },
+        act: (_, c) => {
+          if (c.pol!.groups.FA.loy >= FA_CRIT) return psiShock(c, -0.15), shock(c, { IE: -0.1 });
+          psiShock(c, 0.05);
+          shock(c, { FA: -0.1 });
+        },
+      },
+      { loy: { SIN: 0.15 }, act: (_, c) => (breadOn(c), (c.policy.rates.excise = Math.max(0, c.policy.rates.excise - 2))) },
+      { axes: { leg: 0.05, lib: 0.05 }, loy: { EA: -0.1, IE: 0.15 } },
+    ],
+  },
+  // A2: |ρ_mkt − ρ_legal| > 0,5 num país BIM (limiar de design; a fonte está cortada)
+  gresham: {
+    cooldown: 24,
+    options: [
+      { debt: 0.5, act: (s, c) => (c.fiscal.legalRatio = s.world.global.globalMetallicRatio) },
+      { loy: { GC: -0.05 }, act: (_, c) => (c.currency = 'MET') },
+      { act: (_, c) => ((c.econ.bFin = clip(c.econ.bFin - 0.05)), (c.phiCred = clip(c.phiCred - 0.03))) },
+    ],
+  },
+  // Cards informativos do país do jogador: só "Continuar"
+  revolution: { cooldown: 0, options: [{}] },
+  bonaparte: { cooldown: 0, options: [{}] },
+};

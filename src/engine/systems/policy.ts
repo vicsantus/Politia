@@ -1,7 +1,8 @@
 // Execução de alavancas e decretos (A1, B1, B3, A3). Mesmas regras para jogador e IA.
-import { DECREE, LEVER } from '../content/levers.ts';
+import { DECREE, DECREE_SHOCK, LEVER } from '../content/levers.ts';
 import { available, rateCap, sovereign } from '../unlock.ts';
 import type { Country, DecreeId, GameState, LeverId } from '../types.ts';
+import { shock } from './groups.ts';
 
 /** Ajusta uma alavanca −/+ dentro do passo, do teto e dos pré-requisitos. Devolve false se recusada. */
 export function setLever(s: GameState, c: Country, lever: LeverId, value: number): boolean {
@@ -26,12 +27,13 @@ export function decree(s: GameState, c: Country, id: DecreeId): boolean {
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
 
-/** Aplica os decretos cujo prazo venceu. */
-export function enactDue(s: GameState, c: Country) {
+/** Aplica os decretos cujo prazo venceu, com o choque imediato nos grupos (DECREE_SHOCK). */
+export function enactDue(s: Pick<GameState, 'tickIndex'>, c: Country) {
   const due = c.policy.pending.filter((p) => p.due <= s.tickIndex);
   if (!due.length) return;
   c.policy.pending = c.policy.pending.filter((p) => p.due > s.tickIndex);
-  for (const { id } of due)
+  for (const { id } of due) {
+    shock(c, DECREE_SHOCK[id] ?? {});
     switch (id) {
       case 'consolidateDebt': // B1: exige ceder o orçamento ao Legislativo (ConfLeg +0,20)
         c.fiscal.consolidated = true;
@@ -57,4 +59,5 @@ export function enactDue(s: GameState, c: Country) {
       case 'breadSubsidy':
         break;
     }
+  }
 }

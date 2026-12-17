@@ -98,3 +98,11 @@ meter { width: 6em; vertical-align: middle; }
   .topbar button { padding: 0 8px; }
   .brand { display: none; }
 }
+
+/* Fase 2b: crise do jogador e feed de acontecimentos */
+.crisis-backdrop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 12px; background: rgb(0 0 0 / 0.55); }
+.crisis { width: min(520px, 100%); max-height: calc(100dvh - 24px); overflow: auto; background: var(--surface); border: 2px solid var(--accent); border-radius: 12px; padding: 16px; }
+.crisis-options { display: grid; gap: 8px; margin-top: 12px; }
+.crisis-options button { text-align: left; min-height: 44px; padding: 8px 12px; }
+.feed { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.feed .mine { font-weight: 600; }

@@ -1,0 +1,96 @@
+// Gatilhos, abertura e resolução das crises (só soberanos). Opções e efeitos: content/crises.ts.
+import { CRISES } from '../content/crises.ts';
+import { DECREE_SHOCK } from '../content/levers.ts';
+import { signals } from '../economy/adapter.ts';
+import { logEvent } from '../events.ts';
+import type { Rng } from '../rng.ts';
+import type { Ctx } from '../unlock.ts';
+import type { Axes, Country, CrisisId, GameState, GroupId } from '../types.ts';
+import { aiChoose } from './ai.ts';
+import { shock } from './groups.ts';
+import { decree } from './policy.ts';
+import { psiShock } from './psi.ts';
+
+const clip = (v: number) => Math.min(1, Math.max(0, v));
+
+export const optionOk = (s: Ctx, c: Country, id: CrisisId, k: number) => CRISES[id].options[k]?.ok?.(s, c) ?? k < CRISES[id].options.length;
+
+/** Choques de lealdade de uma opção, incluindo os do decreto que ela promulga (para a IA e para o card). */
+export function optionLoy(id: CrisisId, k: number): Partial<Record<GroupId, number>> {
+  const o = CRISES[id].options[k];
+  const out: Partial<Record<GroupId, number>> = { ...o.loy };
+  for (const [g, v] of Object.entries((o.decree && DECREE_SHOCK[o.decree]) ?? {}) as [GroupId, number][]) out[g] = (out[g] ?? 0) + v;
+  return out;
+}
+
+/**
+ * Abre a crise: no país do jogador fica pendente (card); nos demais a IA escolhe na hora.
+ * Se o jogador já tem uma crise aberta (só ocorre se o tick rodar com ela pendente), a nova é resolvida pela IA.
+ */
+export function openCrisis(s: GameState, c: Country, id: CrisisId, trigger: Record<string, number>, r: Rng) {
+  if (c.id === s.playerId && !c.pol!.crisis) {
+    c.pol!.crisis = { id, opened: s.tickIndex, trigger };
+    logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id });
+    return;
+  }
+  applyOption(s, c, id, aiChoose(s, c, id, r));
+}
+
+function applyOption(s: GameState, c: Country, id: CrisisId, k: number) {
+  const o = CRISES[id].options[k], p = c.pol!;
+  if (o.loy) shock(c, o.loy);
+  for (const [a, d] of Object.entries(o.axes ?? {}) as [keyof Axes, number][]) c.axes[a] = clip(c.axes[a] + d);
+  if (o.psi) psiShock(c, o.psi);
+  if (o.debt) c.debtPct += o.debt;
+  if (o.decree) decree(s, c, o.decree);
+  o.act?.(s, c);
+  if (CRISES[id].cooldown) p.cooldown[id] = s.tickIndex + CRISES[id].cooldown;
+  logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id, option: k }, c.id === s.playerId);
+}
+
+/** Escolha do jogador. O Worker chama entre dois ticks; o replay chama no início do tick seguinte. Não usa rng. */
+export function resolveCrisis(s: GameState, option: number): boolean {
+  const c = s.world.countries[s.playerId], p = c?.pol;
+  if (!p?.crisis || !Number.isInteger(option) || !optionOk(s, c, p.crisis.id, option)) return false;
+  const id = p.crisis.id;
+  p.crisis = null;
+  applyOption(s, c, id, option);
+  return true;
+}
+
+/** Mensal (fase 5): no máximo uma crise por país por vez, fora do cooldown. */
+export function checkCrises(s: GameState, c: Country, r: Rng) {
+  const p = c.pol!, t = s.tickIndex, m = signals(c), f = c.fiscal;
+  if (p.crisis) return;
+  const ready = (id: CrisisId) => (p.cooldown[id] ?? -1) <= t;
+  const open = (id: CrisisId, trigger: Record<string, number>) => openCrisis(s, c, id, trigger, r);
+  const svc = m.fiscalStress / 100;
+  // Acima de 80% a crise fiscal ignora o cooldown: sempre há saída (calote de emergência)
+  if ((ready('crownFiscal') || svc > 0.8) && ((svc > 0.45 && c.phiCred < 0.4) || svc > 0.6)) return open('crownFiscal', { svc: 100 * svc, phi: c.phiCred });
+  const rho = s.world.global.globalMetallicRatio;
+  if (ready('gresham') && c.currency === 'BIM' && Math.abs(rho - f.legalRatio) > 0.5) return open('gresham', { mkt: rho, legal: f.legalRatio });
+  if (ready('riot') && p.psi.v > 0.6) return open('riot', { psi: p.psi.v, mass: p.psi.mass, elite: p.psi.elite, state: p.psi.state });
+  if (s.month !== 1) return;
+  const harvest = 0.6 + (0.6 * m.harvest) / 100;
+  if (ready('subsistence') && harvest < 0.8 && c.wageRatio < 1) return open('subsistence', { harvest, wr: c.wageRatio });
+  const rise = f.revHist[2] - f.revHist[0];
+  if (ready('fiscalRevolt') && rise > 2.5 && f.lAdm < 0.4 && c.axes.leg < 0.5) return open('fiscalRevolt', { rise, lAdm: f.lAdm, leg: c.axes.leg });
+  if (ready('company') && m.company > 60 && c.econ.companyLoss >= 3) return open('company', { comp: m.company / 100, years: c.econ.companyLoss });
+}
+
+/** Custo militar colonial (B1) como fração do exército: a parte da população do império que está nas colônias. */
+const K_COST = 0.5;
+/** Lucro da companhia: fatia do PIB mercantil, sujeita às safras das colônias (modelo Bengal 1770). */
+const K_PROFIT = 0.3;
+
+/** Anual: conta os anos seguidos em que o custo militar colonial supera o lucro da companhia. */
+export function yearCompany(s: GameState, c: Country) {
+  const cols = s.world.countries.filter((o) => o.metropole === c.id);
+  if (!cols.length || c.econ.comp <= 0) return void (c.econ.companyLoss = 0);
+  const colPop = cols.reduce((a, o) => a + o.pop, 0);
+  const harvest = cols.reduce((a, o) => a + 0.6 + (0.6 * signals(o).harvest) / 100, 0) / cols.length;
+  const m = signals(c);
+  const cost = K_COST * c.policy.rates.army * (colPop / (colPop + c.pop));
+  const profit = K_PROFIT * (m.company / 100) * m.merc * harvest;
+  c.econ.companyLoss = cost > profit ? c.econ.companyLoss + 1 : 0;
+}

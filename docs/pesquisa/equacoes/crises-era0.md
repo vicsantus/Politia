@@ -1,0 +1,124 @@
+# Crises da Era 0 (doc 9 A1, A2, A6, B1, B3; doc 5)
+
+Os gatilhos vêm do doc onde a fonte dá número. Opções, efeitos, cooldowns e a carência inicial são **design (Politia)**. Código: `src/engine/content/crises.ts` (dados) e `src/engine/systems/crises.ts` (gatilhos e resolução). Textos: `src/ui/text.ts`.
+
+## Regras gerais
+
+- Só soberanos. No máximo uma crise aberta por país.
+- Checagem mensal na fase 5 do tick, depois da 1789 e do líder. Ordem: fiscal da Coroa → Gresham → motim; em janeiro também subsistência → revolta fiscal → companhia.
+- No país do jogador a crise fica pendente e o jogo pausa (card). Nos demais, a IA escolhe na hora (`ia-minima.md`, regra 7).
+- Cooldown de 24 meses depois da escolha. O vácuo e os cards informativos não têm cooldown.
+- Carência de 12 meses no início da partida (e na migração v3→v4): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca e não espera.
+- Cada crise guarda `trigger`, os valores que a dispararam. O card mostra esses valores.
+- Opção que equivale a um decreto chama `decree()`; o choque nos grupos vem do `enactDue` e não é repetido.
+- Opção que liga o subsídio do pão faz `subsidy = true`, porque `decree('breadSubsidy')` alterna.
+
+## Gatilhos e opções
+
+### Revolta fiscal — A1 (image320)
+
+Gatilho (janeiro): receita/PIB +2,5 p.p. em 2 anos (`revHist`), $L_{\text{adm}} < 0{,}40$ e Leg < 0,5 ("sem consentimento", design).
+
+| Opção | Efeito |
+|---|---|
+| Recuar as alíquotas | tributos voltam ao nível de 2 anos antes (`ratesHist[0]`, só para baixo); SIN e EA +0,05 |
+| Reprimir | SIN −0,10. Com FA ≥ 0,45: Ψ +0,05. Com FA < 0,45 falha: Ψ +0,10, FA −0,10 e as alíquotas recuam à força |
+| Negociar com os estamentos | Leg +0,05, EA +0,10, $Priv_{\text{est}}$ +0,05 |
+
+Os históricos nascem com 3 cópias do estado atual: sem revolta falsa nos 2 primeiros anos nem após a migração.
+
+### Crise de subsistência — B1 (image174)
+
+Gatilho (janeiro): safra < 0,80 e WR < 1,0.
+
+| Opção | Efeito |
+|---|---|
+| Subsídio do pão | liga o subsídio; SIN +0,10 |
+| Abrir os celeiros | dívida +1 p.p. do PIB; SIN +0,10, IR +0,05 |
+| Reprimir | SIN −0,20, FA −0,05; Ψ +0,10 |
+| Não fazer nada | SIN −0,15, IE −0,05; Ψ +0,05 |
+
+### Quebra de companhia — B1 (image173)
+
+Gatilho (janeiro): $Comp_{\text{priv}} > 0{,}60$ e custo militar colonial > lucro da companhia por 3 anos seguidos.
+
+- Custo = 0,5 · exército · (pop. das colônias / pop. do império).
+- Lucro = 0,3 · $Comp_{\text{priv}}$ · parcela mercantil do PIB · safra média das colônias (modelo Bengala 1770).
+- Sem colônias, o contador fica em 0: só impérios com colônias disparam.
+
+| Opção | Efeito |
+|---|---|
+| Estatizar a administração | dívida +3 p.p.; $Comp_{\text{priv}}$ −0,30; GC e BUR +0,05 |
+| Deixar quebrar | GC −0,30; $B_{\text{fin}}$ −0,10; $K_{\text{merc}}$ −15% |
+| Resgatar | dívida +5 p.p.; Φ −0,05; GC +0,10 |
+
+### Crise fiscal da Coroa — B1 (image172)
+
+Gatilho (mensal): serviço > 45% da receita com Φ < 0,40, ou serviço > 60% com qualquer Φ. Acima de 80% ignora o cooldown. Substitui o calote automático da 2a nos soberanos (colônias e fronteiras mantêm o automático).
+
+| Opção | Efeito | Trava |
+|---|---|---|
+| Calote parcial | dívida × 0,5; Φ −0,45; GC −0,25, BUR −0,05 | calote há < 10 anos, exceto com serviço > 80% |
+| Tributar nobreza e clero | `decree('taxPrivileged')`: $Priv_{\text{est}}$ −0,40; EA e IR −0,35 | sem privilégio ($Priv_{\text{est}} = 0$) |
+| Convocar os estamentos | Leg +0,15; Ψ −0,20 (B3); EA e IR −0,10; GC e IE +0,10 | — |
+| Antecipações e venda de ofícios | cupom +1 p.p.; IE −0,10 | — |
+
+O calote mantém o cupom do estoque que sobra; só a dívida nova paga o $r_{\text{sov}}$ do pós-calote. Na 2a o estoque era repreçado, o que anulava o alívio e repetia o calote (`fiscal-a1.md`).
+
+### Vácuo sucessório — A6 + image204
+
+Gatilho: morte, abdicação ou assassinato de monarca (Her > 0,5 ou Monarquia Eletiva) com sorteio positivo de $P(\text{CriseSuc})$; ou morte de ditador personalista (Pers > 0,65) sem herdeiro. Abre uma janela de 12 meses com golpe × 3.
+
+| Opção | Efeito |
+|---|---|
+| Reconhecer o pretendente da nobreza | EA +0,15; a janela cai para 6 meses |
+| Regência do conselho | BUR +0,15; Leg +0,05 |
+| Eleição pela nobreza | EA +0,10; Olig +0,10; Her −0,15 |
+
+### Motim — Ψ > 0,60 (design)
+
+O aviso antes do 0,72 da 1789.
+
+| Opção | Efeito |
+|---|---|
+| Reprimir | SIN −0,10. Com FA ≥ 0,45: Ψ −0,15 e IE −0,10. Com FA < 0,45 falha: Ψ +0,05 e FA −0,10 |
+| Concessões | liga o subsídio do pão; excise −2 p.p.; SIN +0,15 |
+| Reforma limitada | Leg e Lib +0,05; EA −0,10; IE +0,15 |
+
+### Lei de Gresham — A2
+
+Gatilho: país BIM com $\lvert\rho_{\text{mkt}} - \rho_{\text{legal}}\rvert > 0{,}5$ (limiar de design; a fonte está cortada, `economia-era0.md`). $\rho_{\text{mkt}}$ deriva todo mês: $\rho \mathrel{+}= 0{,}01\,(15{,}5 - \rho) + 0{,}05\,Z$.
+
+| Opção | Efeito |
+|---|---|
+| Recunhar à razão de mercado | $\rho_{\text{legal}} = \rho_{\text{mkt}}$; dívida +0,5 p.p. |
+| Padrão de um só metal | moeda MET; GC −0,05 |
+| Ignorar | $B_{\text{fin}}$ −0,05; Φ −0,03; reabre depois do cooldown |
+
+### Cards informativos (só no país do jogador)
+
+Revolução tipo 1789 e golpe bonapartista (`regime-b3.md`): uma opção, "Continuar". Pausam o jogo e mostram a causa.
+
+## Resultado no sim (50 sementes × 50 anos, por soberano em 50 anos)
+
+| Crise | Frequência | Alvo |
+|---|---|---|
+| Fiscal da Coroa | 1,47 (mediana 1; 90% dos soberanos ≤ 4; máximo 12) | 0,3–1,5 |
+| Motim | 0,7 | — |
+| Gresham | 1,1 | — |
+| Subsistência | 0,6 | — |
+| Vácuo | 0,4 | — |
+| Companhia | 0,4 | — |
+| Revolta fiscal | 0 (só o jogador sobe imposto rápido o bastante) | — |
+
+Opções escolhidas na crise fiscal da Coroa (50 sementes): calote 1.128 (451 por 20 sementes, contra 1.070 na 2a), convocar os estamentos 210, antecipações 136, tributar nobreza e clero 2.
+
+**Armadilha fiscal (corrigida).** A primeira versão da 2b dava 3,5 crises fiscais por soberano: impérios continentais e reinos agrários ficavam com a terra travada em 5% sem cadastro, a excise travada, o exército no piso e $r_{\text{sov}}$ de ~12,5% depois do calote. O déficit era só de juros, a dívida virava bola de neve e a crise reabria a cada fim de cooldown (um país chegava a 30 em 50 anos). Três mudanças a romperam:
+
+1. calote raciona o crédito por 10 anos: só metade do déficit vira dívida (`fiscal-a1.md`);
+2. a metade não paga são soldos atrasados, que derrubam a FA (`grupos.md`);
+3. a IA não sobe o exército sem crédito (`ia-minima.md`).
+
+Testadas e descartadas: cooldown de 48 meses (3,0 crises, mas a 1789 subia para 62 em 50 rodadas) e reabrir só se o serviço piorasse 10 p.p. desde a última escolha (3,0 crises). O cooldown ficou em 24 meses.
+
+O motim caiu de 1,7 para 0,7 porque o SIN deixou de nascer sabotando por uma excise que não era cobrada (`grupos.md`): a sabotagem dava +0,10 no MMP.

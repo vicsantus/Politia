@@ -2,7 +2,10 @@
 // Uso: node tools/sim.ts --seeds 20 --years 50 [--d1] [--replay 5] [--verbose]
 import { takeDue, type Command } from '../src/engine/commands.ts';
 import { D1_BANDS, indicators, outOfBand, type Indicator } from '../src/engine/d1.ts';
+import { eventHook } from '../src/engine/events.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
+import { GROUPS } from '../src/engine/systems/groups.ts';
+import { rowOf } from '../src/engine/systems/leaders.ts';
 import { serialize } from '../src/engine/save.ts';
 import { step } from '../src/engine/tick.ts';
 import type { GameState } from '../src/engine/types.ts';
@@ -32,13 +35,39 @@ function run(seed: number, onYear?: (s: GameState) => void) {
 const badNumber = (v: unknown): boolean =>
   typeof v === 'number' ? !Number.isFinite(v) : !!v && typeof v === 'object' && Object.values(v).some(badNumber);
 
+// Política (2b): contadores alimentados pelo eventHook só na rodada principal de cada semente (o replay não conta)
+type Pol = { crises: Record<string, number>; options: Record<string, number>; exits: Record<string, number>; exposure: Record<string, number>; ends: Record<string, number>; rev: number[]; bonaparte: number; sovereigns: number; psi: Record<number, number[]>; elite: number[] };
+const pol: Pol = { crises: {}, options: {}, exits: {}, exposure: {}, ends: {}, rev: [], bonaparte: 0, sovereigns: 0, psi: {}, elite: [] };
+let counting = false;
+eventHook.on = (e, s) => {
+  if (!counting) return;
+  const inc = (o: Record<string, number>, k: string, v = 1) => (o[k] = (o[k] ?? 0) + v);
+  if (e.kind === 'crisis') {
+    inc(pol.crises, e.crisis!);
+    inc(pol.options, `${e.crisis}#${e.option}`);
+  } else if (e.kind === 'revolution') pol.rev[pol.rev.length - 1]++;
+  else if (e.kind === 'bonaparte') pol.bonaparte++;
+  else if (e.reign !== undefined) {
+    inc(pol.exits, e.kind);
+    const row = rowOf(s.world.countries[e.c].regime);
+    inc(pol.exposure, row, e.reign);
+    inc(pol.ends, row);
+  }
+};
+
 const results = [];
 const marks: Record<number, { pass: number; runs: number; out: Partial<Record<Indicator, number>>; values: Record<string, number[]> }> = {};
 let failed = false;
 for (let k = 0; k < seeds; k++) {
   const seed = 1000 + k;
   const t = performance.now();
+  counting = true;
+  pol.rev.push(0);
   const a = run(seed, (s) => {
+    if (MARKS.includes(s.year)) for (const c of s.world.countries) if (c.pol) (pol.psi[s.year] ??= []).push(c.pol.psi.v);
+    if (s.year === 1771)
+      for (const c of s.world.countries)
+        if (c.pol && c.regime === 'Monarquia Absoluta') pol.elite.push(c.pol.groups.EA.w + c.pol.groups.IR.w + c.pol.groups.FA.w + c.pol.groups.BUR.w);
     if (!d1 || !MARKS.includes(s.year)) return;
     const m = (marks[s.year] ??= { pass: 0, runs: 0, out: {}, values: {} });
     const out = outOfBand(s.world, s.year);
@@ -48,6 +77,12 @@ for (let k = 0; k < seeds; k++) {
     for (const [i, v] of Object.entries(indicators(s.world))) (m.values[i] ??= []).push(v);
   });
   const msPerTick = (performance.now() - t) / (years * 12);
+  counting = false;
+  // Reinados em curso no fim: tempo exposto sem saída (censura à direita)
+  for (const c of a.world.countries) if (c.pol) {
+    pol.sovereigns++;
+    pol.exposure[rowOf(c.regime)] = (pol.exposure[rowOf(c.regime)] ?? 0) + a.tickIndex - c.pol.leader.since;
+  }
   const deterministic = k < replay ? serialize(a) === serialize(run(seed)) : null;
   const nan = badNumber(a);
   if (deterministic === false || nan) failed = true;
@@ -71,5 +106,19 @@ const report = Object.entries(marks).map(([year, m]) => {
     }),
   };
 });
-console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
+// shortcut: reinado médio = exposição / saídas (risco constante por linha); Kaplan–Meier se a forma do risco importar
+const reign = Object.fromEntries(Object.entries(pol.exposure).map(([row, m]) => [row, `${(m / 12 / Math.max(1, pol.ends[row] ?? 0)).toFixed(1)} anos (${pol.ends[row] ?? 0} saídas)`]));
+const revs = [...pol.rev].sort((x, y) => x - y);
+const politics = {
+  perSovereign50y: Object.fromEntries(Object.entries(pol.crises).map(([k, n]) => [k, +((n / pol.sovereigns) * (50 / years)).toFixed(2)])),
+  options: pol.options,
+  exits: pol.exits,
+  reign,
+  revolution1789: { total: revs.reduce((x, y) => x + y, 0), median: revs[Math.floor(revs.length / 2)], max: revs.at(-1), runsWithOne: +(revs.filter((x) => x > 0).length / revs.length).toFixed(2) },
+  bonaparte: pol.bonaparte,
+  psi: Object.fromEntries(Object.entries(pol.psi).map(([y, xs]) => [y, fmt(xs.map((x) => 100 * x))])),
+  absolutismEliteWeight: fmt(pol.elite.map((x) => 100 * x)),
+  groups: GROUPS.join(' '),
+};
+console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
 process.exit(failed ? 1 : 0);

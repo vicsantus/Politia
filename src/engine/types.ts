@@ -1,6 +1,7 @@
 // v2: geografia com margem de mar; saves v1 apontam para polígonos que não existem mais
 // v3: economia orgânica, tesouro, classes e eixos de regime (Fase 2a)
-export const SCHEMA_VERSION = 3;
+// v4: líder, grupos, Ψ, crises e eventos (Fase 2b)
+export const SCHEMA_VERSION = 4;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
@@ -31,6 +32,38 @@ export type Tax = 'land' | 'tithe' | 'customs' | 'excise';
 export type LeverId = Tax | 'army' | 'cadastre';
 export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy';
 
+/** 7 grupos de interesse (doc 2 §2, doc 9 B3). O GER entra na Fase 3. */
+export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE';
+export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'revolution' | 'bonaparte';
+
+/** Líder (doc 9 A6). Os outros traços entram quando alguém os ler (Fases 4 e 5). */
+export interface Leader {
+  name: string;
+  age: number; // anos
+  health: number; // H_L, 0–1
+  heir: 0 | 1 | 2; // 0 sem herdeiro, 1 colateral, 2 filho
+  tEdu: number; // competência econômica, −1 a 1
+  since: number; // tickIndex da posse
+}
+
+/** Crise aberta. `trigger` guarda os valores que a dispararam. */
+export interface Crisis { id: CrisisId; opened: number; trigger: Record<string, number> }
+
+/** Política dos soberanos (Fase 2b). Colônias e fronteiras têm `pol = null`. */
+export interface Politics {
+  leader: Leader;
+  groups: Record<GroupId, { w: number; loy: number }>; // peso (soma 1) e lealdade 0–1
+  coalition: GroupId[]; // coalizão dominante (B3.1)
+  psi: { v: number; mass: number; elite: number; state: number; shock: number }; // Ψ e componentes; shock decai
+  crisis: Crisis | null; // só fica pendente no país do jogador
+  cooldown: Partial<Record<CrisisId, number>>; // tickIndex até o qual a crise não reabre
+  vacuumUntil: number; // janela de vácuo sucessório; −1 = nenhuma
+  revSince: number; // tickIndex da 1789; −1 = nenhuma janela bonapartista
+}
+
+export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated';
+export interface GameEvent { t: number; c: number; kind: EventKind; crisis?: CrisisId; option?: number; leader?: string; old?: string; reign?: number }
+
 /** Vetor contínuo de 9 eixos (doc 2, Tabela B3.1), todos 0–1. */
 export interface Axes { pol: number; lib: number; leg: number; pers: number; mil: number; part: number; cler: number; olig: number; her: number }
 
@@ -54,6 +87,7 @@ export interface Econ {
   comp: number; // companhias privilegiadas 0–1
   bFin: number; // profundidade bancária 0–1
   open: number; // comércio exterior / PIB
+  companyLoss: number; // anos seguidos com custo colonial > lucro da companhia (B1)
 }
 
 /** Tesouro (A1 + B1). Valores em % do PIB por ano. */
@@ -65,12 +99,16 @@ export interface Fiscal {
   lAdm: number; // legibilidade administrativa (A1)
   consolidated: boolean;
   lastDefault: number; // ano do último calote; -1 = nunca
+  legalRatio: number; // razão prata/ouro legal (BIM)
+  revHist: number[]; // receita do Tesouro (% do PIB) nos 3 últimos janeiros, do mais antigo ao atual
+  ratesHist: Record<Tax, number>[]; // alíquotas nos 3 últimos janeiros
 }
 
 export interface Policy {
   rates: Record<LeverId, number>; // p.p.
   subsidy: boolean;
   pending: { id: DecreeId; due: number }[]; // decretos com prazo (tickIndex de efeito)
+  target: Record<LeverId, number>; // alíquotas iniciais: alvo da IA e referência da FA
 }
 
 /** Atributos de partida da Tabela B5.1 (doc 9). */
@@ -102,6 +140,7 @@ export interface Country {
   fiscal: Fiscal;
   classes: { pi: number[]; z: number[] }; // C1–C4 (A3) e limiares z1–z3
   policy: Policy;
+  pol: Politics | null;
 }
 
 export interface Global {
@@ -129,6 +168,7 @@ export interface GameState {
   month: number; // 1–12
   playerId: number; // -1 enquanto o jogador não escolheu
   world: World;
+  events: GameEvent[]; // ring buffer dos últimos 50
 }
 
 /** Geometria fixa do mapa. Recalculada pela semente; não vai para o save. */

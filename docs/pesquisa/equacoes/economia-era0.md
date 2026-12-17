@@ -89,7 +89,7 @@ $$EMP_t = 0{,}45\max(0, \text{Overval}_t) + 0{,}35\max\!\left(0, \frac{R_{\min} 
 | Meta de $\Phi_{\text{cred}}$ | $(\text{ConfLeg}\cdot\text{LibComp}\cdot B_{\text{fin}})^{1/3}$ | O produto puro leva a Grã-Bretanha (Φ ≥ 0,65 pelo invariante 3) a ~0,18. A média geométrica preserva "precisa dos três" e dá ~0,55 para ela e ~0,11 para a França. ConfLeg = Leg, LibComp = Lib. |
 | Juro da dívida existente | cupom $i_{\text{eff}}$ anda 5%/ano rumo a $r_{\text{sov}}$; nasce em $0{,}025 + 0{,}05\,(1-\Phi)$ | Consols são perpétuos; a fórmula marginal dá ~6% para a GB, contra 3,3% da âncora. GB com Φ 0,8 nasce em 3,5%; França com Φ 0,2, em 6,5% (âncora 6,8%). |
 | Dívida não consolidada | $r_{\text{sov}} + 2$ p.p. | Adiantamentos de arrendatários e dívida flutuante |
-| Calote automático (2a) | serviço > 60% da receita → dívida × 0,5 e $\mathbb{I}(\text{Default}) = 1$ | Evita dívida explosiva sem IA; na 2b vira a crise fiscal (45%) com opções |
+| Calote automático (2a) | serviço > 60% da receita → dívida × 0,5 e $\mathbb{I}(\text{Default}) = 1$ | Evita dívida explosiva sem IA. Na 2b só vale para colônias e fronteiras; nos soberanos vira opção da crise fiscal da Coroa (`crises-era0.md`). Desde a 2b o estoque que sobra mantém o cupom contratado: repreçá-lo ao $r_{\text{sov}}$ anulava o alívio |
 | Limiar de Gresham (2b) | $\lvert\rho_{\text{mkt}} - \rho_{\text{legal}}\rvert > 0{,}5$ | Fonte cortada (ver acima) |
 | Deriva de $\rho_{\text{mkt}}$ (2b) | mensal: $\rho \mathrel{+}= 0{,}01(15{,}5 - \rho) + 0{,}05 Z$ | Desvio estacionário ~0,35, como 15,0–16,0 no séc. XIX |
 | Inflação | omitida na Fase 2 | $\rho_\pi = 0{,}15$ sob âncora metálica é quase ruído branco de média zero; entra com papel-moeda |

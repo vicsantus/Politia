@@ -1,5 +1,5 @@
 // Alavancas e decretos da Era 0 (doc 9 A1, B1, B3, A3; Anexo 1). Números de design: docs/pesquisa/equacoes/fiscal-a1.md.
-import type { Archetype, DecreeId, LeverId, Tax } from '../types.ts';
+import type { Archetype, DecreeId, GroupId, LeverId, Tax } from '../types.ts';
 
 export const TAXES: Tax[] = ['land', 'tithe', 'customs', 'excise'];
 export const LEVERS: LeverId[] = [...TAXES, 'army', 'cadastre'];
@@ -22,6 +22,15 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
   navigationActs: { label: 'Atos de Navegação e companhia privilegiada', delay: 6 },
   taxPrivileged: { label: 'Tributar nobreza e clero', delay: 0 },
   breadSubsidy: { label: 'Subsídio do pão (liga/desliga)', delay: 0 },
+};
+
+/** Choque imediato na lealdade dos grupos quando o decreto vale (B3: "−35 pontos" = −0,35; o resto é design). */
+export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, number>>>> = {
+  taxPrivileged: { EA: -0.35, IR: -0.35 },
+  abolishGuilds: { SIN: -0.25 },
+  protectGuilds: { SIN: 0.1, GC: -0.08 },
+  navigationActs: { GC: 0.1 },
+  consolidateDebt: { GC: 0.1, EA: -0.05 },
 };
 
 /** Alíquotas de partida (p.p.) por arquétipo: o gerador escala os impostos até a receita-alvo. Também é o alvo da IA mínima. */

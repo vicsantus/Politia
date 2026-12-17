@@ -12,24 +12,27 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
 ## Quando decide
 
 - **Alavancas:** uma vez por ano, em janeiro, depois da economia.
-- **Crises (2b):** no mês em que a crise abre.
+- **Crises:** no mês em que a crise abre.
 
 ## Como decide
 
-1. **Alvo por arquétipo.** Cada arquétipo tem um vetor-alvo de alíquotas e gastos: as alíquotas iniciais do gerador, ancoradas na B5.1. Em 1771, todos os países têm Conservadorismo como ideologia (A4), então o alvo não varia por ideologia na Fase 2.
-2. **Passo lento.** Cada alavanca anda no máximo 1 p.p. por ano rumo ao alvo, o mesmo passo do jogador.
+1. **Alvo por arquétipo.** Cada país guarda em `policy.target` as alíquotas iniciais do gerador, ancoradas na B5.1. Em 1771, todos os países têm Conservadorismo como ideologia (A4), então o alvo não varia por ideologia na Fase 2.
+2. **Passo lento.** Cada alavanca anda no máximo 1 passo por ano rumo ao alvo, o mesmo passo do jogador. Só desce até o alvo com folga fiscal (serviço < 25% e superávit). Com superávit > 1% do PIB e serviço < 10%, o exército sobe 1 passo até o teto do arquétipo (design: sem guerra até a Fase 5, o Tesouro não acumula sem fim).
 3. **Correção fiscal.** Se o serviço da dívida passar de 35% da receita, ou se o déficit passar de 2% do PIB:
    - sobe a alavanca de receita com menor vazamento ainda abaixo do teto;
    - se não houver, corta o exército até o piso do arquétipo.
-   - Não corta o exército se a FA estiver abaixo do limiar crítico (2b).
+   - Não corta o exército se a FA estiver abaixo do limiar crítico (0,45).
+   - Com crédito racionado (calote há menos de 10 anos, `fiscal-a1.md`), nenhuma regra sobe o exército: nem o alvo, nem o superávit, nem a pressão da FA. Sem crédito não há soldo extra, e subir o soldo só aumentaria o déficit não pago.
 4. **Correção de subsistência.** Se $WR < 1{,}0$ depois de uma quebra de safra, liga o subsídio do pão. Desliga quando $WR \ge 1{,}1$.
-5. **Pressão dos grupos (2b).** O grupo mais insatisfeito abaixo do limiar de radicalização tem sua alavanca de maior peso aliviada em 1 p.p.: dízimo para IR, exército para FA, imposto sobre a terra para EA, excise para SIN. A FA tem prioridade quando sua lealdade fica abaixo de 0,45, por causa do gatilho da 1789.
+5. **Pressão dos grupos.** O grupo mais insatisfeito abaixo do limiar de radicalização tem sua alavanca de maior peso aliviada em 1 p.p.: dízimo para IR, exército para FA, imposto sobre a terra para EA, excise para SIN. A FA tem prioridade quando sua lealdade fica abaixo de 0,45, por causa do gatilho da 1789.
 6. **Decretos.** Promulga um decreto só se o pré-requisito estiver cumprido e:
    - consolidar a dívida, se o serviço passar de 30% da receita;
-   - banco central, com dívida consolidada e $B_{\text{fin}} > 0{,}40$;
-   - cadastro: sobe $I_{\text{cad}}$ até 0,3% do PIB se $K_{\text{cad}} < 0{,}40$ e houver superávit.
+   - banco central, com dívida consolidada e $B_{\text{fin}} > 0{,}40$, com chance de 0,7% por ano (design: calibra o indicador de bancos centrais do D1 em 1800 e 1820);
+   - cadastro: sobe $I_{\text{cad}}$ até 0,3% do PIB se $K_{\text{cad}} < 0{,}40$ e houver superávit. Com a terra no teto de 5% sem cadastro, sobe até 0,6% mesmo com déficit: é a reforma que destrava o imposto sobre a terra (A1).
    - Nunca abole guildas nem tributa nobreza e clero na Fase 2. Isso fica para a IA ideológica da Fase 4.
-7. **Crises (2b).** Escolhe a opção de menor custo para o grupo mais forte da coalizão dominante (B3.1). Desempata pelo `rng`.
+7. **Crises.** Entre as opções destravadas, escolhe a de menor custo de lealdade para o grupo de maior peso da coalizão dominante (B3.1). O custo inclui o choque do decreto que a opção promulga. Desempata pelo `rng`.
+   - Na crise fiscal da Coroa, a nota soma o alívio do serviço (calote +0,5; tributar os privilegiados +0,2; antecipações −0,1).
+   - Com serviço > 55%, as antecipações saem da lista: sem isso, um Absolutismo com a elite agrária dominante fugiria sempre do custo dela e cairia numa espiral de cupom.
 
 ## Fora do escopo
 

@@ -4,7 +4,8 @@ import type { DecreeId, LeverId } from './types.ts';
 export type CommandBody =
   | { kind: 'noop' }
   | { kind: 'setLever'; lever: LeverId; value: number }
-  | { kind: 'decree'; id: DecreeId };
+  | { kind: 'decree'; id: DecreeId }
+  | { kind: 'crisisChoice'; option: number };
 export type Command = CommandBody & { tickIndex: number };
 
 /** Insere mantendo a ordem por tickIndex (estável para o mesmo tick). */

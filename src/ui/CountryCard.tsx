@@ -1,12 +1,15 @@
-import { treasury } from '../engine/systems/state.ts';
+import { GROUPS } from '../engine/systems/groups.ts';
+import { RATION_YEARS, rationed, spending, treasury } from '../engine/systems/state.ts';
 import type { World } from '../engine/types.ts';
-import { ARCH, COLONY, CURRENCY, fmt } from './text.ts';
+import { ARCH, COLONY, CURRENCY, fmt, GROUP, HEIR, TITLE } from './text.ts';
 
-export function CountryCard({ world, id }: { world: World; id: number }) {
+export function CountryCard({ world, id, year }: { world: World; id: number; year?: number }) {
   const c = world.countries[id];
   const provinces = world.provinces.filter((p) => p.owner === id).length;
+  const L = c.pol?.leader;
   const rows: [string, string][] = [
     ['Regime', c.regime],
+    ...(L ? ([[TITLE[c.regime] ?? 'Governante', `${L.name}, ${Math.floor(L.age)} anos, ${HEIR[L.heir]}`]] as [string, string][]) : []),
     ['População', `${fmt(c.pop, 1)} mi`],
     ['PIB per capita', `US$ ${fmt(c.gdpPerCap)} (PPC 2021)`],
     ['Províncias', String(provinces)],
@@ -14,6 +17,11 @@ export function CountryCard({ world, id }: { world: World; id: number }) {
     ['Receita do Tesouro', `${fmt(treasury(c), 1)}% do PIB`],
     ['Dívida pública', `${fmt(c.debtPct)}% do PIB`],
   ];
+  if (year !== undefined && rationed({ year, world }, c)) {
+    // Metade do déficit não vira dívida: são soldos e fornecedores atrasados (state.ts), que pesam na FA
+    const arrears = 0.5 * Math.max(0, spending(c) - treasury(c));
+    rows.push(['Crédito', `racionado até ${c.fiscal.lastDefault + RATION_YEARS}` + (arrears > 0 ? ` · atrasos de ${fmt(arrears, 1)}% do PIB` : '')]);
+  }
   if (c.metropole >= 0) {
     rows.push(['Metrópole', world.countries[c.metropole].name], ['Tipo de colônia', COLONY[c.colonyType!]]);
     if (c.forcedLabor > 0) rows.push(['Trabalho forçado', `${fmt(c.forcedLabor * 100)}% da força de trabalho`]);
@@ -28,6 +36,7 @@ export function CountryCard({ world, id }: { world: World; id: number }) {
     ['Força das guildas', c.gguild],
     ['Privilégio estamental', c.privest],
     ['Credibilidade soberana', c.phiCred],
+    ...(c.pol ? ([['Stress político (Ψ)', c.pol.psi.v]] as [string, number][]) : []),
   ];
   return (
     <section className="card" aria-label={c.name}>
@@ -53,6 +62,24 @@ export function CountryCard({ world, id }: { world: World; id: number }) {
           </div>
         ))}
       </dl>
+      {c.pol && (
+        <>
+          <h3>Grupos de interesse (peso · lealdade)</h3>
+          <dl>
+            {GROUPS.map((g) => (
+              <div key={g}>
+                <dt>
+                  {GROUP[g]}
+                  {c.pol!.coalition.includes(g) && <span title="Coalizão no poder"> ★</span>}
+                </dt>
+                <dd>
+                  {fmt(100 * c.pol!.groups[g].w)}% · <meter min={0} max={1} low={0.3} high={0.45} optimum={1} value={c.pol!.groups[g].loy} aria-label={`Lealdade: ${GROUP[g]}`} /> {fmt(c.pol!.groups[g].loy, 2)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
     </section>
   );
 }

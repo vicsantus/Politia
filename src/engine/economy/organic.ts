@@ -55,7 +55,7 @@ export function initEconomy(c: Country, provinces: Province[], coastal: boolean,
   const agrLabor = Math.min(0.97, Math.max(0.1, 1 - c.demo.urban - s.proto));
   const la = c.pop * agrLabor;
   const hArt = (0.012 * c.gguild * (1 - 0.5 * c.gguild)) / DELTA_H; // estado estacionário
-  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open };
+  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, companyLoss: 0 };
   const yAgr = s.sAgr * Y;
   c.econ.kMerc = Math.min(s.kY * Y, (0.5 * (1 - s.sAgr) * Y) / rMerc(c, coastal));
   const yMan = Y - yAgr - rMerc(c, coastal) * c.econ.kMerc;
@@ -74,6 +74,12 @@ export function quarterEconomy(c: Country, coastal: boolean) {
   e.hArt += (0.012 * g * (1 - 0.5 * g) - DELTA_H * e.hArt) / 4;
   e.kMerc += (0.25 * e.yMerc - 0.02 * e.kMerc) / 4;
   output(c, coastal);
+}
+
+/** Efeito do líder na PTF (A6, image142): multiplica as duas produtividades. Antes de yearEconomy, que recalcula a produção. */
+export function applyTfp(c: Country, dg: number) {
+  c.econ.aAgr *= 1 + dg;
+  c.econ.aMan *= 1 + dg;
 }
 
 /** Anual: safra, malthusiano e reescala das províncias. Devolve a mortalidade de choque (fome) do ano. */

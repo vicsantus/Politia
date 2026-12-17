@@ -1,0 +1,65 @@
+// IA mínima dos países (docs/specs/ia-minima.md). Mesmas alavancas, decretos e travas do jogador.
+import { CRISES } from '../content/crises.ts';
+import { FISCAL_START, LEVER } from '../content/levers.ts';
+import { signals } from '../economy/adapter.ts';
+import type { Rng } from '../rng.ts';
+import { available, rateCap, SABOTAGE } from '../unlock.ts';
+import type { Country, CrisisId, GameState, GroupId, LeverId, Tax } from '../types.ts';
+import { optionLoy, optionOk } from './crises.ts';
+import { FA_CRIT, strongest } from './groups.ts';
+import { decree, setLever } from './policy.ts';
+import { leak, rationed, spending, treasury } from './state.ts';
+
+/** Chance anual de fundar o banco central quando ele está liberado (design; calibra o BC% do D1). */
+const P_BANK = 0.007;
+/** Grupo pressionado → alavanca aliviada (regra 5). */
+const RELIEF: Partial<Record<GroupId, [LeverId, number]>> = { FA: ['army', 1], IR: ['tithe', -1], EA: ['land', -1], SIN: ['excise', -1] };
+
+/** Regras 1–6, em janeiro, depois da economia. */
+export function aiYear(s: GameState, c: Country, r: Rng) {
+  const rates = c.policy.rates, T = c.policy.target, g = c.pol!.groups;
+  const m = signals(c);
+  const svc = m.fiscalStress / 100, deficit = spending(c) - treasury(c);
+  // Sem crédito não há soldo extra: o exército só desce enquanto o crédito estiver racionado (state.ts)
+  const move = (k: LeverId, dir: number) => !(k === 'army' && dir > 0 && rationed(s, c)) && setLever(s, c, k, rates[k] + dir * LEVER[k].step);
+  // 3. Correção fiscal: o tributo de menor vazamento ainda abaixo do teto; senão, corta o exército
+  if (svc > 0.35 || deficit > 2) {
+    const room = (['land', 'customs', 'excise'] as Tax[]).filter((k) => available(s, c, k).ok && rates[k] + 1 <= rateCap(c, k, LEVER[k].max));
+    if (room.length) move(room.reduce((a, b) => (leak(c, b) < leak(c, a) ? b : a)), 1);
+    else if (g.FA.loy >= FA_CRIT && rates.army > FISCAL_START[c.archetype].army[0]) move('army', -1);
+  } else {
+    // 1–2. Rumo ao alvo, 1 passo por ano; só desce com folga fiscal
+    for (const k of ['land', 'tithe', 'customs', 'excise', 'army'] as LeverId[])
+      if (rates[k] < T[k] || (rates[k] > T[k] && svc < 0.25 && deficit < 0)) move(k, Math.sign(T[k] - rates[k]));
+    // Superávit folgado vira exército (design: sem guerra até a Fase 5, o Tesouro não acumula sem fim)
+    if (svc < 0.1 && deficit < -1 && rates.army < FISCAL_START[c.archetype].army[1]) move('army', 1);
+  }
+  // 4. Subsistência
+  const harvest = 0.6 + (0.6 * m.harvest) / 100;
+  if (!c.policy.subsidy && c.wageRatio < 1 && harvest < 0.9) c.policy.subsidy = true;
+  else if (c.policy.subsidy && c.wageRatio >= 1.1) c.policy.subsidy = false;
+  // 5. Pressão dos grupos: FA primeiro abaixo de 0,45; depois o mais insatisfeito abaixo do limiar de radicalização
+  const pressed = g.FA.loy < FA_CRIT ? 'FA' : (Object.keys(RELIEF) as GroupId[]).filter((k) => g[k].loy < SABOTAGE).sort((a, b) => g[a].loy - g[b].loy)[0];
+  if (pressed) move(...RELIEF[pressed]!);
+  // 6. Decretos e cadastro
+  if (svc > 0.3 && available(s, c, 'consolidateDebt').ok) decree(s, c, 'consolidateDebt');
+  if (available(s, c, 'centralBank').ok && r.next() < P_BANK) decree(s, c, 'centralBank');
+  // Cadastro: com folga, ou quando a terra bate no teto de 5% sem cadastro (A1: a reforma que destrava a terra)
+  const landCapped = rates.land >= rateCap(c, 'land', LEVER.land.max);
+  if (c.kcad < 0.4 && (deficit < 0 || landCapped) && rates.cadastre < (landCapped ? 0.6 : 0.3)) move('cadastre', 1);
+  else if ((c.kcad >= 0.4 || (deficit > 2 && !landCapped)) && rates.cadastre > 0) move('cadastre', -1);
+}
+
+/** Regra 7: menor custo para o grupo mais forte da coalizão; na crise fiscal da Coroa soma o alívio. Empate pelo rng. */
+export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng): number {
+  const g = strongest(c), svc = signals(c).fiscalStress / 100;
+  let best: number[] = [], top = -Infinity;
+  CRISES[id].options.forEach((o, k) => {
+    if (!optionOk(s, c, id, k)) return;
+    if (id === 'crownFiscal' && svc > 0.55 && (o.relief ?? 0) < 0) return; // sem espiral de antecipações
+    const score = +((optionLoy(id, k)[g] ?? 0) + (id === 'crownFiscal' ? (o.relief ?? 0) : 0)).toFixed(9);
+    if (score > top) (top = score), (best = [k]);
+    else if (score === top) best.push(k);
+  });
+  return best.length > 1 ? best[Math.floor(r.next() * best.length)] : best[0] ?? 0;
+}

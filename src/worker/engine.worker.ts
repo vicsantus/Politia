@@ -4,6 +4,7 @@ import { enqueue, takeDue, type Command } from '../engine/commands.ts';
 import { generateGeography } from '../engine/gen/geography.ts';
 import { newGame1771 } from '../engine/gen/world1771.ts';
 import { deserialize, serialize } from '../engine/save.ts';
+import { resolveCrisis } from '../engine/systems/crises.ts';
 import { step } from '../engine/tick.ts';
 import type { GameState } from '../engine/types.ts';
 import { dbGet, dbPut } from './db.ts';
@@ -15,13 +16,16 @@ const SLOTS: SlotKey[] = ['slot1', 'auto'];
 let state: GameState | null = null;
 let queue: Command[] = [];
 let running = false;
+/** Estado do ▶ quando a crise do jogador pausou o jogo: a escolha retoma só se ele estava rodando. */
+let wasRunning = false;
 let speed: Speed = 1;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 const post = (m: FromWorker) => postMessage(m);
 const postClock = () =>
   state &&
-  post({ type: 'snapshot', clock: { tickIndex: state.tickIndex, year: state.year, month: state.month, running, speed }, countries: state.world.countries });
+  post({ type: 'snapshot', clock: { tickIndex: state.tickIndex, year: state.year, month: state.month, running, speed }, countries: state.world.countries, events: state.events });
+const pending = () => !!state?.world.countries[state.playerId]?.pol?.crisis;
 const postWorld = (s: GameState) =>
   post({ type: 'world', seed: s.seed, playerId: s.playerId, geometry: generateGeography(s.seed).geometry, world: s.world });
 
@@ -33,6 +37,10 @@ function schedule() {
 function tick() {
   if (!state) return;
   step(state, takeDue(queue, state.tickIndex));
+  if (pending()) {
+    wasRunning = running;
+    running = false; // crise do jogador: pausa até a escolha
+  }
   if (state.month === 1) void save('auto');
   postClock();
   schedule();
@@ -57,7 +65,7 @@ async function listSaves() {
 async function handle(m: ToWorker) {
   switch (m.type) {
     case 'newGame':
-      running = false;
+      running = wasRunning = false;
       queue = [];
       state = newGame1771(m.seed);
       postWorld(state);
@@ -67,7 +75,7 @@ async function handle(m: ToWorker) {
       state.playerId = m.playerId; // a UI já tem o mundo; só registra a escolha
       break;
     case 'play':
-      running = true;
+      running = !pending(); // com crise aberta, só a escolha retoma
       break;
     case 'pause':
       running = false;
@@ -76,15 +84,20 @@ async function handle(m: ToWorker) {
       speed = m.speed;
       break;
     case 'command':
-      if (state) enqueue(queue, { ...m.body, tickIndex: state.tickIndex });
-      return;
+      if (!state) return;
+      if (m.body.kind !== 'crisisChoice') return void enqueue(queue, { ...m.body, tickIndex: state.tickIndex });
+      // A escolha vale na hora, entre dois ticks (mesmo pausado): o card fecha no próximo snapshot
+      if (!resolveCrisis(state, m.body.option)) return;
+      running = wasRunning && !pending();
+      wasRunning = false;
+      break;
     case 'save':
       await save('slot1');
       return;
     case 'load': {
       const v = await dbGet<{ data: string }>(m.slot);
       if (!v) return post({ type: 'error', message: 'Nenhum jogo salvo nesse espaço.' });
-      running = false;
+      running = wasRunning = false; // save com crise pendente começa pausado e não retoma sozinho
       queue = [];
       state = deserialize(v.data);
       postWorld(state);
