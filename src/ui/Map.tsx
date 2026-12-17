@@ -1,0 +1,210 @@
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import type { Geometry, World } from '../engine/types.ts';
+import { paint, politicalColors, type Lens } from './lenses.ts';
+
+interface Props {
+  geometry: Geometry;
+  world: World;
+  lens: Lens;
+  selected: number;
+  onSelect: (country: number) => void;
+}
+
+interface View { k: number; x: number; y: number }
+const MAX_ZOOM = 8;
+const OVERSCROLL_PX = 110;
+const TAP_SLOP = 6; // px: abaixo disso o gesto é toque, não arraste
+
+/** Camada estática: só muda com mundo ou lente, não com zoom nem relógio. */
+const Provinces = memo(function Provinces({ geometry, world, lens }: { geometry: Geometry; world: World; lens: Lens }) {
+  const political = useMemo(() => politicalColors(world, geometry), [world, geometry]);
+  const { fill } = useMemo(() => paint(lens, world, political), [lens, world, political]);
+  const { borders, coast } = useMemo(() => {
+    let borders = '', coast = '';
+    const e = geometry.edges;
+    for (let k = 0; k < e.length; k += 6) {
+      const a = world.provinces[e[k]], b = world.provinces[e[k + 1]];
+      const seg = `M${e[k + 2].toFixed(1)},${e[k + 3].toFixed(1)}L${e[k + 4].toFixed(1)},${e[k + 5].toFixed(1)}`;
+      if (a.land !== b.land) coast += seg;
+      else if (a.land && a.owner !== b.owner) borders += seg;
+    }
+    return { borders, coast };
+  }, [world, geometry]);
+  return (
+    <>
+      {world.provinces.map((p, i) =>
+        p.land ? (
+          <path key={i} d={geometry.paths[i]} fill={fill[i]} stroke={fill[i]} strokeWidth={0.6} data-i={i}>
+            <title>{world.countries[p.owner].name}</title>
+          </path>
+        ) : null,
+      )}
+      <path d={borders} className="map-border" />
+      <path d={coast} className="map-coast" />
+    </>
+  );
+});
+
+function Outline({ geometry, world, country }: { geometry: Geometry; world: World; country: number }) {
+  const d = useMemo(() => {
+    let d = '';
+    const e = geometry.edges;
+    for (let k = 0; k < e.length; k += 6) {
+      const a = world.provinces[e[k]].owner === country, b = world.provinces[e[k + 1]].owner === country;
+      if (a !== b) d += `M${e[k + 2].toFixed(1)},${e[k + 3].toFixed(1)}L${e[k + 4].toFixed(1)},${e[k + 5].toFixed(1)}`;
+    }
+    return d;
+  }, [geometry, world, country]);
+  return <path d={d} className="map-selected" />;
+}
+
+export function WorldMap({ geometry, world, lens, selected, onSelect }: Props) {
+  const { width: W, height: H } = geometry;
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [view, setView] = useState<View | null>(null); // null = vista padrão, até o usuário mexer
+  // Com preserveAspectRatio="slice" o mapa preenche a área e só uma faixa do viewBox fica visível
+  const [fit, setFit] = useState({ s: 1, u0: 0, u1: W, v0: 0, v1: H });
+
+  // zoom mínimo = mundo inteiro visível; menor que a área, o mapa fica centrado
+  const minK = Math.min((fit.u1 - fit.u0) / W, (fit.v1 - fit.v0) / H);
+  // folga de arraste além da borda, para tirar a terra de baixo dos botões sobre o mapa
+  const pad = OVERSCROLL_PX / fit.s;
+  const axis = (pos: number, size: number, lo: number, hi: number) =>
+    size <= hi - lo ? lo + (hi - lo - size) / 2 : Math.min(lo + pad, Math.max(hi - size - pad, pos));
+  const clampView = (v: View): View => {
+    const k = Math.min(MAX_ZOOM, Math.max(minK, v.k));
+    return { k, x: axis(v.x, W * k, fit.u0, fit.u1), y: axis(v.y, H * k, fit.v0, fit.v1) };
+  };
+  /** Ponto da tela → coordenadas do viewBox. */
+  const toSvg = (cx: number, cy: number) => {
+    const m = svgRef.current!.getScreenCTM()!;
+    return [(cx - m.e) / m.a, (cy - m.f) / m.d] as const;
+  };
+  const zoomAt = (v: View, factor: number, sx: number, sy: number) => {
+    const k = Math.min(MAX_ZOOM, Math.max(minK, v.k * factor));
+    const f = k / v.k;
+    return clampView({ k, x: sx - (sx - v.x) * f, y: sy - (sy - v.y) * f });
+  };
+
+  // Tamanho real na tela: faixa visível do viewBox e px por unidade (rótulos com tamanho fixo em px)
+  useEffect(() => {
+    const svg = svgRef.current!;
+    const ro = new ResizeObserver(() => {
+      const cw = svg.clientWidth, ch = svg.clientHeight;
+      if (!cw || !ch) return;
+      const s = Math.max(cw / W, ch / H);
+      const u0 = (W - cw / s) / 2, v0 = (H - ch / s) / 2;
+      setFit({ s, u0, u1: W - u0, v0, v1: H - v0 });
+    });
+    ro.observe(svg);
+    return () => ro.disconnect();
+  }, [W, H]);
+  // Vista padrão: paisagem mostra o mundo inteiro; retrato (celular) preenche a altura.
+  // Derivada a cada render, então acompanha redimensionamentos até o primeiro gesto.
+  const landscape = fit.u1 - fit.u0 >= fit.v1 - fit.v0;
+  const shown = clampView(view ?? { k: landscape ? minK : 1, x: 0, y: 0 });
+  const update = (f: (v: View) => View) => setView((v) => f(v ? clampView(v) : shown));
+  useEffect(() => setView(null), [world]); // mundo novo, vista padrão
+
+  // wheel precisa de listener não-passivo para impedir a rolagem da página
+  useEffect(() => {
+    const svg = svgRef.current!;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const [sx, sy] = toSvg(e.clientX, e.clientY);
+      update((v) => zoomAt(v, Math.exp(-e.deltaY * 0.0015), sx, sy));
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  });
+
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef({ moved: 0, target: -1 });
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    svgRef.current!.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 1) {
+      const i = (e.target as Element).getAttribute('data-i');
+      gesture.current = { moved: 0, target: i === null ? -1 : Number(i) };
+    }
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const ps = pointers.current;
+    const prev = ps.get(e.pointerId);
+    if (!prev) return;
+    const next = { x: e.clientX, y: e.clientY };
+    const scale = svgRef.current!.getScreenCTM()!.a;
+    if (ps.size === 1) {
+      gesture.current.moved += Math.hypot(next.x - prev.x, next.y - prev.y);
+      update((v) => clampView({ ...v, x: v.x + (next.x - prev.x) / scale, y: v.y + (next.y - prev.y) / scale }));
+    } else if (ps.size === 2) {
+      gesture.current.moved = Infinity;
+      const other = [...ps.entries()].find(([id]) => id !== e.pointerId)![1];
+      const d0 = Math.hypot(prev.x - other.x, prev.y - other.y);
+      const d1 = Math.hypot(next.x - other.x, next.y - other.y);
+      const [sx, sy] = toSvg((next.x + other.x) / 2, (next.y + other.y) / 2);
+      if (d0 > 0) update((v) => zoomAt(v, d1 / d0, sx, sy));
+    }
+    ps.set(e.pointerId, next);
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    const ps = pointers.current;
+    ps.delete(e.pointerId);
+    if (ps.size === 0 && gesture.current.moved < TAP_SLOP) {
+      const i = gesture.current.target;
+      onSelect(i >= 0 ? world.provinces[i].owner : -1);
+    }
+  };
+
+  const labels = useMemo(
+    () =>
+      world.countries.map((c) => {
+        const mine = world.provinces.flatMap((p, i) => (p.owner === c.id ? [geometry.centroids[i]] : []));
+        const x = mine.reduce((s, p) => s + p[0], 0) / mine.length;
+        const y = mine.reduce((s, p) => s + p[1], 0) / mine.length;
+        return { id: c.id, name: c.name, x, y, size: mine.length };
+      }),
+    [world, geometry],
+  );
+  const fontPx = 12;
+  const fontUnits = fontPx / (fit.s * shown.k);
+  const zoomPx = shown.k * fit.s; // afastado: só nomes de países maiores
+  const minSize = zoomPx >= 1.2 ? 0 : zoomPx >= 0.6 ? 5 : 14;
+
+  return (
+    <div className="map-wrap">
+      <svg
+        ref={svgRef}
+        className="map"
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="xMidYMid slice"
+        role="img"
+        aria-label="Mapa do mundo"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <rect width={W} height={H} className="map-sea" />
+        <g transform={`translate(${shown.x} ${shown.y}) scale(${shown.k})`}>
+          <Provinces geometry={geometry} world={world} lens={lens} />
+          {selected >= 0 && <Outline geometry={geometry} world={world} country={selected} />}
+          <g className="map-labels" fontSize={fontUnits} strokeWidth={fontUnits / 4}>
+            {labels.map((l) =>
+              l.size >= minSize || l.id === selected ? (
+                <text key={l.id} x={l.x} y={l.y} textAnchor="middle" dominantBaseline="middle">
+                  {l.name}
+                </text>
+              ) : null,
+            )}
+          </g>
+        </g>
+      </svg>
+      <div className="zoom">
+        <button aria-label="Aproximar" onClick={() => update((v) => zoomAt(v, 1.5, W / 2, H / 2))}>+</button>
+        <button aria-label="Afastar" onClick={() => update((v) => zoomAt(v, 1 / 1.5, W / 2, H / 2))}>−</button>
+      </div>
+    </div>
+  );
+}

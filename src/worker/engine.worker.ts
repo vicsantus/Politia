@@ -1,0 +1,100 @@
+/// <reference lib="webworker" />
+// Segura o estado do jogo. O ritmo em tempo real fica aqui: o motor nunca lê relógio.
+import { enqueue, takeDue, type Command } from '../engine/commands.ts';
+import { generateGeography } from '../engine/gen/geography.ts';
+import { newGame1771 } from '../engine/gen/world1771.ts';
+import { deserialize, serialize } from '../engine/save.ts';
+import { step } from '../engine/tick.ts';
+import type { GameState } from '../engine/types.ts';
+import { dbGet, dbPut } from './db.ts';
+import type { FromWorker, SaveMeta, SlotKey, Speed, ToWorker } from './protocol.ts';
+
+const MS_PER_MONTH = 2000; // em 1×; calibrar na Fase 2 (mini-spec 4)
+const SLOTS: SlotKey[] = ['slot1', 'auto'];
+
+let state: GameState | null = null;
+let queue: Command[] = [];
+let running = false;
+let speed: Speed = 1;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+const post = (m: FromWorker) => postMessage(m);
+const postClock = () =>
+  state && post({ type: 'clock', clock: { tickIndex: state.tickIndex, year: state.year, month: state.month, running, speed } });
+const postWorld = (s: GameState) =>
+  post({ type: 'world', seed: s.seed, playerId: s.playerId, geometry: generateGeography(s.seed).geometry, world: s.world });
+
+function schedule() {
+  clearTimeout(timer);
+  if (running && state) timer = setTimeout(tick, MS_PER_MONTH / speed);
+}
+
+function tick() {
+  if (!state) return;
+  step(state, takeDue(queue, state.tickIndex));
+  if (state.month === 1) void save('auto');
+  postClock();
+  schedule();
+}
+
+async function save(slot: SlotKey) {
+  if (!state) return;
+  const meta: SaveMeta = { year: state.year, month: state.month, seed: state.seed, country: state.world.countries[state.playerId]?.name ?? '', savedAt: Date.now() };
+  await dbPut(slot, { meta, data: serialize(state) });
+  await listSaves();
+}
+
+async function listSaves() {
+  const saves: Partial<Record<SlotKey, SaveMeta>> = {};
+  for (const k of SLOTS) {
+    const v = await dbGet<{ meta: SaveMeta }>(k);
+    if (v) saves[k] = v.meta;
+  }
+  post({ type: 'saves', saves });
+}
+
+async function handle(m: ToWorker) {
+  switch (m.type) {
+    case 'newGame':
+      running = false;
+      queue = [];
+      state = newGame1771(m.seed);
+      postWorld(state);
+      break;
+    case 'choose':
+      if (!state) return;
+      state.playerId = m.playerId; // a UI já tem o mundo; só registra a escolha
+      break;
+    case 'play':
+      running = true;
+      break;
+    case 'pause':
+      running = false;
+      break;
+    case 'speed':
+      speed = m.speed;
+      break;
+    case 'command':
+      if (state) enqueue(queue, { ...m.body, tickIndex: state.tickIndex });
+      return;
+    case 'save':
+      await save('slot1');
+      return;
+    case 'load': {
+      const v = await dbGet<{ data: string }>(m.slot);
+      if (!v) return post({ type: 'error', message: 'Nenhum jogo salvo nesse espaço.' });
+      running = false;
+      queue = [];
+      state = deserialize(v.data);
+      postWorld(state);
+      break;
+    }
+    case 'listSaves':
+      await listSaves();
+      return;
+  }
+  postClock();
+  schedule();
+}
+
+self.onmessage = (e: MessageEvent<ToWorker>) => handle(e.data).catch((err) => post({ type: 'error', message: String(err?.message ?? err) }));
