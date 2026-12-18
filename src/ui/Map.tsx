@@ -12,7 +12,6 @@ interface Props {
 
 interface View { k: number; x: number; y: number }
 const MAX_ZOOM = 8;
-const OVERSCROLL_PX = 110;
 const TAP_SLOP = 6; // px: abaixo disso o gesto é toque, não arraste
 
 /** Camada estática: só muda com mundo ou lente, não com zoom nem relógio. */
@@ -66,15 +65,14 @@ export function WorldMap({ geometry, world, lens, selected, onSelect }: Props) {
   // Com preserveAspectRatio="slice" o mapa preenche a área e só uma faixa do viewBox fica visível
   const [fit, setFit] = useState({ s: 1, u0: 0, u1: W, v0: 0, v1: H });
 
-  // zoom mínimo = mundo inteiro visível; menor que a área, o mapa fica centrado
+  // zoom mínimo = mundo inteiro visível
   const minK = Math.min((fit.u1 - fit.u0) / W, (fit.v1 - fit.v0) / H);
-  // folga de arraste além da borda, para tirar a terra de baixo dos botões sobre o mapa
-  const pad = OVERSCROLL_PX / fit.s;
-  const axis = (pos: number, size: number, lo: number, hi: number) =>
-    size <= hi - lo ? lo + (hi - lo - size) / 2 : Math.min(lo + pad, Math.max(hi - size - pad, pos));
+  // Arrasta nos dois eixos em qualquer zoom: cada borda do mapa vai até o centro da tela. Assim a terra sai
+  // de baixo dos botões e do painel do celular (max-height de 48% em .side) e o mapa nunca some
+  const axis = (pos: number, full: number, k: number) => Math.min(full / 2, Math.max(full / 2 - full * k, pos));
   const clampView = (v: View): View => {
     const k = Math.min(MAX_ZOOM, Math.max(minK, v.k));
-    return { k, x: axis(v.x, W * k, fit.u0, fit.u1), y: axis(v.y, H * k, fit.v0, fit.v1) };
+    return { k, x: axis(v.x, W, k), y: axis(v.y, H, k) };
   };
   /** Ponto da tela → coordenadas do viewBox. */
   const toSvg = (cx: number, cy: number) => {
@@ -103,7 +101,8 @@ export function WorldMap({ geometry, world, lens, selected, onSelect }: Props) {
   // Vista padrão: paisagem mostra o mundo inteiro; retrato (celular) preenche a altura.
   // Derivada a cada render, então acompanha redimensionamentos até o primeiro gesto.
   const landscape = fit.u1 - fit.u0 >= fit.v1 - fit.v0;
-  const shown = clampView(view ?? { k: landscape ? minK : 1, x: 0, y: 0 });
+  const k0 = landscape ? minK : 1;
+  const shown = clampView(view ?? { k: k0, x: (W * (1 - k0)) / 2, y: (H * (1 - k0)) / 2 });
   const update = (f: (v: View) => View) => setView((v) => f(v ? clampView(v) : shown));
   useEffect(() => setView(null), [geometry]); // mundo novo, vista padrão (não a cada mês)
 

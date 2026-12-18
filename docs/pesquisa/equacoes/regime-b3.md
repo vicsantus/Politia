@@ -63,4 +63,4 @@ Alavancas da B3 já no jogo: "Tributar nobreza e clero" ($Priv_{\text{est}}$ −
 
 Todas as 1789 vêm de reinos agrários e impérios continentais com privilégio alto, depois de calote (FA com soldos atrasados) e quebra de safra (MMP alto). É o caminho francês, sem roteiro.
 
-Com o crédito racionado depois do calote (`fiscal-a1.md`), a 1789 caía para 17% das rodadas: a dívida parava de virar bola de neve e o serviço não passava mais de 45%. O termo de atrasos na FA (`grupos.md`, $K = 0{,}35$) devolve o elo francês: o Tesouro sem crédito deixa de pagar soldos, e o exército fica desleal.
+Com o crédito racionado depois do calote (`fiscal-a1.md`), a 1789 caía para 17% das rodadas. O termo de atrasos na FA (`grupos.md`, $K = 0{,}35$) devolve o elo francês: o Tesouro sem crédito deixa de pagar soldos, e o exército fica desleal.
