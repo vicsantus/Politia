@@ -17,6 +17,7 @@ const BUDGET: [string, (c: Country) => number, boolean?][] = [
   ['Exército', (c) => c.fiscal.spending.army],
   ['Cadastro', (c) => c.fiscal.spending.cadastre],
   ['Canais e ferrovias', (c) => c.fiscal.spending.canals],
+  ['Escolas', (c) => c.fiscal.spending.schools],
   ['Subsídio do pão', (c) => c.fiscal.spending.subsidy],
   ['Juros da dívida', (c) => c.fiscal.spending.debt],
   ['Gasto', spending, true],
@@ -101,7 +102,10 @@ export function Treasury({ view, onOrder }: { view: PlayerView; onOrder: (body: 
       <ul className="orders">
         {(Object.keys(DECREE) as DecreeId[]).map((id) => {
           const { ok, falta } = available(ctx, c, id), pending = c.policy.pending.find((p) => p.id === id);
-          const done = (id === 'consolidateDebt' && c.fiscal.consolidated) || (id === 'centralBank' && c.centralBank) || (id === 'patents' && c.econ.patents) || (id === 'infantIndustry' && c.econ.infant);
+          const done =
+            (id === 'consolidateDebt' && c.fiscal.consolidated) || (id === 'centralBank' && c.centralBank) ||
+            (id === 'patents' && c.econ.patents) || (id === 'infantIndustry' && c.econ.infant) || (id === 'autonomy' && c.soc.autonomy) ||
+            (id === 'promoteEnclosures' && c.econ.enclosing === 'promoted') || (id === 'banEnclosures' && c.econ.enclosing === 'banned');
           const isBread = id === 'breadSubsidy', queued = due[id] !== undefined;
           const shock = Object.entries(DECREE_SHOCK[id] ?? {}) as [GroupId, number][];
           return (

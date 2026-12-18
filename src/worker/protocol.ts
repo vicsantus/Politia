@@ -1,5 +1,5 @@
 import type { Command, CommandBody } from '../engine/commands.ts';
-import type { Country, GameEvent, Geometry, World } from '../engine/types.ts';
+import type { Country, GameEvent, Geometry, Province, World } from '../engine/types.ts';
 
 export type Speed = 1 | 2 | 4 | 8;
 export type SlotKey = 'slot1' | 'auto';
@@ -23,7 +23,7 @@ export interface PlayerData { queue: Command[]; history: number[][]; quarters: C
 
 export type FromWorker =
   | { type: 'world'; seed: number; playerId: number; geometry: Geometry; world: World }
-  // a cada tick e a cada ordem; províncias só mudam com 'world'
-  | ({ type: 'snapshot'; clock: Clock; countries: Country[]; events: GameEvent[] } & PlayerData)
+  // a cada tick e a cada ordem; as províncias só vêm quando janeiro as refaz
+  | ({ type: 'snapshot'; clock: Clock; countries: Country[]; provinces?: Province[]; events: GameEvent[] } & PlayerData)
   | { type: 'saves'; saves: Partial<Record<SlotKey, SaveMeta>> }
   | { type: 'error'; message: string };

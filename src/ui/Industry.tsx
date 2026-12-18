@@ -1,4 +1,5 @@
 import { coalAccess, ERA1_THETA, ERA2, obstacles, takeoff, type Factor } from '../engine/economy/industry.ts';
+import { seen } from '../engine/observed.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
 import { ERA, FACTOR, fmt, n2, signed } from './text.ts';
 
@@ -9,6 +10,7 @@ const VALUE: Record<Factor, (v: number) => string> = { wage: (v) => `${fmt(v, 1)
 export function Industry({ view }: { view: PlayerView }) {
   const { world, clock, c } = view, ctx = { year: clock.year, world };
   const t = takeoff(ctx, c), pays = t.irr > t.hurdle;
+  const known = (k: Factor, v: number) => VALUE[k](k === 'wage' ? seen(view.seed, clock.year, c, 'wage').value : v); // o salário é estimativa
   const needs: [string, string, boolean][] =
     c.era === 2
       ? []
@@ -41,6 +43,7 @@ export function Industry({ view }: { view: PlayerView }) {
         {pays
           ? 'As máquinas compensam: as fábricas tiram gente do campo e dos ofícios.'
           : `As máquinas ainda dão prejuízo: faltam ${fmt(100 * (t.hurdle - t.irr), 1)} p.p. de retorno.`}
+        {c.econ.enclosing === 'banned' && ' Com os cercamentos proibidos, o ritmo cai 40%.'}
       </p>
 
       {needs.length > 0 && (
@@ -67,7 +70,7 @@ export function Industry({ view }: { view: PlayerView }) {
               <strong>{gain < 0.0005 ? 'já no nível' : key === 'know' ? `ritmo ${signed(100 * gain)}%` : `${signed(100 * gain, 1)} p.p.`}</strong>
             </div>
             <p className="muted">
-              Hoje {VALUE[key](now)}, pioneiro {VALUE[key](pioneer)}. {FACTOR[key].hint}
+              Hoje {known(key, now)}, pioneiro {VALUE[key](pioneer)}. {FACTOR[key].hint}
             </p>
           </li>
         ))}

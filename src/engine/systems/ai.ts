@@ -16,7 +16,10 @@ const P_BANK = 0.007;
 /** Grupo pressionado → alavanca aliviada (regra 5). */
 const RELIEF: Partial<Record<GroupId, [LeverId, number]>> = { FA: ['army', 1], IR: ['tithe', -1], EA: ['land', -1], SIN: ['excise', -1] };
 
-/** Regras 1–6 e 8, em janeiro, depois da economia. */
+/** Teto do gasto com escolas (% do PIB) por era (design; com mais, a alfabetização de 1870 passa da faixa do D1). */
+const SCHOOLS = [0.1, 0.2, 0.6];
+
+/** Regras 1–6, 8 e 9, em janeiro, depois da economia. */
 export function aiYear(s: GameState, c: Country, r: Rng) {
   const rates = c.policy.rates, T = c.policy.target, g = c.pol!.groups;
   const m = signals(c);
@@ -61,16 +64,24 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
     if (free.irr > free.hurdle) decree(s, c, 'abolishGuilds');
   }
   decree(s, c, 'infantIndustry');
+  // 9. Sociedade: escolas com folga de verdade, e as primeiras a cair depois dos canais. Cercamentos para quem pode se industrializar
+  if (rates.schools > 0 && rates.canals === 0 && (svc > 0.35 || deficit > 2 || rationed(s, c))) move('schools', -1);
+  else if (rates.schools < SCHOOLS[c.era] && svc < 0.2 && deficit <= -0.5 && !rationed(s, c)) move('schools', 1);
+  if (near && c.econ.enclosure < 1 && c.econ.enclosing === 'free') decree(s, c, 'promoteEnclosures');
 }
 
-/** Regra 7, quando a crise abre: menor custo para o grupo mais forte da coalizão; na crise fiscal da Coroa soma o alívio. Empate pelo rng. */
+/**
+ * Regra 7, quando a crise abre: menor custo para o grupo mais forte da coalizão; na crise fiscal da Coroa soma o alívio. Empate pelo rng. Na revolta
+ * regional todas empatam: pela coalizão, quase ninguém daria autonomia (EA −0,05) e a revolta voltaria a cada 3 anos (design).
+ */
 export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng): number {
   const g = strongest(c), svc = signals(c).fiscalStress / 100;
   let best: number[] = [], top = -Infinity;
   CRISES[id].options.forEach((o, k) => {
     if (!optionOk(s, c, id, k)) return;
     if (id === 'crownFiscal' && svc > 0.55 && (o.relief ?? 0) < 0) return; // sem espiral de antecipações
-    const score = +((optionLoy(id, k)[g] ?? 0) + (id === 'crownFiscal' ? (o.relief ?? 0) : 0)).toFixed(9);
+    if (id === 'regional' && svc >= 0.35 && k === 2) return; // Tesouro apertado não abre mão do imposto da terra
+    const score = id === 'regional' ? 0 : +((optionLoy(id, k)[g] ?? 0) + (id === 'crownFiscal' ? (o.relief ?? 0) : 0)).toFixed(9);
     if (score > top) (top = score), (best = [k]);
     else if (score === top) best.push(k);
   });

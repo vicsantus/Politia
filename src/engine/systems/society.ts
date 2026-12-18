@@ -1,0 +1,197 @@
+// Sociedade (doc 3 §1, §2 e §4): coortes, escola, cidades e povos. Equações e design: docs/pesquisa/equacoes/sociedade-3b.md.
+import { THETA2, wageBase } from '../economy/organic.ts';
+import { mulberry32 } from '../rng.ts';
+import type { Country, Province } from '../types.ts';
+
+const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+
+/** Coortes 0–14, 15–24, 25–44, 45–64 e 65+: fração que envelhece e mortalidade de referência, por ano. */
+const AGEING = [1 / 15, 1 / 10, 1 / 20, 1 / 20, 0];
+const MORTALITY = [0.042, 0.009, 0.013, 0.028, 0.105];
+/** Meninas por nascimento ÷ anos férteis: converte TFR em nascimentos por pessoa de 15 a 44 anos. */
+const BIRTHS = 0.488 / 30;
+/** Ajuste anual de TFR e e0 rumo ao alvo (doc 3: TFR(t) = 0,88·TFR + 0,12·TFR*). */
+const ADJUST = 0.12;
+
+/** Expectativa de vida das 5 caixas quando a mortalidade é `f` × a de referência. */
+export function lifeExpectancy(f: number): number {
+  let reach = 1, e0 = 0;
+  for (let k = 0; k < 5; k++) {
+    const out = AGEING[k] + f * MORTALITY[k];
+    e0 += reach / out;
+    reach *= AGEING[k] / out;
+  }
+  return e0;
+}
+
+/** Fator de mortalidade que dá a expectativa de vida pedida. */
+function mortalityFor(e0: number): number {
+  let lo = 0.05, hi = 6;
+  for (let i = 0; i < 30; i++) {
+    const f = (lo + hi) / 2;
+    if (lifeExpectancy(f) > e0) lo = f;
+    else hi = f;
+  }
+  return lo;
+}
+
+/** Um ano de nascimentos, envelhecimento e mortes (as saídas são simultâneas, como em `lifeExpectancy`). */
+export function ageYear(ages: number[], tfr: number, e0: number): number[] {
+  const f = mortalityFor(e0), births = BIRTHS * tfr * (ages[1] + ages[2]);
+  return ages.map((p, k) => p * (1 - AGEING[k] - f * MORTALITY[k]) + (k ? ages[k - 1] * AGEING[k - 1] : births));
+}
+
+/** Pirâmide estável (soma 1) e crescimento anual de uma TFR e uma e0 fixas. */
+export function stable(tfr: number, e0: number): { ages: number[]; growth: number } {
+  let ages = [0.36, 0.18, 0.26, 0.15, 0.05], growth = 0;
+  for (let t = 0; t < 200; t++) {
+    const next = ageYear(ages, tfr, e0), total = sum(next);
+    growth = total - 1;
+    ages = next.map((p) => p / total);
+  }
+  return { ages, growth };
+}
+
+/** TFR, dentro da faixa, que faz a população crescer `growth` por ano. */
+export function tfrFor([lo, hi]: [number, number], e0: number, growth: number): number {
+  for (let i = 0; i < 20; i++) {
+    const m = (lo + hi) / 2;
+    if (stable(m, e0).growth > growth) hi = m;
+    else lo = m;
+  }
+  return lo;
+}
+
+/** Produto por trabalhador fora do campo sobre o salário rural. */
+const cityReturn = (c: Country) => (c.econ.yMan + c.econ.yInd) / (c.pop * (1 - c.econ.agrLabor * (1 - c.econ.theta))) / wageBase(c);
+/** Todaro: o campo para de mandar gente quando o prêmio urbano esperado iguala `REST` (image8). */
+const PREMIUM = 1.2, REST = 0.4;
+const pull = (premium: number) => (premium - REST) / (1 - REST);
+/** Parte do emprego urbano que é formal na partida (o resto é o setor informal). */
+const FORMAL = 1 / pull(PREMIUM);
+/** Empregos formais por habitante: os de antes da indústria encolhem com ela, e cada ponto de θ cria 0,6. */
+const formalJobs = (j0: number, theta: number) => j0 * (1 - 0.5 * theta) + 0.6 * theta;
+
+/** Fração dos moradores da cidade sem emprego formal. */
+export const informal = (c: Country) => Math.max(0, 1 - c.soc.jobs / c.demo.urban);
+/** Coorte de 15 a 24 anos sobre os adultos, contra a de referência (1 = 28%). Entra em Ψ. */
+export const youth = (c: Country) => clip(c.soc.ages[1] / (sum(c.soc.ages) - c.soc.ages[0]) / 0.28, 0.7, 1.4);
+
+const ENCLAVE = 0.8; // fora do núcleo, parte da província que é do povo local
+/** Parte da província que não pertence ao povo da capital. */
+export const minorityShare = (p: Province, core: number) => (p.people === core ? 0 : ENCLAVE);
+
+/** Estado social de partida: nasce nos alvos e com a urbanização parada. Não muda produto nem salário. */
+export function initSociety(c: Country, provinces: Province[]) {
+  const d = c.demo, w = wageBase(c);
+  c.soc = {
+    ages: stable(d.tfr, d.e0).ages.map((p) => p * c.pop),
+    lit: [1, 1, 1, 1, 1].map(() => d.literacy),
+    school0: d.literacy - 0.3 * d.urban,
+    kTfr: (d.tfr + 1.5 * d.literacy + 2 * d.urban) / (w ** 0.2 * d.e0 ** -0.3),
+    kE0: (d.e0 + 8 * d.urban) / (w ** 0.25 * (1 + 0.25 * c.uknow)),
+    // Com indústria no save, j0 é o que sobra dos empregos que θ já explica
+    j0: Math.max(0, (FORMAL * d.urban - 0.6 * c.econ.theta) / (1 - 0.5 * c.econ.theta)),
+    jobs: FORMAL * d.urban,
+    rho0: cityReturn(c),
+    minority: 0,
+    rq: 0,
+    ineq: 0,
+    autonomy: false,
+  };
+  yearRegions(c, provinces);
+}
+
+/** Janeiro, depois da safra: fecundidade, mortalidade, coortes e escola. A fome mata por cima, em todas as idades. */
+export function yearSociety(c: Country, provinces: Province[], famine: number) {
+  const d = c.demo, S = c.soc, w = wageBase(c), before = c.pop;
+  d.e0 += ADJUST * (clip(S.kE0 * w ** 0.25 * (1 + 0.25 * c.uknow) - 8 * d.urban, 20, 85) - d.e0);
+  d.tfr += ADJUST * (clip(S.kTfr * w ** 0.2 * d.e0 ** -0.3 - 1.5 * d.literacy - 2 * d.urban, 1.2, 8) - d.tfr);
+  // Só quem faz 15 anos traz a escola de hoje; as outras coortes levam a instrução consigo
+  const lit = [...S.lit];
+  for (let k = 1; k < 5; k++) {
+    const stay = S.ages[k] * (1 - AGEING[k]), enter = S.ages[k - 1] * AGEING[k - 1];
+    lit[k] = (stay * S.lit[k] + enter * S.lit[k - 1]) / (stay + enter);
+  }
+  lit[0] += 0.06 * (clip(S.school0 + 0.3 * d.urban + (0.35 * c.fiscal.spending.schools * c.cest) / 0.5) - lit[0]);
+  S.lit = lit;
+  S.ages = ageYear(S.ages, d.tfr, d.e0).map((p) => p * (1 - famine));
+  c.pop = sum(S.ages);
+  d.literacy = sum(S.ages.slice(1).map((p, k) => p * lit[k + 1])) / (c.pop - S.ages[0]);
+  const g = c.pop / before;
+  for (const p of provinces) if (p.owner === c.id) p.pop *= g;
+  // Colônia de povoamento tem fronteira aberta: a terra acompanha parte do crescimento (design)
+  if (c.colonyType === 'povoamento') c.econ.x *= 1 + 0.7 * Math.max(0, g - 1);
+}
+
+/** Trimestral (Harris–Todaro, image8): a cidade cresce até o prêmio esperado, e cada emprego atrai mais de um migrante. */
+export function quarterCities(c: Country) {
+  const S = c.soc, d = c.demo;
+  S.jobs = formalJobs(S.j0, c.econ.theta);
+  const premium = clip(PREMIUM * Math.sqrt(cityReturn(c) / S.rho0), 1.05, 3);
+  // shortcut: sem desemprego aberto, quem não tem emprego formal está no informal; muda com o SFC da 3c
+  d.urban += (0.15 / 4) * (clip(S.jobs * pull(premium), 0.01, 0.85) - d.urban);
+}
+
+/** Janeiro, depois das cidades: leva a urbanização do país ao mapa e refaz minoria, polarização e desigualdade regional. */
+export function yearRegions(c: Country, provinces: Province[]) {
+  const mine = provinces.filter((p) => p.owner === c.id), capital = provinces[c.capital], e = c.econ;
+  const urban = mine.map((p) => p.pop * p.urb), now = sum(urban), goal = c.demo.urban * c.pop;
+  const country = (c.pop - goal) / (c.pop - now); // quanto sobra do campo de cada província
+  if (goal < now) urban.forEach((u, i) => (urban[i] = (u * goal) / now));
+  // Quem chega vai para a capital, os portos, os rios e, com a indústria, as bacias de carvão; nenhuma passa de 90%
+  const weight = (p: Province) => p.pop * ((p === capital ? 8 : 1) + (p.coastal ? 3 : 0) + 2 * p.river + 6 * p.coal * Math.min(1, e.theta / THETA2));
+  for (let left = goal - now; left > 1e-12; ) {
+    const open = mine.map((p, i) => i).filter((i) => urban[i] < 0.9 * mine[i].pop - 1e-12);
+    if (!open.length) break;
+    const total = sum(open.map((i) => weight(mine[i])));
+    let spill = 0;
+    for (const i of open) {
+      const add = Math.min((left * weight(mine[i])) / total, 0.9 * mine[i].pop - urban[i]);
+      urban[i] += add;
+      spill += (left * weight(mine[i])) / total - add;
+    }
+    left = spill;
+  }
+  mine.forEach((p, i) => {
+    p.pop = p.pop * (1 - p.urb) * country + urban[i];
+    p.urb = urban[i] / p.pop;
+  });
+
+  // Povos: peso de cada um na população (image13) e renda da minoria contra a do núcleo
+  const farm = e.agrLabor * (1 - e.theta), city = clip((((e.yMan + e.yMerc + e.yInd) / (1 - farm)) * farm) / e.yAgr, 1, 4);
+  const pi = new Map<number, number>();
+  let min = 0, minY = 0, coreY = 0;
+  for (const p of mine) {
+    const q = minorityShare(p, capital.people), y = 1 - p.urb + p.urb * city;
+    min += q * p.pop;
+    minY += q * p.pop * y;
+    coreY += (1 - q) * p.pop * y;
+    pi.set(p.people, (pi.get(p.people) ?? 0) + q * p.pop);
+    pi.set(capital.people, (pi.get(capital.people) ?? 0) + (1 - q) * p.pop);
+  }
+  c.soc.minority = min / c.pop;
+  c.soc.rq = clip(4 * sum([...pi.values()].map((v) => (v / c.pop) ** 2 * (1 - v / c.pop))));
+  c.soc.ineq = min > 0 ? clip(1 - minY / min / (coreY / (c.pop - min))) : 0;
+}
+
+/** Povos no mapa: ~1 por 12 províncias de terra, em sedes distantes. Rng próprio: o mapa e os países não mudam. */
+export function initPeoples(provinces: Province[], centroids: [number, number][], seed: number) {
+  const r = mulberry32((seed ^ 0x7f4a7c15) >>> 0);
+  const land = provinces.map((p, i) => (p.land ? i : -1)).filter((i) => i >= 0);
+  const dist = (a: number, b: number) => Math.hypot(centroids[a][0] - centroids[b][0], centroids[a][1] - centroids[b][1]);
+  const near = provinces.map(() => Infinity); // distância à sede mais próxima
+  for (const p of provinces) (p.people = -1), (p.urb = 0); // initSociety põe as cidades no mapa
+  for (let k = 0; k < Math.round(land.length / 12); k++) {
+    let seat = land[0], best = -1;
+    for (const i of land) {
+      const score = Math.min(near[i], 1e6) * (0.4 + 0.6 * r.next());
+      if (score > best) (best = score), (seat = i);
+    }
+    for (const i of land) {
+      const d = dist(i, seat);
+      if (d < near[i]) (near[i] = d), (provinces[i].people = k);
+    }
+  }
+}

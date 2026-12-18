@@ -22,15 +22,16 @@ export const RATION_YEARS = 10;
 /** L_adm (image60). Burocracia sabotando (shirking) tira 0,05 (design). */
 export const lAdm = (c: Country) => Math.max(0, 0.4 * c.cest + 0.35 * c.kcad + 0.25 * c.demo.literacy - (sabot(c, 'BUR') ? 0.05 : 0));
 
-/** Vazamento do tributo (A1). Elite agrária sabotando boicota o imposto sobre a terra: +0,15 (design). */
-export const leak = (c: Country, k: Tax) => CHI[k] * (1 - c.fiscal.lAdm) ** GAMMA[k] + (k === 'land' && sabot(c, 'EA') ? 0.15 : 0);
+/** Vazamento do tributo (A1). Elite agrária sabotando boicota o imposto sobre a terra: +0,15; regiões, +0,20 × minoria (design). */
+export const leak = (c: Country, k: Tax) =>
+  CHI[k] * (1 - c.fiscal.lAdm) ** GAMMA[k] + (k === 'land' ? (sabot(c, 'EA') ? 0.15 : 0) + (sabot(c, 'GER') ? 0.2 * c.soc.minority : 0) : 0);
 
 /** Base do tributo como fração do PIB. */
 function base(c: Country, k: Tax): number {
   const e = c.econ;
   const agr = e.yAgr / gdp(c);
   switch (k) {
-    case 'land': return agr * (1 - 0.6 * c.privest);
+    case 'land': return agr * (1 - 0.6 * c.privest) * (c.soc?.autonomy ? 1 - 0.25 * c.soc.minority : 1); // região autônoma retém parte
     case 'tithe': return agr;
     case 'customs': {
       const r = c.policy.rates.customs, r0 = c.policy.target?.customs ?? r; // sem meta = gerador ainda calibrando: neutro
@@ -82,6 +83,7 @@ function collect(s: Ctx, c: Country) {
   sp.army = c.policy.rates.army;
   sp.cadastre = c.policy.rates.cadastre;
   sp.canals = c.policy.rates.canals;
+  sp.schools = c.policy.rates.schools;
   sp.subsidy = c.policy.subsidy ? 100 * c.demo.urban * S_C * (0.05 + Math.max(0, 1 - c.econ.harvest)) : 0;
   sp.debt = f.coupon * c.debtPct;
 }
@@ -135,7 +137,7 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
   c.fiscal = {
     revenue: { land: 0, tithe: 0, customs: 0, excise: 0 },
     // Chefias (fronteira) não têm Tesouro: sem corte, sem déficit
-    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, subsidy: 0, debt: 0 },
+    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0 },
     coupon: 0.025 + 0.05 * (1 - c.phiCred), // GB Φ 0,8 → 3,5% (âncora 3,3%); França Φ 0,2 → 6,5% (âncora 6,8%)
     rSov: 0,
     lAdm: lAdm(c),

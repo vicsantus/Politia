@@ -61,7 +61,7 @@ export function App() {
         const fresh = m.events.filter((e) => e.t >= seen.current && (e.c === me.current || e.first) && NEWS.includes(e.kind));
         if (fresh.length) setNews(fresh);
         seen.current = m.clock.tickIndex;
-        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries } });
+        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries, provinces: m.provinces ?? d.world.provinces } });
       }
       else if (m.type === 'saves') setSaves(m.saves);
       else setError(m.message);
@@ -99,7 +99,7 @@ export function App() {
   }, [inGame, clock?.running, crisis]);
 
   const legend = useMemo(
-    () => (data ? paint(lens, data.world, politicalColors(data.world, data.geometry)).legend : []),
+    () => (data ? paint(lens, data.world, politicalColors(data.world, data.geometry), data.seed, 1771).legend : []),
     [data, lens],
   );
 
@@ -136,7 +136,7 @@ export function App() {
       <main className="main">
         {data ? (
           <div className="map-area">
-            <WorldMap geometry={data.geometry} world={data.world} lens={lens} selected={selected} onSelect={select} />
+            <WorldMap seed={data.seed} year={clock?.year ?? 1771} geometry={data.geometry} world={data.world} lens={lens} selected={selected} onSelect={select} />
             <div className="lenses" role="group" aria-label="Lente do mapa">
               {LENSES.map((l) => (
                 <button key={l.id} aria-pressed={lens === l.id} onClick={() => setLens(l.id)}>
@@ -233,14 +233,14 @@ export function App() {
           )}
           {data && player && clock && !foreign && (
             <PlayerPanel
-              view={{ world: data.world, clock, c: player, data: mine }}
+              view={{ seed: data.seed, world: data.world, clock, c: player, data: mine }}
               events={events}
               tab={tab}
               onTab={(t) => (setTab(t), side.current?.scrollTo(0, 0))}
               onOrder={(body) => send({ type: 'command', body })}
             />
           )}
-          {data && foreign && <CountryCard world={data.world} id={selected} year={clock?.year} />}
+          {data && foreign && <CountryCard world={data.world} id={selected} seed={data.seed} year={clock?.year ?? 1771} />}
           {inGame && data && foreign && (
             <button className="wide" onClick={() => setSelected(playerId)}>
               Voltar para {data.world.countries[playerId].name}

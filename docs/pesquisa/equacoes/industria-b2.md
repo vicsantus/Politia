@@ -61,7 +61,8 @@ A image337 ($\Omega_{wE} = \dots$) está cortada. O texto dá as âncoras: 1,0 n
 | $GA$ | $0{,}25\,open\,\dfrac{X_{\text{colônias}}}{X_{\text{dom}}} + Coal_{\text{acc}}\min(1;\ \theta/0{,}22)$, teto 2,5 | terra das colônias e carvão usado |
 | $X_{\text{eff}}$ | $X_{\text{dom}}\,\dfrac{1+GA}{1+GA_0}$ | $GA_0$ é o valor de 1771: as colônias já estão no PIB inicial |
 | $Y_{\text{mod}}$ por trabalhador | nasce 4.500; +0,6%/ano; recebe a competência do líder (A6) | |
-| Urbanização | $+0{,}6\,\Delta\theta$ | provisório até o Todaro da 3b |
+| Urbanização | empregos formais de $\theta$ e migração esperada (`sociedade-3b.md`) | na 3a era $+0{,}6\,\Delta\theta$ |
+| Cercamentos (3b) | ritmo de $\theta$ × $(1 + 0{,}2\,Enc)$; × 0,6 com a proibição | a terra cercada libera braços |
 | Desindustrialização | exposição $E = open\,(1 - 0{,}7\,merc)(\theta_{\text{líder}} - \theta)$; $K_{\text{merc}}$ −12%·E, $A_{\text{man}}$ −3%·E | armadilha (c) do doc |
 | Era 1 | $\theta \ge 0{,}05$ | o doc só dá o gatilho da Era 2 |
 
@@ -81,9 +82,11 @@ Notas:
 | Lei de patentes (decreto, 12 meses) | conhecimento; SIN −0,05, GC +0,05, IE +0,10 | Lib ≥ 0,20 (doc), alfabetização > 15% (design) |
 | Indústria nascente e banco de fomento (decreto, 6 meses) | $Merc$ +0,20; até $\theta = 0{,}22$, barreira −2 p.p. e salário real −5%; SIN −0,05, GC +0,10 | $\theta < 0{,}22$, $B_{\text{fin}} > 0{,}30$ e outro país à frente com $\theta \ge 0{,}10$ |
 
-Bloquear: proteger guildas (B1). Proibir cercamentos e fechar portos estão em `docs/specs/adiado.md`.
+Bloquear: proteger guildas (B1) e proibir cercamentos (`sociedade-3b.md`). Fechar portos está em `docs/specs/adiado.md`.
 
-## Resultado no sim (100 sementes × 100 anos)
+## Resultado no sim da 3a (100 sementes × 100 anos)
+
+Com a sociedade da 3b: pioneiro em 1803 / 1810 / 1823 (95% das sementes), segundo país na mediana de 1846, agitação ludista em 0,93 por país industrializado e D1 de 1870 em 91%.
 
 Calibrado com 50 sementes em duas rodadas; as outras 50 não entraram no ajuste.
 
@@ -98,6 +101,6 @@ Calibrado com 50 sementes em duas rodadas; as outras 50 não entraram no ajuste.
 | D1 em 1800, 1820 e 1850 | ≥ 80% | 95%, 95%, 97% |
 | D1 em 1870 | só relatório até a 3b | 77% |
 
-- O que reprova 1870: TFR (30 de 100), spread (20), bancos centrais (20) e urbanização (11). TFR e urbanização são da 3b.
+- O que reprovava 1870 na 3a: TFR (30 de 100), spread (20), bancos centrais (20) e urbanização (11). Na 3b: bancos centrais (25), spread (15), urbanização (7) e alfabetização (6).
 - **As alavancas importam.** Com o jogador num Império Marítimo, 20 sementes até 1851: sem ordens, $\theta$ mediano de 3% e 5 partidas na Era 2; com canais a 2%, patentes, dívida consolidada e guildas abolidas, 36% e 12 partidas.
 - **O Reino Agrário não decola até 1851** nem com tudo isso: a armadilha de salário baixo e energia cara segura. A saída são as máquinas baratas, depois do 2º país na Era 2.

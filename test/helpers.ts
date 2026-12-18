@@ -9,3 +9,26 @@ export function stripIndustry(s: any) {
   }
   return s;
 }
+
+/** Tira de um save os campos da v7 (sociedade) e devolve a população das províncias à repartição antiga, pela terra arável. */
+export function stripSociety(s: any) {
+  const { countries, provinces } = s.world;
+  for (const c of countries) {
+    delete c.soc;
+    delete c.fiscal.spending.schools;
+    delete c.econ.enclosure;
+    delete c.econ.enclosing;
+    for (const r of [c.policy.rates, c.policy.target]) if (r) delete r.schools;
+    if (c.pol) {
+      delete c.pol.groups.GER;
+      delete c.pol.cooldown.regional;
+      c.pol.coalition = c.pol.coalition.filter((g: string) => g !== 'GER');
+    }
+    const mine = provinces.filter((p: any) => p.owner === c.id), w = mine.map((p: any) => p.arable + 0.2);
+    const sum = w.reduce((a: number, b: number) => a + b, 0);
+    mine.forEach((p: any, k: number) => (p.pop = (c.pop * w[k]) / sum));
+  }
+  for (const p of provinces) delete p.people, delete p.urb;
+  s.history = (s.history ?? []).map((row: number[]) => row.slice(0, 8));
+  return s;
+}

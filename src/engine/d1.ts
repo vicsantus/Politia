@@ -18,8 +18,6 @@ export const D1_BANDS: Record<number, Record<Indicator, Band>> = {
 
 /** Isenções transitórias de 1850 e 1870 (docs/specs/adiado.md): nada democratiza países até a Fase 4 nem cria colônias até a 5. */
 const EXEMPT: Indicator[] = ['democracy', 'colonial'];
-/** Marcos que só aparecem no relatório: TFR e urbanização de 1870 dependem da Fase 3b. */
-export const REPORT_ONLY = [1870];
 
 /**
  * Spread = PIB/cap dos 10% mais ricos da população ÷ o dos 10% mais pobres. A âncora de Maddison (2,9:1 em 1820) compara

@@ -38,7 +38,7 @@ Alavancas da B3 já no jogo: "Tributar nobreza e clero" ($Priv_{\text{est}}$ −
 | Monarquia Absoluta (e Mercantil) | EA, IR, FA, BUR |
 | Monarquia Limitada | EA, GC |
 | República Oligárquica | GC, BUR |
-| Monarquia Eletiva | EA, IR (o GER entra na Fase 3) |
+| Monarquia Eletiva | EA, IR, GER (desde a 3b) |
 | Império Patrimonial | BUR, FA, EA |
 | República Revolucionária (design) | GC, IE, SIN |
 | Império Bonapartista (design) | FA, BUR, GC |

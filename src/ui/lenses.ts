@@ -1,15 +1,19 @@
 // Cores das lentes. Paleta categórica e rampa sequencial da skill dataviz (passos para fundo escuro).
 // Lentes categóricas de mapa usam no máximo 3 cores (limite validado para "todos os pares"); o resto vira cinza.
 import { ERA1_THETA, ERA2 } from '../engine/economy/industry.ts';
+import { seen } from '../engine/observed.ts';
+import { minorityShare } from '../engine/systems/society.ts';
 import type { Geometry, World } from '../engine/types.ts';
 
-export type Lens = 'politico' | 'relevo' | 'recursos' | 'renda' | 'industria' | 'agitacao' | 'regime' | 'colonias';
+export type Lens = 'politico' | 'relevo' | 'recursos' | 'renda' | 'industria' | 'urbanizacao' | 'identidade' | 'agitacao' | 'regime' | 'colonias';
 export const LENSES: { id: Lens; label: string }[] = [
   { id: 'politico', label: 'Político' },
   { id: 'relevo', label: 'Relevo' },
   { id: 'recursos', label: 'Recursos' },
   { id: 'renda', label: 'Renda' },
   { id: 'industria', label: 'Indústria' },
+  { id: 'urbanizacao', label: 'Urbanização' },
+  { id: 'identidade', label: 'Identidade' },
   { id: 'agitacao', label: 'Agitação' },
   { id: 'regime', label: 'Regime' },
   { id: 'colonias', label: 'Colônias' },
@@ -21,11 +25,14 @@ const SEQ = ['#0f4a96', '#1b64be', '#257de0', '#519ced', '#84b9f3', '#b6d5f8'];
 const INCOME_BINS = [1000, 1500, 2200, 3000, 4000];
 /** Ψ: 0,60 abre o motim e 0,72 é o limiar da revolução (crises.ts, regime.ts). */
 const PSI_BINS = [0.15, 0.3, 0.45, 0.6, 0.72];
-const PSI_LABELS = ['Calmo (< 0,15)', '0,15–0,30', '0,30–0,45', '0,45–0,60', 'Motim (0,60–0,72)', 'Revolução (≥ 0,72)'];
+const PSI_LABELS = ['Calmo (< 0,15)', '0,15–0,30', '0,30–0,45', '0,45–0,60', 'Motim ou revolta (0,60–0,72)', 'Crítico (≥ 0,72)'];
 
 /** θ: 5% abre a Era 1 e 22% é o limiar da Era 2 (industry.ts). */
 const THETA_BINS = [0.02, ERA1_THETA, 0.12, ERA2.theta, 0.35];
 const THETA_LABELS = ['Sem fábricas (< 2%)', '2–5%', 'Mecanização (5–12%)', '12–22%', '22–35% (limiar da Era 2)', '≥ 35%'];
+
+const URBAN_BINS = [0.05, 0.1, 0.2, 0.35, 0.6];
+const URBAN_LABELS = ['Campo (< 5%)', '5–10%', '10–20%', '20–35%', '35–60%', 'Metrópole (≥ 60%)'];
 
 export interface LegendItem { color: string; label: string }
 export interface LensPaint { fill: string[]; legend: LegendItem[] }
@@ -56,7 +63,7 @@ function mix(a: string, b: string, t: number) {
 const regimeGroup = (r: string) =>
   r.startsWith('Monarquia Limitada') || r.startsWith('Monarquia Eletiva') ? 1 : r.startsWith('República') ? 2 : r.startsWith('Monarquia') || r.startsWith('Império') ? 0 : -1;
 
-export function paint(lens: Lens, world: World, political: string[]): LensPaint {
+export function paint(lens: Lens, world: World, political: string[], seed: number, year: number): LensPaint {
   const { provinces: P, countries: C } = world;
   const byOwner = (f: (ci: number) => string) => P.map((p) => (p.land ? f(p.owner) : ''));
   switch (lens) {
@@ -93,7 +100,7 @@ export function paint(lens: Lens, world: World, political: string[]): LensPaint 
       const bin = (v: number) => INCOME_BINS.filter((b) => v >= b).length;
       const edges = [0, ...INCOME_BINS];
       return {
-        fill: byOwner((o) => SEQ[bin(C[o].gdpPerCap)]),
+        fill: byOwner((o) => SEQ[bin(seen(seed, year, C[o], 'gdp').value)]),
         legend: SEQ.map((color, i) => ({
           color,
           label: i === SEQ.length - 1 ? `≥ ${edges[i].toLocaleString('pt-BR')}` : `${i === 0 ? '<' : edges[i].toLocaleString('pt-BR') + '–'} ${edges[i + 1].toLocaleString('pt-BR')}`,
@@ -105,11 +112,32 @@ export function paint(lens: Lens, world: World, political: string[]): LensPaint 
         fill: byOwner((o) => SEQ[THETA_BINS.filter((b) => C[o].econ.theta >= b).length]),
         legend: SEQ.map((color, i) => ({ color, label: THETA_LABELS[i] })),
       };
+    case 'urbanizacao':
+      return {
+        fill: P.map((p) => (p.land ? SEQ[URBAN_BINS.filter((b) => p.urb >= b).length] : '')),
+        legend: SEQ.map((color, i) => ({ color, label: URBAN_LABELS[i] })),
+      };
+    case 'identidade': {
+      // Quase toda minoria tem parentes além da fronteira (99,7%); o que distingue é o povo já ter um país soberano
+      const ruling = new Set(C.filter((c) => c.pol).map((c) => P[c.capital].people));
+      return {
+        fill: P.map((p) => (!p.land ? '' : minorityShare(p, P[C[p.owner].capital].people) === 0 ? CAT[0] : ruling.has(p.people) ? CAT[1] : CAT[2])),
+        legend: [
+          { color: CAT[0], label: 'Povo da capital' },
+          { color: CAT[2], label: 'Minoria sem país' },
+          { color: CAT[1], label: 'Minoria que governa outro país' },
+        ],
+      };
+    }
     case 'agitacao':
       return {
-        fill: byOwner((o) => {
-          const psi = C[o].pol?.psi.v;
-          return psi === undefined ? NEUTRAL : SEQ[PSI_BINS.filter((b) => psi >= b).length];
+        // Nas províncias de minoria vale o pior entre Ψ e as regiões: lealdade abaixo de 0,30 cai na faixa da revolta
+        fill: P.map((p) => {
+          if (!p.land) return '';
+          const { pol, capital } = C[p.owner];
+          if (!pol) return NEUTRAL;
+          const heat = minorityShare(p, P[capital].people) > 0 ? Math.max(pol.psi.v, 0.9 - pol.groups.GER.loy) : pol.psi.v;
+          return SEQ[PSI_BINS.filter((b) => heat >= b).length];
         }),
         legend: [...SEQ.map((color, i) => ({ color, label: PSI_LABELS[i] })), { color: NEUTRAL, label: 'Sem política própria' }],
       };

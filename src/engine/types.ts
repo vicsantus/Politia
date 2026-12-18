@@ -3,7 +3,8 @@
 // v4: líder, grupos, Ψ, crises e eventos (Fase 2b)
 // v5: histórico e fechamentos trimestrais do país do jogador (Fase 2c)
 // v6: decolagem industrial e eras por país (Fase 3a)
-export const SCHEMA_VERSION = 6;
+// v7: coortes, escola, cidades, povos e GER (Fase 3b)
+export const SCHEMA_VERSION = 7;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
@@ -26,17 +27,19 @@ export interface Province {
   plantation: number; // 0–1, aptidão
   settlerMortality: number; // mortes por 1.000 colonos/ano (B4)
   pop: number; // milhões
+  people: number; // povo do lugar; -1 no mar (sociedade-3b.md)
+  urb: number; // fração urbana 0–1, refeita em janeiro
 }
 
 /** Instrumentos fiscais da Era 0 (A1). O dízimo vai para a Igreja, não para o Tesouro. */
 export type Tax = 'land' | 'tithe' | 'customs' | 'excise';
 /** Alavancas −/+ (alíquotas e gastos, em p.p. do PIB ou da base). */
-export type LeverId = Tax | 'army' | 'cadastre' | 'canals';
-export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry';
+export type LeverId = Tax | 'army' | 'cadastre' | 'canals' | 'schools';
+export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry' | 'promoteEnclosures' | 'banEnclosures' | 'autonomy';
 
-/** 7 grupos de interesse (doc 2 §2, doc 9 B3). O GER entra na Fase 3b. */
-export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE';
-export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'revolution' | 'bonaparte';
+/** 8 grupos de interesse (doc 2 §2, doc 9 B3). O GER (regiões) pesa 0 sem minorias. */
+export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE' | 'GER';
+export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'revolution' | 'bonaparte';
 
 /** Líder (doc 9 A6). Os outros traços entram quando alguém os ler (Fases 4 e 5). */
 export interface Leader {
@@ -71,8 +74,24 @@ export interface GameEvent { t: number; c: number; kind: EventKind; decree?: Dec
 /** Vetor contínuo de 9 eixos (doc 2, Tabela B3.1), todos 0–1. */
 export interface Axes { pol: number; lib: number; leg: number; pers: number; mil: number; part: number; cler: number; olig: number; her: number }
 
-/** Tabela A3.1. Fixos até o CCMPP e a migração da Fase 3b, menos `urban`, que acompanha θ. */
+/** Tabela A3.1 na partida; depois movidos por society.ts (o Gini, até a 3c, só desce com o teto da IPF). */
 export interface Demo { urban: number; literacy: number; tfr: number; e0: number; gini: number }
+
+/** Coortes, escola, cidades e povos (doc 3). Calibrado para nascer em equilíbrio: docs/pesquisa/equacoes/sociedade-3b.md. */
+export interface Society {
+  ages: number[]; // milhões em 0–14, 15–24, 25–44, 45–64 e 65+; somam `pop`
+  lit: number[]; // alfabetização por coorte; a primeira é a escola de hoje
+  school0: number; // parte da escola que não vem de cidade nem de gasto
+  kTfr: number;
+  kE0: number;
+  j0: number; // empregos urbanos formais anteriores à indústria, por habitante
+  jobs: number; // empregos urbanos formais, por habitante
+  rho0: number; // retorno da cidade sobre o campo na partida
+  minority: number; // fração fora do povo da capital
+  rq: number; // polarização étnica (image13)
+  ineq: number; // quanto a renda das minorias fica abaixo da do núcleo, 0–1
+  autonomy: boolean;
+}
 
 /** Economia orgânica (B1). Y em milhões de US$ PPC 2021 por ano. */
 export interface Econ {
@@ -91,6 +110,8 @@ export interface Econ {
   comp: number; // companhias privilegiadas 0–1
   bFin: number; // profundidade bancária 0–1
   open: number; // comércio exterior / PIB
+  enclosure: number; // terra comum já cercada, 0–1
+  enclosing: 'free' | 'promoted' | 'banned';
   companyLoss: number; // anos seguidos com custo colonial > lucro da companhia (B1)
   // Decolagem industrial (B2)
   theta: number; // θ_ind, fração do trabalho na indústria, 0–0,55
@@ -107,7 +128,7 @@ export interface Econ {
 /** Tesouro (A1 + B1). Valores em % do PIB por ano. */
 export interface Fiscal {
   revenue: Record<Tax, number>;
-  spending: { court: number; army: number; cadastre: number; canals: number; subsidy: number; debt: number };
+  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number };
   coupon: number; // juro médio da dívida existente
   rSov: number; // juro marginal (B1)
   lAdm: number; // legibilidade administrativa (A1)
@@ -151,6 +172,7 @@ export interface Country {
   debtPct: number; // % do PIB
   axes: Axes;
   demo: Demo;
+  soc: Society;
   econ: Econ;
   fiscal: Fiscal;
   classes: { pi: number[]; z: number[] }; // C1–C4 (A3) e limiares z1–z3

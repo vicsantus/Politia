@@ -1,6 +1,6 @@
 import type { Command } from './commands.ts';
 import { quarterIndustry, yearIndustry } from './economy/industry.ts';
-import { applyTfp, quarterEconomy, yearEconomy } from './economy/organic.ts';
+import { applyTfp, output, quarterEconomy, yearEconomy } from './economy/organic.ts';
 import { record } from './explain.ts';
 import { mulberry32, normal } from './rng.ts';
 import { aiYear } from './systems/ai.ts';
@@ -11,6 +11,7 @@ import { monthLeader, tfpEffect, yearLeader } from './systems/leaders.ts';
 import { decree, enactDue, setLever } from './systems/policy.ts';
 import { updatePsi } from './systems/psi.ts';
 import { checkRegime } from './systems/regime.ts';
+import { quarterCities, yearRegions, yearSociety } from './systems/society.ts';
 import { quarterFiscal, yearFiscal } from './systems/state.ts';
 import type { GameState } from './types.ts';
 
@@ -51,12 +52,17 @@ export function step(s: GameState, cmds: Command[]) {
   if (jan)
     for (const c of countries) {
       if (c.pol) applyTfp(c, tfpEffect(c)); // competência do líder (A6) antes de recalcular o produto
-      yearEconomy(c, provinces, coastal(c), r);
+      yearSociety(c, provinces, yearEconomy(c, coastal(c), r));
+      output(c, coastal(c)); // a mão de obra mudou
     }
   if (quarter) {
     quarterIndustry(s);
-    for (const c of countries) quarterEconomy(c, coastal(c));
+    for (const c of countries) {
+      quarterEconomy(c, coastal(c));
+      quarterCities(c);
+    }
   }
+  if (jan) for (const c of countries) yearRegions(c, provinces);
   // 2. Decisões da IA (janeiro)
   if (jan) for (const c of sov) if (c.id !== s.playerId) aiYear(s, c, r);
   // 3. Execução estatal

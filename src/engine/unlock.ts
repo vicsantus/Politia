@@ -11,6 +11,9 @@ const need = (falta: string[], cond: boolean, msg: string) => {
   if (!cond) falta.push(msg);
 };
 
+/** Fatia de minorias a partir da qual há autonomia a conceder e revolta regional. */
+export const MINORITY = 0.1;
+
 /** Pré-requisitos institucionais de uma alavanca ou decreto. Só lê o estado, então muda sozinho com ele. */
 export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
   const f: string[] = [];
@@ -20,6 +23,7 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
     case 'customs':
     case 'cadastre':
     case 'canals':
+    case 'schools':
       cest();
       break;
     case 'tithe':
@@ -69,6 +73,17 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       need(f, c.econ.theta < THETA2, 'indústria abaixo de 22%');
       need(f, c.econ.bFin > 0.3, 'profundidade bancária > 0,30');
       need(f, s.world.countries.some((o) => o.econ.theta >= 0.1 && o.econ.theta > c.econ.theta), 'um país à frente com indústria ≥ 10%');
+      break;
+    case 'promoteEnclosures':
+      need(f, c.econ.enclosing !== 'promoted', 'ainda não promovidos');
+      cest();
+      break;
+    case 'banEnclosures':
+      need(f, c.econ.enclosing !== 'banned', 'ainda não proibidos');
+      break;
+    case 'autonomy':
+      need(f, !c.soc.autonomy, 'ainda não concedida');
+      need(f, c.soc.minority >= MINORITY, 'minorias com 10% da população');
       break;
   }
   return { ok: f.length === 0, falta: f };

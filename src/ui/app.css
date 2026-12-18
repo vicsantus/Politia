@@ -110,13 +110,14 @@ meter { width: 6em; vertical-align: middle; }
 .feed .mine { font-weight: 600; }
 
 /* Fase 2c: painel do jogador */
-.tabs { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 6px 0; background: var(--surface); }
+.tabs { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 6px 0; background: var(--surface); }
 .tabs button { padding: 0; font-size: 13px; }
 .ind { display: grid; grid-template-columns: 1fr 96px 7.5em; gap: 8px; align-items: center; min-height: 44px; font-size: 14px; }
 .ind.group { grid-template-columns: 1fr 2.5em 5em 2.5em; }
 .ind meter { width: 100%; }
 .ind-label { color: var(--text-2); }
 .ind-value { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.ind-value small { display: block; color: var(--text-2); font-size: 12px; font-weight: 400; }
 .spark { display: block; }
 .spark polyline { fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .spark circle { fill: var(--accent); stroke: var(--surface); stroke-width: 1.5; }
@@ -134,6 +135,13 @@ meter { width: 6em; vertical-align: middle; }
 .budget td, .budget thead th:not(:first-child) { text-align: right; }
 .budget .total > * { border-top: 1px solid var(--border); color: var(--text); font-weight: 600; }
 .budget .changed { color: var(--accent); }
+/* Fase 3b: pirâmide etária */
+.ages { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.ages caption { text-align: left; color: var(--text-2); font-size: 13px; font-weight: 600; padding: 12px 0 4px; }
+.ages th { text-align: left; font-weight: 400; color: var(--text-2); padding: 3px 8px 3px 0; white-space: nowrap; }
+.ages td:nth-child(2) { width: 100%; }
+.ages th:last-child, .ages td:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
+.bar { display: inline-block; height: 14px; margin-right: 4px; vertical-align: -2px; border-radius: 0 4px 4px 0; background: #519ced; }
 .orders { list-style: none; margin: 0; padding: 0; font-size: 14px; }
 .orders li { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .orders p { margin: 2px 0; font-size: 13px; }

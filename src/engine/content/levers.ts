@@ -1,8 +1,9 @@
-// Alavancas e decretos das Eras 0 a 2 (doc 9 A1, B1, B2, B3, A3; Anexo 1). Números de design: docs/pesquisa/equacoes/fiscal-a1.md.
+// Alavancas e decretos das Eras 0 a 2 (doc 9 A1, B1, B2, B3, A3; Anexo 1; doc 3). Números de design:
+// docs/pesquisa/equacoes/fiscal-a1.md e sociedade-3b.md.
 import type { Archetype, DecreeId, GroupId, LeverId, Tax } from '../types.ts';
 
 export const TAXES: Tax[] = ['land', 'tithe', 'customs', 'excise'];
-export const LEVERS: LeverId[] = [...TAXES, 'army', 'cadastre', 'canals'];
+export const LEVERS: LeverId[] = [...TAXES, 'army', 'cadastre', 'canals', 'schools'];
 
 export const LEVER: Record<LeverId, { label: string; max: number; step: number }> = {
   land: { label: 'Imposto sobre a terra', max: 20, step: 1 },
@@ -12,6 +13,7 @@ export const LEVER: Record<LeverId, { label: string; max: number; step: number }
   army: { label: 'Gasto militar (% do PIB)', max: 10, step: 0.5 },
   cadastre: { label: 'Levantamento cadastral (% do PIB)', max: 1, step: 0.1 },
   canals: { label: 'Canais, estradas e prospecção (% do PIB)', max: 3, step: 0.5 },
+  schools: { label: 'Escolas (% do PIB)', max: 2, step: 0.1 },
 };
 
 /** Prazo em meses até o efeito. */
@@ -25,7 +27,13 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
   breadSubsidy: { label: 'Subsídio do pão (liga/desliga)', delay: 0 },
   patents: { label: 'Lei de patentes e sociedades técnicas', delay: 12 },
   infantIndustry: { label: 'Indústria nascente e banco de fomento', delay: 6 },
+  promoteEnclosures: { label: 'Promover cercamentos', delay: 12 },
+  banEnclosures: { label: 'Proibir cercamentos', delay: 0 },
+  autonomy: { label: 'Autonomia regional', delay: 6 },
 };
+
+/** Decretos opostos: ordenar um tira o outro da fila e do prazo. */
+export const RIVAL: Partial<Record<DecreeId, DecreeId>> = { promoteEnclosures: 'banEnclosures', banEnclosures: 'promoteEnclosures' };
 
 /** Choque imediato na lealdade dos grupos quando o decreto vale (B3: "−35 pontos" = −0,35; o resto é design). */
 export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, number>>>> = {
@@ -36,6 +44,10 @@ export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, numb
   consolidateDebt: { GC: 0.1, EA: -0.05 },
   patents: { SIN: -0.05, GC: 0.05, IE: 0.1 },
   infantIndustry: { SIN: -0.05, GC: 0.1 },
+  promoteEnclosures: { EA: 0.1, SIN: -0.1, IR: -0.05 },
+  // O doc 9 dá apoio da elite agrária à proibição; fica neutro, porque foi ela quem cercou a terra na Inglaterra
+  banEnclosures: { IR: 0.05, SIN: 0.05 },
+  autonomy: { GER: 0.25, BUR: -0.05, EA: -0.05 },
 };
 
 /** Alíquotas de partida (p.p.) por arquétipo: o gerador escala os impostos até a receita-alvo. Também é o alvo da IA mínima. */

@@ -2,7 +2,7 @@
 
 O doc 2 §2 descreve os grupos, sua "arma de crise" e o limiar de radicalização, mas não dá equações. Tudo aqui é **design (Politia)**, exceto o choque de −0,35 em EA e IR ao tributar nobreza e clero (doc 9 B3) e as coalizões da Tabela B3.1 (`regime-b3.md`).
 
-Sete grupos na Fase 2: Forças Armadas (FA), Grande capital (GC), Trabalhadores urbanos (SIN), Elite agrária (EA), Burocracia (BUR), Igreja (IR) e Intelectuais e imprensa (IE). O GER entra na Fase 3b. Só soberanos têm grupos.
+Oito grupos: Forças Armadas (FA), Grande capital (GC), Trabalhadores urbanos (SIN), Elite agrária (EA), Burocracia (BUR), Igreja (IR), Intelectuais e imprensa (IE) e, desde a 3b, Regiões e minorias (GER). Sem minorias, o GER pesa 0 e a tela o esconde. Só soberanos têm grupos.
 
 ## Peso (anual, normalizado para somar 1)
 
@@ -17,6 +17,7 @@ Lê parcelas do PIB de `MacroSignals` (agr, merc, man, ind).
 | BUR | 0,2 · receita/PIB · $C_{\text{est}}$ |
 | IR | Cler · (agr + dízimo efetivo/20) |
 | IE | 8 · Lit · Urb |
+| GER | 0,8 · fatia das minorias ($m$, `sociedade-3b.md`) |
 
 Calibração: no Absolutismo, EA + IR + FA + BUR somam 68–86% do peso em 1771 (mediana 80%; alvo > 50%).
 
@@ -37,6 +38,9 @@ Calibração: no Absolutismo, EA + IR + FA + BUR somam 68–86% do peso em 1771 
 | BUR | $+0{,}15\,\text{clip}_{[-1;1]}(\text{receita}/10 - 1)$; +0,05 com cadastro; −0,20 com calote há < 2 anos |
 | IR | +dízimo efetivo/50; +0,10 · Cler; +0,10 · $Priv_{\text{est}}$ |
 | IE | +0,20 · Lib; −0,15 · $Priv_{\text{est}}$; −0,10 · Cler |
+| GER | $-0{,}20\max(0;\ L_{\text{adm}} - 0{,}30)$, 30% disso com autonomia; $-\text{clip}_{[0;\ 0{,}3]}((\text{terra} - \text{terra de partida})/30)$; −0,20 · desigualdade regional; −0,05 por 1% do PIB em escolas (língua da capital); +0,20 com autonomia |
+
+A terra do GER é medida contra a alíquota de partida do país, e não pelo valor em si: com terra acima de 4% contando como pressão, 39% dos Impérios Continentais com minoria nasceriam em revolta.
 
 Calibração: cortar 50% do exército leva a FA de 0,65 para baixo de 0,45 em 19 meses (alvo ≤ 24; teste em `politics.test.ts`).
 
@@ -57,6 +61,9 @@ O termo de soldos atrasados na FA é o que liga a crise fiscal ao exército desl
 | Consolidar a dívida | GC +0,10, EA −0,05 | design (cessão do orçamento ao Legislativo) |
 | Lei de patentes | SIN −0,05, GC +0,05, IE +0,10 | design (B2 diz que desagrada as guildas, sem número) |
 | Indústria nascente | SIN −0,05, GC +0,10 | design |
+| Promover cercamentos | EA +0,10, SIN −0,10, IR −0,05 | design (`sociedade-3b.md`) |
+| Proibir cercamentos | IR +0,05, SIN +0,05 | design; o doc dá apoio da EA, aqui ela fica neutra |
+| Autonomia regional | GER +0,25, BUR −0,05, EA −0,05 | design |
 
 Uma opção de crise que promulga um decreto não repete o choque: ele vem só do `enactDue`.
 
@@ -73,6 +80,7 @@ O limiar de radicalização do doc 2. Cada grupo usa uma "arma de crise":
 | BUR | $L_{\text{adm}}$ −0,05 (corpo mole) |
 | IR | SFD +0,10 (deslegitimação) |
 | IE | EMP +0,10 |
+| GER | vazamento do imposto sobre a terra +0,20 · $m$; com $m \ge 10\%$, revolta regional (`crises-era0.md`) |
 
 ## Confiança
 

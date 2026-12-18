@@ -23,12 +23,13 @@ let speed: Speed = 1;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 const post = (m: FromWorker) => postMessage(m);
-const postClock = () =>
+const postClock = (map = false) =>
   state &&
   post({
     type: 'snapshot',
     clock: { tickIndex: state.tickIndex, year: state.year, month: state.month, running, speed },
     countries: state.world.countries,
+    ...(map && { provinces: state.world.provinces }),
     events: state.events,
     queue,
     history: state.history,
@@ -51,7 +52,7 @@ function tick() {
     running = false; // crise do jogador: pausa até a escolha
   }
   if (state.month === 1) void save('auto');
-  postClock();
+  postClock(state.month === 2); // janeiro acabou de rodar: só ele mexe nas províncias
   schedule();
 }
 

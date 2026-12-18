@@ -53,6 +53,8 @@ Os limiares dos pré-requisitos estão **cortados nas próprias imagens**: image
 | Atos de Navegação / companhia | — | — | — | Capital no litoral e $Merc < 1$ |
 | Cadastro ($I_{\text{cad}}$) | — | — | — | $C_{\text{est}} > 0{,}15$ |
 | Canais, estradas e prospecção (3a, `industria-b2.md`) | — | — | — | $C_{\text{est}} > 0{,}15$ |
+| Escolas (3b, `sociedade-3b.md`) | — | — | — | $C_{\text{est}} > 0{,}15$ |
+| Autonomia regional (3b) | — | — | reduz a base da terra em $0{,}25\,m$, com $m$ = fatia das minorias | $m \ge 10\%$ |
 | Tributar nobreza e clero | — | — | — | $Priv_{\text{est}} > 0$ |
 | Subsídio do pão | — | — | — | nenhum (A3, alavanca sem linha no Anexo 1) |
 
@@ -110,6 +112,7 @@ A 40% ainda sobra uma vantagem de 14% de receita sobre a IA. Duas mudanças acom
 | Exército | alavanca −/+; nasce no que sobra da receita após corte, serviço da dívida e cadastro, limitado às faixas do arquétipo |
 | Serviço da dívida | $i_{\text{eff}} \cdot d$ (ver `economia-era0.md`) |
 | Canais, estradas e prospecção (3a) | alavanca de 0 a 3% do PIB, nasce em 0 (ver `industria-b2.md`) |
+| Escolas (3b) | alavanca de 0 a 2% do PIB, nasce em 0 (ver `sociedade-3b.md`) |
 | Subsídio do pão | $\text{urb}\cdot s_C\cdot Y\cdot(0{,}05 + \max(0, 1 - h))$ |
 
 A receita-alvo do gerador por arquétipo é design: Marítimo 10–13%, Cidade-Estado 10–14%, Continental 6–9%, Agrário 5–8%, Colônia 3–5% e Fronteira 0%. Âncora: Tabela D1.1, avançados 1771 = 8–12% [6–15%]. Países endividados nascem com receita maior: alvo $= \max(\text{faixa},\ \min(14\%,\ \text{serviço}/0{,}5))$. Se nem assim o serviço couber, a dívida inicial é cortada até o serviço ficar ≤ 50% da receita-alvo, abaixo do calote automático (60%). Na 2b, depois de escalar as alíquotas, a dívida é cortada de novo até o serviço ficar ≤ 40% da receita **real** (45% na 2b): os tetos (terra a 5% sem cadastro, excise travada) deixavam países nascendo com serviço de 80–100% e crise fiscal no primeiro mês. As Fronteiras não têm Tesouro nem gasto de corte.

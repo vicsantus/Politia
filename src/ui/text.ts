@@ -54,6 +54,7 @@ export const GROUP: Record<GroupId, string> = {
   BUR: 'Burocracia',
   IR: 'Igreja',
   IE: 'Intelectuais e imprensa',
+  GER: 'Regiões e minorias',
 };
 
 const pct = (v: number) => `${fmt(v)}%`;
@@ -109,6 +110,12 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger) => str
     options: ['Reprimir (falha se o exército for desleal)', 'Proteger os artesãos (guildas +0,20)', 'Leis fabris e auxílio (dívida +1 p.p. do PIB)'],
     locked: { 1: 'as guildas já têm monopólio pleno' },
   },
+  regional: {
+    name: 'Revolta regional',
+    cause: (t) => `As minorias são ${pct(t.minority)} da população, e a lealdade das regiões caiu a ${n2(t.loy)}: províncias se levantam contra a capital.`,
+    options: ['Reprimir (falha se o exército for desleal)', 'Conceder autonomia (vale em 6 meses; as regiões retêm parte do imposto da terra)', 'Baixar o imposto da terra em 2 p.p. (regiões +0,15)'],
+    locked: { 1: 'autonomia já concedida ou a caminho', 2: 'o imposto da terra já está abaixo de 2%' },
+  },
   revolution: {
     name: 'Revolução',
     cause: (t) => `Serviço da dívida em ${pct(t.svc)} da receita, privilégio ${n2(t.priv)}, Ψ ${n2(t.psi)} e exército desleal (${n2(t.fa)}): o Antigo Regime caiu. Privilégios e guildas foram abolidos.`,
@@ -157,7 +164,14 @@ export const INDICATOR: Record<Series, { label: string; value: (v: number) => st
   psi: { label: 'Stress político (Ψ)', value: n2, digits: 2, unit: '' },
   pop: { label: 'População', value: (v) => `${fmt(v, 1)} mi`, digits: 1, unit: 'mi' },
   theta: { label: 'Peso da indústria', value: (v) => `${fmt(100 * v, 1)}%`, digits: 1, unit: 'p.p.' },
+  urban: { label: 'Vive em cidades', value: (v) => `${fmt(100 * v, 1)}%`, digits: 1, unit: 'p.p.' },
+  literacy: { label: 'Adultos que sabem ler', value: (v) => `${fmt(100 * v, 1)}%`, digits: 1, unit: 'p.p.' },
+  tfr: { label: 'Filhos por mulher', value: (v) => fmt(v, 1), digits: 1, unit: '' },
+  e0: { label: 'Expectativa de vida', value: (v) => `${fmt(v, 1)} anos`, digits: 1, unit: 'anos' },
 };
+
+/** Faixa de uma estimativa, sem a unidade (que já está no valor ao lado). */
+export const band = (k: Series, { lo, hi }: { lo: number; hi: number }) => [lo, hi].map((v) => INDICATOR[k].value(v).replace(/[^\d.,]/g, '')).join('–');
 
 /** Causas da variação de um indicador (engine/explain.ts). */
 export const DRIVER: Record<DriverKey, string> = {
@@ -176,11 +190,15 @@ export const DRIVER: Record<DriverKey, string> = {
   legibility: 'Legibilidade administrativa',
   privilege: 'Privilégio estamental',
   structure: 'Composição da economia',
-  boycott: 'Boicote da elite agrária',
+  boycott: 'Sonegação de elites e regiões desleais',
   institutions: 'Instituições do Estado',
   wages: 'Salários das massas',
   elites: 'Disputa das elites por cargos',
   service: 'Peso dos juros na receita',
+  commons: 'Cercamento das terras comuns',
+  autonomy: 'Autonomia regional',
+  cohorts: 'Peso dos jovens na população',
+  literacy: 'Alfabetização',
   trust: 'Lealdade dos grupos',
   shock: 'Choques de crises e revoltas',
   other: 'Outros',
@@ -207,6 +225,11 @@ export const TERM: Record<TermKey, string> = {
   tithe: 'Dízimo',
   clergy: 'Tutela clerical',
   liberty: 'Liberdades',
+  centralization: 'Centralização do Estado',
+  landCustom: 'Imposto da terra acima do costume',
+  regional: 'Minorias mais pobres que o núcleo',
+  schools: 'Escola na língua da capital',
+  autonomy: 'Autonomia regional',
 };
 
 export const LEVER_HINT: Record<LeverId, string> = {
@@ -216,6 +239,7 @@ export const LEVER_HINT: Record<LeverId, string> = {
   excise: 'Subir irrita os trabalhadores urbanos.',
   army: 'Baixar irrita as Forças Armadas. Com lealdade abaixo de 0,45, a repressão falha.',
   cadastre: 'Agrada a burocracia e melhora a arrecadação aos poucos. Acima de 0,40 de cadastro, a terra passa de 5%.',
+  schools: 'Ensina primeiro os jovens: a média dos adultos leva décadas. Rende mais com capacidade estatal. Irrita um pouco as regiões.',
   canals: 'Deixa o carvão mais acessível aos poucos. Rende 50% mais na Era 2, com as ferrovias.',
 };
 
@@ -229,6 +253,9 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   breadSubsidy: 'Agrada os trabalhadores urbanos, amortece a quebra de safra e reduz a fome.',
   patents: 'Conhecimento útil +0,03 ao ano (metade na Era 0).',
   infantIndustry: 'Proteção +0,20. Até a indústria chegar a 22%, exige 2 p.p. a menos de retorno das máquinas, mas o salário real cai 5%.',
+  promoteEnclosures: 'A terra comum vira propriedade 3× mais rápido: até 15% mais produção no campo e indústria até 20% mais rápida, mas salário 5% menor.',
+  banEnclosures: 'Congela a terra cercada. A indústria avança 40% mais devagar.',
+  autonomy: 'Lealdade das regiões sobe, mas elas retêm parte do imposto da terra. Não dá para voltar atrás.',
 };
 
 /** Fatores da decolagem (engine/economy/industry.ts) e o que mexe em cada um. */

@@ -65,5 +65,5 @@ A diagonal fecha a linha em 1. Nos testes do doc, $\lambda_{\text{mob}} = 0{,}15
 | $s_C$ em 1771 | 0,80 | Cortado na imagem; a faixa é 0,50–0,88, com 0,68 em 1950 e 0,65 hoje |
 | Gini inicial | faixa da A3.1 por tipo, cortada pela IPF | Anexo 2: "sorteia Gini sob a restrição IPF" |
 | $\boldsymbol\pi$ inicial | $\boldsymbol\pi^*$ | Estado nasce no alvo |
-| Gini na Fase 2 | fixo, só recortado pela IPF quando $y$ muda | A dinâmica do Gini entra com o SFC (Fase 3) |
-| Urbanização, alfabetização, TFR, e0 | fixos na faixa da A3.1 (`shortcut:`), menos a urbanização, que desde a 3a acompanha a indústria | O CCMPP e a migração entram na Fase 3b |
+| Gini na Fase 2 | fixo, só recortado pela IPF quando $y$ muda | A dinâmica do Gini entra com o SFC (Fase 3c) |
+| Urbanização, alfabetização, TFR, e0 | nascem na faixa da A3.1 e mudam com coortes, escola e migração (`sociedade-3b.md`) | A TFR inicial sai da faixa pelo crescimento populacional que o B1 pede, e não por sorteio |

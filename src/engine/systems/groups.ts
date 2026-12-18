@@ -4,7 +4,9 @@ import { available, type Ctx } from '../unlock.ts';
 import type { Country, GroupId, Tax } from '../types.ts';
 import { rationed, treasury } from './state.ts';
 
-export const GROUPS: GroupId[] = ['FA', 'GC', 'SIN', 'EA', 'BUR', 'IR', 'IE'];
+export const GROUPS: GroupId[] = ['FA', 'GC', 'SIN', 'EA', 'BUR', 'IR', 'IE', 'GER'];
+/** Grupos que existem no país: sem minorias não há GER. */
+export const groupsOf = (c: Country) => GROUPS.filter((g) => g !== 'GER' || c.soc.minority > 0);
 /** Lealdade da FA abaixo da qual a 1789 pode disparar (B3) e a repressão falha. */
 export const FA_CRIT = 0.45;
 
@@ -14,7 +16,7 @@ export const COALITION: Record<string, GroupId[]> = {
   'Monarquia Absoluta Mercantil': ['EA', 'IR', 'FA', 'BUR'],
   'Monarquia Limitada': ['EA', 'GC'],
   'República Oligárquica': ['GC', 'BUR'],
-  'Monarquia Eletiva': ['EA', 'IR'],
+  'Monarquia Eletiva': ['EA', 'IR', 'GER'],
   'Império Patrimonial': ['BUR', 'FA', 'EA'],
   'República Revolucionária': ['GC', 'IE', 'SIN'],
   'Império Bonapartista': ['FA', 'BUR', 'GC'],
@@ -26,7 +28,7 @@ const K_ARREARS = 0.35;
 /** Alíquota que de fato se cobra: tributo travado não pesa nos grupos. */
 const effectiveRate = (s: Ctx, c: Country, k: Tax) => (available(s, c, k).ok ? c.policy.rates[k] : 0);
 
-/** Peso estrutural (anual): quem controla coerção, terra, comércio, ofícios e fábricas, cargos, púlpito e imprensa. */
+/** Peso estrutural (anual): quem controla coerção, terra, comércio, ofícios e fábricas, cargos, púlpito, imprensa e as regiões. */
 export function weigh(s: Ctx, c: Country) {
   const m = signals(c), a = c.axes, r = c.policy.rates, g = c.pol!.groups;
   const agr = m.agr / 100, merc = m.merc / 100, man = m.man / 100, ind = m.ind / 100;
@@ -38,6 +40,7 @@ export function weigh(s: Ctx, c: Country) {
     BUR: 0.2 * treasury(c) * c.cest,
     IR: a.cler * (agr + effectiveRate(s, c, 'tithe') / 20),
     IE: 8 * c.demo.literacy * c.demo.urban,
+    GER: 0.8 * c.soc.minority,
   };
   const sum = GROUPS.reduce((s, k) => s + raw[k], 0);
   for (const k of GROUPS) g[k].w = raw[k] / sum;
@@ -45,7 +48,8 @@ export function weigh(s: Ctx, c: Country) {
 
 export type TermKey =
   | 'coalition' | 'base' | 'army' | 'default' | 'service' | 'arrears' | 'protection' | 'centralBank' | 'privilege' | 'guilds'
-  | 'subsidy' | 'excise' | 'wage' | 'land' | 'revenue' | 'cadastre' | 'tithe' | 'clergy' | 'liberty';
+  | 'subsidy' | 'excise' | 'wage' | 'land' | 'revenue' | 'cadastre' | 'tithe' | 'clergy' | 'liberty'
+  | 'centralization' | 'landCustom' | 'regional' | 'schools' | 'autonomy';
 
 /** Termos da meta de lealdade: base pela coalizão, movida pelas alavancas. A soma recortada é a meta; a lista é o "Por quê?". */
 export function terms(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
@@ -76,6 +80,15 @@ export function terms(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
       return [base, ['tithe', effectiveRate(s, c, 'tithe') / 50], ['clergy', 0.1 * a.cler], ['privilege', 0.1 * c.privest]];
     case 'IE':
       return [base, ['liberty', 0.2 * a.lib], ['privilege', -0.15 * c.privest], ['clergy', -0.1 * a.cler]];
+    case 'GER': // A terra é medida contra o costume: pela alíquota em si, 39% dos Continentais nasceriam em revolta
+      return [
+        base,
+        ['centralization', -0.2 * Math.max(0, c.fiscal.lAdm - 0.3) * (c.soc.autonomy ? 0.3 : 1)],
+        ['landCustom', -clip((r.land - c.policy.target.land) / 30, 0, 0.3)],
+        ['regional', -0.2 * c.soc.ineq],
+        ['schools', -0.05 * r.schools],
+        ['autonomy', c.soc.autonomy ? 0.2 : 0],
+      ];
   }
 }
 

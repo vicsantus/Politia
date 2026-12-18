@@ -5,9 +5,9 @@ Os gatilhos vêm do doc onde a fonte dá número. Opções, efeitos, cooldowns e
 ## Regras gerais
 
 - Só soberanos. No máximo uma crise aberta por país.
-- Checagem mensal na fase 5 do tick, depois da 1789 e do líder. Ordem: fiscal da Coroa → Gresham → motim; em janeiro também subsistência → revolta fiscal → agitação ludista → companhia.
+- Checagem mensal na fase 5 do tick, depois da 1789 e do líder. Ordem: fiscal da Coroa → Gresham → motim → revolta regional; em janeiro também subsistência → revolta fiscal → agitação ludista → companhia.
 - No país do jogador a crise fica pendente e o jogo pausa (card). Nos demais, a IA escolhe na hora (`ia-minima.md`, regra 7).
-- Cooldown de 24 meses depois da escolha. O vácuo e os cards informativos não têm cooldown.
+- Cooldown de 24 meses depois da escolha (36 na revolta regional). O vácuo e os cards informativos não têm cooldown.
 - Carência de 12 meses no início da partida (e na migração v3→v4): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca e não espera.
 - Cada crise guarda `trigger`, os valores que a dispararam. O card mostra esses valores.
 - Opção que equivale a um decreto chama `decree()`; o choque nos grupos vem do `enactDue` e não é repetido.
@@ -97,9 +97,9 @@ Gatilho: país BIM com $\lvert\rho_{\text{mkt}} - \rho_{\text{legal}}\rvert > 0{
 
 ### Agitação ludista — B2 (image201, Fase 3a)
 
-Gatilho (janeiro): $\theta$ subiu ≥ 1,0 p.p. em 12 meses e o salário real, sem o choque da safra, subiu no máximo 3% em 3 anos. Os dois vêm de `econ.hist`, que guarda os 4 últimos janeiros.
+Gatilho (janeiro): $\theta$ subiu ≥ 1,2 p.p. em 12 meses e o salário real, sem o choque da safra, subiu no máximo 3% em 3 anos. Os dois vêm de `econ.hist`, que guarda os 4 últimos janeiros.
 
-O doc pede 1,2 p.p./ano. Com $\psi = 0{,}035$ o ritmo raramente chega lá. Com 0,6 p.p. a crise abria 4 a 6 vezes por país industrializado; com 1,0, abre 0,88 vez (alvo 0,3 a 1,5).
+1,2 p.p. é o número do doc. A 3a usava 1,0 (0,88 vez por país industrializado). Com a população da 3b, que muda o salário, 1,0 chegava a 2,2 vezes; com 1,2 abre 0,93 vez (alvo 0,3 a 1,5).
 
 | Opção | Efeito | Trava |
 |---|---|---|
@@ -108,6 +108,20 @@ O doc pede 1,2 p.p./ano. Com $\psi = 0{,}035$ o ritmo raramente chega lá. Com 0
 | Leis fabris e auxílio | dívida +1 p.p.; SIN +0,10, GC −0,05 | — |
 
 A IA quase sempre reprime (289 de 298): o país que se industrializa costuma ter o grande capital na coalizão.
+
+### Revolta regional — doc 2 §2 (GER, Fase 3b, design)
+
+Gatilho (mensal): minorias com 10% ou mais da população e lealdade do GER < 0,30. Cooldown de 36 meses.
+
+| Opção | Efeito | Trava |
+|---|---|---|
+| Reprimir | GER −0,10. Com FA ≥ 0,45: Ψ +0,05. Com FA < 0,45 falha: Ψ +0,10 e FA −0,10 | — |
+| Conceder autonomia | `decree('autonomy')`: vale em 6 meses; GER +0,25, BUR −0,05, EA −0,05 | autonomia já concedida ou na fila |
+| Baixar o imposto da terra em 2 p.p. | GER +0,15 | terra < 2% |
+
+- Nenhuma província se separa: secessão é da Fase 5 (`docs/specs/adiado.md`).
+- A IA sorteia entre as opções livres (`ia-minima.md`, regra 7).
+- Frequência: 0,35 por soberano com minoria a cada 50 anos (alvo 0,2 a 0,8).
 
 ### Cards informativos (só no país do jogador)
 
@@ -138,3 +152,5 @@ Testadas e descartadas: cooldown de 48 meses (3,0 crises, mas a 1789 subia para 
 Na 2b, o motim caiu de 1,7 para 0,7 porque o SIN deixou de nascer sabotando por uma excise que não era cobrada (`grupos.md`): a sabotagem dava +0,10 no MMP.
 
 **Na 3a** (100 sementes × 50 anos), com a indústria e os canais no Tesouro, a crise fiscal da Coroa ficou igual: 1,48 por soberano. A 1789 subiu de 32% para 43% das rodadas, ainda com no máximo 3 por rodada.
+
+**Na 3b** (100 sementes), com coortes, escolas e regiões: crise fiscal da Coroa 1,49 por soberano em 50 anos (1,47 em 100 anos), perto do teto de 1,5. Em 100 anos o motim sobe de 0,59 para 0,81 por soberano a cada 50 anos. A 1789 aparece em 44% das rodadas de 50 anos (máximo 2) e em 63% das de 100 anos (máximo 4, em uma semente).

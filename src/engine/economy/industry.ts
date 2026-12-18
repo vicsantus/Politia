@@ -33,7 +33,9 @@ export function takeoff(s: Ctx, c: Country): Takeoff {
   const dTech = s.world.global.mach * (0.5 * Math.min(1, 2 * e.open) + 0.5 * c.uknow);
   const irr = 0.06 * omega ** 0.75 * (0.4 + 0.6 * 0.8 * c.wageRatio) * (1 - 0.45 * c.gguild) * (0.5 + 0.5 * prot) + 0.08 * dTech;
   const hurdle = c.fiscal.rSov + 0.1 - (nascent(c) ? 0.02 : 0);
-  const dTheta = clip(PSI * Math.max(0, irr - hurdle) * c.uknow ** 0.6 * (1 + 0.35 * e.ga) * (1 - e.theta), -0.005, 0.025);
+  // Terra cercada libera braços para a fábrica; proibir cercamentos os prende no campo (doc 9: bloqueia a decolagem)
+  const hands = e.enclosing === 'banned' ? 0.6 : 1 + 0.2 * e.enclosure;
+  const dTheta = clip(PSI * hands * Math.max(0, irr - hurdle) * c.uknow ** 0.6 * (1 + 0.35 * e.ga) * (1 - e.theta), -0.005, 0.025);
   return { omega, prot, dTech, irr, hurdle, dTheta };
 }
 
@@ -59,8 +61,6 @@ export function quarterIndustry(s: GameState) {
   if (g.perezEra >= 2) g.mach = Math.min(2, g.mach + 0.02 / 4);
   for (const c of C) {
     const e = c.econ, theta = clip(e.theta + takeoff(s, c).dTheta / 4, 0, THETA_MAX);
-    // shortcut: a urbanização só acompanha θ; Todaro na 3b
-    c.demo.urban = Math.min(0.8, c.demo.urban + 0.6 * (theta - e.theta));
     e.theta = theta;
     const patents = e.patents ? (c.era < 1 ? 0.015 : 0.03) : 0;
     c.uknow = clip(c.uknow + ((0.006 * c.demo.literacy + patents) * (1 - c.uknow) + 0.02 * Math.min(1, 2 * e.open) * (topKnow - c.uknow)) / 4);

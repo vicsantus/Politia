@@ -1,5 +1,5 @@
 // Execução de alavancas e decretos (A1, B1, B3, A3). Mesmas regras para jogador e IA.
-import { DECREE, DECREE_SHOCK, LEVER } from '../content/levers.ts';
+import { DECREE, DECREE_SHOCK, LEVER, RIVAL } from '../content/levers.ts';
 import { logEvent } from '../events.ts';
 import { available, rateCap, sovereign } from '../unlock.ts';
 import type { Country, DecreeId, GameState, LeverId } from '../types.ts';
@@ -21,6 +21,8 @@ export function decree(s: GameState, c: Country, id: DecreeId): boolean {
     c.policy.subsidy = !c.policy.subsidy;
     return true;
   }
+  // Promover e proibir cercamentos se substituem, inclusive na fila
+  c.policy.pending = c.policy.pending.filter((p) => p.id !== RIVAL[id]);
   c.policy.pending.push({ id, due: s.tickIndex + DECREE[id].delay });
   if (DECREE[id].delay === 0) enactDue(s, c);
   return true;
@@ -66,6 +68,15 @@ export function enactDue(s: GameState, c: Country) {
       case 'infantIndustry': // B2: protege kMerc e aMan; barreira e salário em industry.ts e organic.ts
         c.econ.infant = true;
         c.econ.merc = clip(c.econ.merc + 0.2);
+        break;
+      case 'promoteEnclosures':
+        c.econ.enclosing = 'promoted';
+        break;
+      case 'banEnclosures':
+        c.econ.enclosing = 'banned';
+        break;
+      case 'autonomy':
+        c.soc.autonomy = true;
         break;
     }
   }

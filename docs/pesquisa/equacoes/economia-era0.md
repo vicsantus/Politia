@@ -41,6 +41,8 @@ Credibilidade soberana (image169):
 
 $$\Phi_{\text{cred},t+1} = \Phi_{\text{cred},t} + 0{,}035\,\big(\text{ConfLeg}_t \cdot \text{LibComp}_t \cdot B_{\text{fin},t} - \Phi_{\text{cred},t}\big) - 0{,}45\,\mathbb{I}(\text{Default}_t)$$
 
+Desde a 3b, o ajuste malthusiano não é mais aplicado como fórmula: a população sai das coortes, e o salário age sobre fecundidade e mortalidade (`sociedade-3b.md`). A equação acima só define a TFR de partida no gerador.
+
 ## Gatilhos do B1 (para a 2b)
 
 | Crise | Condição | Imagem |
@@ -75,7 +77,7 @@ $$EMP_t = 0{,}45\max(0, \text{Overval}_t) + 0{,}35\max\!\left(0, \frac{R_{\min} 
 
 | Item | Valor | Por quê |
 |---|---|---|
-| $w_s$ do malthusiano | $WR_{\text{bb}} = 0{,}85 + Lit$ | Com $w_s = 1{,}0$, as Fronteiras perderiam ~77% da população até o equilíbrio. Somar a alfabetização segura o crescimento dos países ricos (Marítimo e Cidade-Estado cresciam ~1,75%/ano com 0,85 fixo e deslocavam a composição mundial do D1). O mundo cresce ~0,5%/ano, perto do histórico de 1750–1820. |
+| $w_s$ do malthusiano (desde a 3b, só na TFR de partida) | $WR_{\text{bb}} = 0{,}85 + Lit$ | Com $w_s = 1{,}0$, as Fronteiras perderiam ~77% da população até o equilíbrio. Somar a alfabetização segura o crescimento dos países ricos (Marítimo e Cidade-Estado cresciam ~1,75%/ano com 0,85 fixo e deslocavam a composição mundial do D1). O mundo cresce ~0,5%/ano, perto do histórico de 1750–1820. |
 | $w_t$ | $WR_t = \kappa\,(1-\alpha)\,Y_{\text{agr}}/L_{\text{agr}}/730$ | Salário = produto marginal agrário. $\kappa$ é calibrado no gerador para $WR_0$ da B5.1. |
 | $g_A^{\text{base}}$ (manufatura) | 0,2%/ano | Crafts–Harley: PTF ~0,1%/ano em 1760–1800 com guildas fortes. Com 0,6%, o PIB/cap das colônias subia 12–20% até 1820 e estourava a faixa do D1. |
 | $g_A$ agrária | 0,1%/ano | Compensa a diluição malthusiana; mantém o PIB/cap mundial ~estável até 1820 (D1.1) |
@@ -83,6 +85,7 @@ $$EMP_t = 0{,}45\max(0, \text{Overval}_t) + 0{,}35\max\!\left(0, \frac{R_{\min} 
 | $Y_{\text{man}}$ | $A_{\text{man}}(1 + H_{\text{art}})\,L_{\text{non}}$ | O capital humano artesanal eleva a produtividade não agrária |
 | $Y_{\text{merc}}$ | $r_{\text{merc}}\,K_{\text{merc}}$, com $r_{\text{merc}} = 0{,}08\,(1 + 0{,}3\,Merc)$ no litoral | Retorno do capital mercantil |
 | $\Delta K_{\text{merc}}$ | $0{,}25\,Y_{\text{merc}} - 0{,}02\,K_{\text{merc}}$ por ano | Reinvestimento de lucros (B1: "acumula lucros") |
+| Cercamentos (3b) | produção agrária × $(1 + 0{,}15\,Enc)$; salário × $(1 - 0{,}05\,Enc)/(1 + 0{,}15\,Enc)$ | `sociedade-3b.md` |
 | $X_{\text{eff}}$ | $\sum_i (\text{arable}_i + 0{,}2)$ das províncias do país | Os acres fantasmas entram por cima, em `industria-b2.md` |
 | Choque de safra | $h = e^{0{,}06 Z}$; com prob. 4%/ano, $h \times U(0{,}70; 0{,}85)$ | Quebra > 20% em ~1 ano a cada 25 |
 | $\mu_{\text{choque}}$ | $U(1{,}5\%; 4{,}0\%)$ se $h < 0{,}80$ e $WR < 1{,}0$; metade com subsídio do pão | B1, crise de subsistência |

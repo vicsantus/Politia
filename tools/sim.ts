@@ -1,11 +1,13 @@
 // Monte Carlo sem UI: N sementes × M anos. Falha com NaN/Infinity, replay não-determinístico ou D1 reprovado.
 // Uso: node tools/sim.ts --seeds 20 --years 50 [--d1] [--replay 5] [--verbose]
 import { takeDue, type Command } from '../src/engine/commands.ts';
-import { D1_BANDS, indicators, outOfBand, passes, REPORT_ONLY, type Indicator } from '../src/engine/d1.ts';
+import { D1_BANDS, indicators, outOfBand, passes, type Indicator } from '../src/engine/d1.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { GROUPS } from '../src/engine/systems/groups.ts';
 import { rowOf } from '../src/engine/systems/leaders.ts';
+import { informal } from '../src/engine/systems/society.ts';
+import { MINORITY } from '../src/engine/unlock.ts';
 import { serialize } from '../src/engine/save.ts';
 import { step } from '../src/engine/tick.ts';
 import type { GameState } from '../src/engine/types.ts';
@@ -40,6 +42,8 @@ type Pol = { crises: Record<string, number>; options: Record<string, number>; ex
 const pol: Pol = { crises: {}, options: {}, exits: {}, exposure: {}, ends: {}, rev: [], bonaparte: 0, sovereigns: 0, psi: {}, elite: [] };
 // Indústria (3a): anos de entrada na Era 2 por semente, quem foi o pioneiro e o retrato final dos soberanos
 const ind = { era2: [] as number[][], pioneers: {} as Record<string, number>, behind: [] as number[], industrial: 0 };
+// Sociedade (3b): retrato final por arquétipo e soberanos que tinham minoria em 1771
+const soc = { rows: {} as Record<string, { tfr: number[]; e0: number[]; literacy: number[]; informal: number[] }>, divided: 0, bornLow: 0 };
 let counting = false;
 eventHook.on = (e, s) => {
   if (!counting) return;
@@ -73,8 +77,10 @@ for (let k = 0; k < seeds; k++) {
   const a = run(seed, (s) => {
     if (MARKS.includes(s.year)) for (const c of s.world.countries) if (c.pol) (pol.psi[s.year] ??= []).push(c.pol.psi.v);
     if (s.year === 1771)
-      for (const c of s.world.countries)
+      for (const c of s.world.countries) {
+        if (c.pol && c.soc.minority >= MINORITY) soc.divided++, (soc.bornLow += +(c.pol.groups.GER.loy < 0.3));
         if (c.pol && c.regime === 'Monarquia Absoluta') pol.elite.push(c.pol.groups.EA.w + c.pol.groups.IR.w + c.pol.groups.FA.w + c.pol.groups.BUR.w);
+      }
     if (!d1 || !MARKS.includes(s.year)) return;
     const m = (marks[s.year] ??= { pass: 0, runs: 0, out: {}, values: {} });
     const out = outOfBand(s.world, s.year);
@@ -88,6 +94,10 @@ for (let k = 0; k < seeds; k++) {
   const sov = a.world.countries.filter((c) => c.pol);
   ind.behind.push(sov.filter((c) => c.econ.theta < 0.1).length / sov.length);
   ind.industrial += sov.filter((c) => c.era >= 1).length;
+  for (const c of a.world.countries) {
+    const row = (soc.rows[c.archetype] ??= { tfr: [], e0: [], literacy: [], informal: [] });
+    row.tfr.push(c.demo.tfr), row.e0.push(c.demo.e0), row.literacy.push(100 * c.demo.literacy), row.informal.push(100 * informal(c));
+  }
   // Reinados em curso no fim: tempo exposto sem saída (censura à direita)
   for (const c of a.world.countries) if (c.pol) {
     pol.sovereigns++;
@@ -106,12 +116,10 @@ const fmt = (xs: number[]) => {
 };
 const report = Object.entries(marks).map(([year, m]) => {
   const rate = m.pass / m.runs;
-  const reportOnly = REPORT_ONLY.includes(Number(year));
-  if (rate < 0.8 && !reportOnly) failed = true;
+  if (rate < 0.8) failed = true;
   return {
     year: Number(year),
     passRate: +rate.toFixed(2),
-    ...(reportOnly && { reportOnly }),
     outOfBand: m.out,
     ...(flag('verbose') && {
       minMedMax: Object.fromEntries(Object.entries(m.values).map(([i, xs]) => [i, `${fmt(xs)}  [${D1_BANDS[Number(year)][i as Indicator].join('–')}]`])),
@@ -146,5 +154,10 @@ const industry = {
   sovereignsBelow10pct: fmt(ind.behind.map((v) => 100 * v)),
   ludditePerIndustrial: +((pol.crises.luddite ?? 0) / Math.max(1, ind.industrial)).toFixed(2),
 };
-console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, industry: flag('verbose') ? industry : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
+const society = {
+  regionalPerDivided50y: +(((pol.crises.regional ?? 0) / Math.max(1, soc.divided)) * (50 / years)).toFixed(2),
+  bornBelow030: soc.bornLow,
+  atEnd: Object.fromEntries(Object.entries(soc.rows).map(([a, row]) => [a, Object.fromEntries(Object.entries(row).map(([k, xs]) => [k, fmt(xs)]))])),
+};
+console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
 process.exit(failed ? 1 : 0);

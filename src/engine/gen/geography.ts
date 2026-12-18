@@ -165,6 +165,8 @@ export function generateGeography(seed: number): { geometry: Geometry; provinces
       plantation: 0,
       settlerMortality: 0,
       pop: 0,
+      people: -1,
+      urb: 0,
     };
   });
 

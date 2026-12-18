@@ -1,15 +1,16 @@
 import type { CommandBody } from '../engine/commands.ts';
-import { GROUPS, target, terms } from '../engine/systems/groups.ts';
+import { groupsOf, target, terms } from '../engine/systems/groups.ts';
 import type { GameEvent } from '../engine/types.ts';
 import { CountryCard } from './CountryCard.tsx';
 import { EventFeed } from './EventFeed.tsx';
 import { Industry } from './Industry.tsx';
 import { Causes, Indicator, type PlayerView } from './Indicator.tsx';
+import { Society } from './Society.tsx';
 import { fmt, GROUP, HEIR, n2, TERM, TITLE } from './text.ts';
 import { Treasury } from './Treasury.tsx';
 
-export type Tab = 'pais' | 'tesouro' | 'industria' | 'politica' | 'eventos';
-const TABS: [Tab, string][] = [['pais', 'País'], ['tesouro', 'Tesouro'], ['industria', 'Indústria'], ['politica', 'Política'], ['eventos', 'Eventos']];
+export type Tab = 'pais' | 'tesouro' | 'industria' | 'sociedade' | 'politica' | 'eventos';
+const TABS: [Tab, string][] = [['pais', 'País'], ['tesouro', 'Tesouro'], ['industria', 'Indústria'], ['sociedade', 'Sociedade'], ['politica', 'Política'], ['eventos', 'Eventos']];
 
 function Politics({ view }: { view: PlayerView }) {
   const { world, clock, c } = view, p = c.pol!, L = p.leader, ctx = { year: clock.year, world };
@@ -25,7 +26,7 @@ function Politics({ view }: { view: PlayerView }) {
       </Indicator>
       <h3>Grupos de interesse (peso · lealdade)</h3>
       <p className="muted">Abaixo de 0,30 o grupo sabota o governo. ★ marca a coalizão no poder.</p>
-      {GROUPS.map((g) => {
+      {groupsOf(c).map((g) => {
         const { w, loy } = p.groups[g], goal = target(ctx, c, g);
         return (
           <details className="why" key={g}>
@@ -68,11 +69,12 @@ export function PlayerPanel({ view, events, tab, onTab, onOrder }: { view: Playe
               <Indicator key={k} k={k} view={view} />
             ))}
           </section>
-          <CountryCard world={view.world} id={view.c.id} compact />
+          <CountryCard world={view.world} id={view.c.id} seed={view.seed} year={view.clock.year} compact />
         </>
       )}
       {tab === 'tesouro' && <Treasury view={view} onOrder={onOrder} />}
       {tab === 'industria' && <Industry view={view} />}
+      {tab === 'sociedade' && <Society view={view} />}
       {tab === 'politica' && <Politics view={view} />}
       {tab === 'eventos' && <EventFeed world={view.world} events={events} playerId={view.c.id} />}
     </>

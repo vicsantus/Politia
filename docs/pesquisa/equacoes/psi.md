@@ -20,10 +20,10 @@ $$\Psi = \text{clip}_{[0,1]}\Big((\text{MMP}\cdot\text{EMP}\cdot\text{SFD})^{1/3
 | SFD | $\text{clip}\big(3 \cdot \text{serviço/receita} \cdot D\big)$, com $D = \text{clip}((0{,}75 - \text{confiança})/0{,}5)$ | estresse fiscal × desconfiança |
 
 - $WR$ vem de `MacroSignals.wage`; serviço/receita, de `MacroSignals.fiscalStress`. Ψ não lê `econ.*`.
-- Confiança = lealdade média dos 7 grupos, ponderada pelo peso (`grupos.md`). $D = 0$ com confiança 0,75 (grupos satisfeitos) e $D = 1$ com 0,25.
+- Confiança = lealdade média dos 8 grupos, ponderada pelo peso (`grupos.md`). $D = 0$ com confiança 0,75 (grupos satisfeitos) e $D = 1$ com 0,25.
 - Sabotagem (lealdade < 0,30, `grupos.md`): SIN soma 0,10 ao MMP, IE ao EMP e IR ao SFD.
 - O choque vem de opções de crise e de revoltas. Soma na hora e decai 10% por trimestre.
-- `shortcut:` $A_{20\text{–}29} = 1$ até as coortes CCMPP da Fase 3b.
+- $A_{20\text{–}29} = \text{clip}_{[0{,}7;\ 1{,}4]}(\text{parte de 15–24 anos nos adultos} / 0{,}28)$ desde a 3b (`sociedade-3b.md`): 1 é a coorte de referência das âncoras abaixo.
 
 ## Por que SFD por serviço/receita, e não dívida/PIB
 
@@ -35,7 +35,7 @@ Na B5.1, o Império Marítimo nasce com dívida de 60–160% do PIB e a Cidade-E
 |---|---|---|---|
 | Tipo França 1788 | WR 1, Urb 0,11, Lit 0,35, $\pi_4$ 0,10, $C_{\text{est}}$ 0,45, Priv 0,7, serviço 50%, lealdades 0,45 | 0,82 | 0,75–0,85 |
 | Tipo Grã-Bretanha | WR 3, Urb 0,20, Lit 0,50, $\pi_4$ 0,15, $C_{\text{est}}$ 0,50, Priv 0,34, serviço 20%, lealdades 0,55 | 0,34 | < 0,40 |
-| Soberano mediano em 1771 | gerador, 50 sementes | 0,41 | 0,35–0,50 |
+| Soberano mediano em 1771 | gerador, 100 sementes (3b) | 0,42 | 0,35–0,50 |
 
 As duas primeiras estão em `test/politics.test.ts`; a terceira também (10 sementes) e no `tools/sim.ts --verbose`. A mediana de 1771 era 0,47 até a correção da excise fantasma: 78% dos soberanos nasciam com o SIN sabotando (MMP +0,10); hoje nenhum grupo nasce abaixo de 0,30.
 

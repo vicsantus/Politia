@@ -1,4 +1,4 @@
-// As 8 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 5). Efeitos de design:
+// As 9 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 2 §2; doc 5). Efeitos de design:
 // docs/pesquisa/equacoes/crises-era0.md. Os textos ficam na UI (src/ui/text.ts).
 import { signals } from '../economy/adapter.ts';
 import { FA_CRIT, shock } from '../systems/groups.ts';
@@ -124,6 +124,22 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
       },
       { decree: 'protectGuilds', ok: (s, c) => available(s, c, 'protectGuilds').ok },
       { debt: 1, loy: { SIN: 0.1, GC: -0.05 } },
+    ],
+  },
+  // Doc 2 §2 (GER, design): minorias de 10% ou mais com a lealdade regional radicalizada. Sem secessão até a Fase 5
+  regional: {
+    cooldown: 36,
+    options: [
+      {
+        loy: { GER: -0.1 },
+        act: (_, c) => {
+          if (c.pol!.groups.FA.loy >= FA_CRIT) return psiShock(c, 0.05);
+          psiShock(c, 0.1);
+          shock(c, { FA: -0.1 });
+        },
+      },
+      { decree: 'autonomy', ok: (s, c) => available(s, c, 'autonomy').ok && !c.policy.pending.some((p) => p.id === 'autonomy') },
+      { loy: { GER: 0.15 }, ok: (_, c) => c.policy.rates.land >= 2, act: (_, c) => (c.policy.rates.land -= 2) },
     ],
   },
   // Cards informativos do país do jogador: só "Continuar"

@@ -1,4 +1,4 @@
-# Mini-spec — IA mínima dos países (Fases 2 e 3a)
+# Mini-spec — IA mínima dos países (Fases 2, 3a e 3b)
 
 PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Esta é a versão mínima, antes da Fase 2. A completa (alianças, guerra, colônias, blocos) vem antes da Fase 5.
 
@@ -32,6 +32,7 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
    - Nunca tributa nobreza e clero por conta própria. Isso fica para a IA ideológica da Fase 4. Só abole guildas no caso da regra 8.
 7. **Crises.** Entre as opções destravadas, escolhe a de menor custo de lealdade para o grupo de maior peso da coalizão dominante (B3.1). O custo inclui o choque do decreto que a opção promulga. Desempata pelo `rng`.
    - Na crise fiscal da Coroa, a nota soma o alívio do serviço (calote +0,5; tributar os privilegiados +0,2; antecipações −0,1).
+   - Na revolta regional (3b), todas as opções empatam e o `rng` escolhe: pela coalizão, quase ninguém daria autonomia (EA −0,05) e a revolta voltaria a cada 3 anos. Com serviço ≥ 35% da receita, baixar o imposto da terra sai da lista.
    - Com serviço > 55%, as antecipações saem da lista: sem isso, um Absolutismo com a elite agrária dominante fugiria sempre do custo dela e cairia numa espiral de cupom.
 8. **Indústria (3a, `industria-b2.md`).** Em janeiro, depois das regras 1 a 6. Só aposta quem já tem IRR acima da metade da barreira:
    - promulga a lei de patentes assim que ela destrava;
@@ -39,6 +40,12 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
    - corta os canais 1 passo por ano com serviço > 35%, déficit > 2% do PIB, crédito racionado ou malha cheia. É o primeiro gasto a cair no aperto.
 
    Para todos: abole as guildas acima de 0,60 se só elas seguram a decolagem (sem elas o IRR passaria da barreira), e promulga a indústria nascente quando ela destrava.
+
+9. **Sociedade (3b, `sociedade-3b.md`).** Em janeiro, depois da regra 8:
+   - sobe as escolas 1 passo (0,1% do PIB) por ano com serviço < 20% da receita, superávit ≥ 0,5% do PIB e crédito, até 0,1%, 0,2% ou 0,6% do PIB nas Eras 0, 1 e 2. Com tetos maiores, a alfabetização de 1870 passa da faixa do D1;
+   - corta as escolas 1 passo por ano com serviço > 35%, déficit > 2% do PIB ou crédito racionado, e só depois que os canais chegam a 0;
+   - promove os cercamentos se já tem metade do retorno industrial exigido. Nunca os proíbe.
+   - Só concede autonomia como resposta à revolta regional.
 
 ## Fora do escopo
 

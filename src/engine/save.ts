@@ -1,8 +1,12 @@
 import { initIndustry } from './economy/industry.ts';
 import { NO_INDUSTRY } from './economy/organic.ts';
-import { initPolitics, newGame1771 } from './gen/world1771.ts';
+import { SERIES, VALUE } from './explain.ts';
+import { generateGeography } from './gen/geography.ts';
+import { addSociety, initPolitics, newGame1771 } from './gen/world1771.ts';
+import { isSeen, seen } from './observed.ts';
+import { COALITION, target, weigh } from './systems/groups.ts';
 import { fillHistory } from './systems/state.ts';
-import { SCHEMA_VERSION, type GameState, type World } from './types.ts';
+import { SCHEMA_VERSION, type Country, type GameState, type World } from './types.ts';
 
 /** Campos da decolagem (3a), todos em zero: o produto do save não muda. */
 function addIndustry(w: World) {
@@ -17,6 +21,18 @@ function addIndustry(w: World) {
   initIndustry(w);
 }
 
+/** Campos da sociedade (3b). PIB, salário e urbanização do save não mudam; a TFR passa a explicar o crescimento que ele tinha. */
+function addPeople(w: World, seed: number) {
+  for (const c of w.countries) {
+    c.policy.rates.schools = 0;
+    if (c.policy.target) c.policy.target.schools = 0;
+    c.fiscal.spending.schools = 0;
+    c.econ.enclosure = 0;
+    c.econ.enclosing = 'free';
+  }
+  addSociety(w, generateGeography(seed).geometry.centroids, seed);
+}
+
 /** Migrações: chave = versão de origem; cada uma leva à versão seguinte. */
 const migrations: Record<number, (s: any) => any> = {
   // v1/v2 não tinham dinâmica: regenera pela semente em 1771-01. O gerador v3 sorteia em outra ordem,
@@ -25,7 +41,9 @@ const migrations: Record<number, (s: any) => any> = {
   2: (s) => newGame1771(s.seed),
   // v3 → v4: mantém a partida e acrescenta a política da 2b (mesmo rng do gerador)
   3: (s) => {
-    addIndustry(s.world); // initPolitics lê o PIB com a indústria: sem os campos, pesos e Ψ viram NaN
+    // initPolitics lê a indústria e a sociedade: sem os campos, pesos e Ψ viram NaN
+    addIndustry(s.world);
+    addPeople(s.world, s.seed);
     for (const c of s.world.countries) {
       c.fiscal.legalRatio = 15.5;
       fillHistory(c);
@@ -42,6 +60,23 @@ const migrations: Record<number, (s: any) => any> = {
   5: (s) => {
     addIndustry(s.world);
     return { ...s, schemaVersion: 6, history: s.history.map((row: number[]) => [...row, 0]), quarters: [] };
+  },
+  // v6 → v7: no histórico, as colunas novas repetem o valor de hoje (com 0, os gráficos achatariam) e as que viram
+  // estimativa são corrigidas pelo desvio de hoje, para a linha não dar um salto na carga
+  6: (s) => {
+    if (!s.world.countries[0].soc) addPeople(s.world, s.seed); // a v3 já passou por aqui
+    for (const c of s.world.countries as Country[]) {
+      if (!c.pol || c.pol.groups.GER) continue;
+      c.pol.coalition = COALITION[c.regime];
+      c.pol.groups.GER = { w: 0, loy: 0 };
+      weigh(s, c);
+      c.pol.groups.GER.loy = target(s, c, 'GER');
+      c.pol.cooldown.regional = s.tickIndex + 12;
+    }
+    const c = s.world.countries[s.playerId];
+    const bias = (k: string) => (isSeen(k) ? seen(s.seed, s.year, c, k).value / VALUE[k](c) : 1);
+    const history = s.history.map((row: number[]) => [row[0], ...SERIES.map((k, i) => (row[i + 1] ?? VALUE[k](c)) * bias(k))]);
+    return { ...s, schemaVersion: 7, history, quarters: [] };
   },
 };
 

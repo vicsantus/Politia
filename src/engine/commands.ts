@@ -1,3 +1,4 @@
+import { RIVAL } from './content/levers.ts';
 import type { DecreeId, LeverId, Policy } from './types.ts';
 
 /** Ações do jogador. Agem sobre `playerId`; a IA usa as mesmas regras direto no tick. */
@@ -21,13 +22,15 @@ const sameOrder = (a: CommandBody, b: CommandBody) =>
   (a.kind === 'setLever' && b.kind === 'setLever' && a.lever === b.lever) || (a.kind === 'decree' && b.kind === 'decree' && a.id === b.id);
 
 /**
- * Ordem do jogador. Substitui a da mesma alavanca; voltar ao valor vigente ou repetir o decreto na fila cancela.
+ * Ordem do jogador. Substitui a da mesma alavanca e a do decreto oposto; voltar ao valor vigente ou repetir o decreto na fila cancela.
  * `rates` são as alíquotas em vigor.
  */
 export function issue(queue: Command[], body: CommandBody, tick: number, rates: Policy['rates']) {
   const i = queue.findIndex((q) => sameOrder(q, body));
   if (i >= 0) queue.splice(i, 1);
   if (body.kind === 'setLever' ? body.value === rates[body.lever] : i >= 0) return;
+  const rival = body.kind === 'decree' ? queue.findIndex((q) => q.kind === 'decree' && q.id === RIVAL[body.id]) : -1;
+  if (rival >= 0) queue.splice(rival, 1);
   enqueue(queue, { ...body, tickIndex: quarterly(body) ? Math.ceil(tick / 3) * 3 : tick });
 }
 

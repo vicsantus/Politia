@@ -5,7 +5,7 @@ import { CRISES } from '../src/engine/content/crises.ts';
 import { explain, SERIES, type Explained } from '../src/engine/explain.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { deserialize, migrate, serialize } from '../src/engine/save.ts';
-import { stripIndustry } from './helpers.ts';
+import { stripIndustry, stripSociety } from './helpers.ts';
 import { resolveCrisis } from '../src/engine/systems/crises.ts';
 import { terms, target, GROUPS } from '../src/engine/systems/groups.ts';
 import { psiShock } from '../src/engine/systems/psi.ts';
@@ -32,7 +32,7 @@ function run(s: GameState, months: number, queue: Command[] = []) {
 }
 
 describe('ordens do jogador', () => {
-  const rates = { land: 5, tithe: 5, customs: 20, excise: 0, army: 3, cadastre: 0, canals: 0 };
+  const rates = { land: 5, tithe: 5, customs: 20, excise: 0, army: 3, cadastre: 0, canals: 0, schools: 0 };
   const customs = (value: number) => ({ kind: 'setLever', lever: 'customs', value }) as const;
 
   it('imposto e subsídio valem no trimestre (inclusive o atual); outros decretos, no mês', () => {
@@ -54,6 +54,10 @@ describe('ordens do jogador', () => {
     expect(q.filter((c) => c.kind === 'setLever' && c.lever === 'customs')).toEqual([{ ...customs(22), tickIndex: 3 }]);
     issue(q, customs(20), 1, rates);
     expect(q).toHaveLength(1);
+    issue(q, { kind: 'decree', id: 'promoteEnclosures' }, 1, rates);
+    issue(q, { kind: 'decree', id: 'banEnclosures' }, 1, rates);
+    expect(q.filter((o) => o.kind === 'decree').map((o) => o.id)).toEqual(['banEnclosures']); // opostos se substituem
+    issue(q, { kind: 'decree', id: 'banEnclosures' }, 1, rates);
     issue(q, { kind: 'decree', id: 'abolishGuilds' }, 1, rates);
     issue(q, { kind: 'decree', id: 'abolishGuilds' }, 1, rates);
     expect(q).toEqual([{ kind: 'setLever', lever: 'army', value: 4, tickIndex: 3 }]);
@@ -218,13 +222,21 @@ describe('"Por quê?" e histórico', () => {
     expect(deserialize(serialize(s))).toEqual(s);
   });
 
-  it('migração v4→v6 preserva a partida com o histórico vazio', () => {
+  it('migração v4→v7 preserva a partida com o histórico vazio', () => {
     const { s } = start(11);
     run(s, 30);
-    const { history, quarters, ...v4 } = stripIndustry(JSON.parse(serialize(s)));
+    const { history, quarters, ...v4 } = stripSociety(stripIndustry(JSON.parse(serialize(s))));
     const m = migrate({ ...structuredClone(v4), schemaVersion: 4 });
     expect([m.history, m.quarters]).toEqual([[], []]);
-    expect(stripIndustry(structuredClone(m))).toEqual({ ...v4, schemaVersion: 6, history: [], quarters: [] });
+    // Só a TFR e os pesos dos grupos (que abrem lugar para o GER) são recalculados
+    const same = (x: any) => {
+      for (const c of x.world.countries) {
+        delete c.demo.tfr;
+        for (const g of Object.values<any>(c.pol?.groups ?? {})) delete g.w;
+      }
+      return x;
+    };
+    expect(same(stripSociety(stripIndustry(structuredClone(m))))).toEqual(same({ ...v4, schemaVersion: 7, history: [], quarters: [] }));
     step(m, []);
     expect(m.history).toHaveLength(1);
   });
@@ -235,7 +247,7 @@ describe('lente Indústria', () => {
     const { world } = newGame1771(5), { geometry } = generateGeography(5);
     const c = world.countries[0];
     c.econ.theta = 0.22;
-    const { fill, legend } = paint('industria', world, politicalColors(world, geometry));
+    const { fill, legend } = paint('industria', world, politicalColors(world, geometry), 5, 1771);
     world.provinces.forEach((p, i) => p.land && expect(fill[i]).toBe(legend[p.owner === c.id ? 4 : 0].color));
   });
 });
@@ -243,7 +255,7 @@ describe('lente Indústria', () => {
 describe('lente Agitação', () => {
   it('pinta soberanos por Ψ e deixa colônias e fronteiras neutras, com legenda', () => {
     const { world } = newGame1771(5), { geometry } = generateGeography(5);
-    const { fill, legend } = paint('agitacao', world, politicalColors(world, geometry));
+    const { fill, legend } = paint('agitacao', world, politicalColors(world, geometry), 5, 1771);
     world.provinces.forEach((p, i) => p.land && expect(legend.map((l) => l.color)).toContain(fill[i]));
     const colony = world.provinces.findIndex((p) => p.land && !world.countries[p.owner].pol);
     expect(fill[colony]).toBe(legend.at(-1)!.color);

@@ -1,12 +1,13 @@
 // generateWorld1771 — doc 9 Anexo 2, passos 1–9 (B5.1, B4, A3.1, B1, A2, A3, B3.1 e invariantes de B5).
 // Passos 10 (grupos) e 12 (líderes): initPolitics (Fase 2b). Ideologias, comércio e desbloqueios: Fases 3+.
 import { initIndustry } from '../economy/industry.ts';
-import { initEconomy } from '../economy/organic.ts';
+import { initEconomy, wageBase } from '../economy/organic.ts';
 import { int, mulberry32, pick, range, shuffle, type Rng } from '../rng.ts';
 import { initClasses } from '../systems/classes.ts';
 import { COALITION, GROUPS, target, weigh } from '../systems/groups.ts';
 import { hereditary, newLeader } from '../systems/leaders.ts';
 import { updatePsi } from '../systems/psi.ts';
+import { initPeoples, initSociety, tfrFor } from '../systems/society.ts';
 import { initFiscal } from '../systems/state.ts';
 import { sovereign } from '../unlock.ts';
 import { SCHEMA_VERSION, type Archetype, type Axes, type ColonyType, type Country, type Demo, type GameState, type Province, type World } from '../types.ts';
@@ -255,9 +256,10 @@ export function generateWorld1771(seed: number): World {
       debtPct: Math.round(v(s.debt)),
       axes: Object.fromEntries(AXIS_KEYS.map((k, i) => [k, v(AXES[regime][i])])) as unknown as Axes,
       demo: { urban: at(d.urban, uq), literacy: at(d.literacy, uq), tfr: v(d.tfr), e0: v(d.e0), gini: v(d.gini) },
-      policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, army: 0, cadastre: 0, canals: 0 }, subsidy: false, pending: [], target: null! },
+      policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, army: 0, cadastre: 0, canals: 0, schools: 0 }, subsidy: false, pending: [], target: null! },
       pol: null,
       // preenchidos nos passos 6–9, abaixo
+      soc: null!,
       econ: null!,
       fiscal: null!,
       classes: null!,
@@ -307,8 +309,23 @@ export function generateWorld1771(seed: number): World {
     initClasses(c, world.global.yFrontier);
   }
   initIndustry(world);
+  addSociety(world, centroids, seed);
   initPolitics(world, seed, 1771);
   return world;
+}
+
+/**
+ * Povos, coortes e cidades. A TFR sai da faixa da A3.1 para a população crescer ao ritmo malthusiano do B1 (β = 0,015,
+ * freio mais forte onde há alfabetização) + 0,2 p.p.; a sorteada faria os impérios crescerem 0,9% ao ano.
+ * Também usado na migração v6→v7.
+ */
+export function addSociety(world: World, centroids: [number, number][], seed: number) {
+  initPeoples(world.provinces, centroids, seed);
+  for (const c of world.countries) {
+    const growth = 0.015 * Math.log(wageBase(c) / (0.85 + c.demo.literacy)) + 0.002;
+    c.demo.tfr = tfrFor(A31[demoKey(c.archetype, c.colonyType)].tfr, c.demo.e0, growth);
+    initSociety(c, world.provinces);
+  }
 }
 
 /**
@@ -327,7 +344,7 @@ export function initPolitics(world: World, seed: number, year: number, t = 0) {
       psi: { v: 0, mass: 0, elite: 0, state: 0, shock: 0 },
       crisis: null,
       // Carência de 12 meses (design): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca
-      cooldown: Object.fromEntries((['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite'] as const).map((k) => [k, t + 12])),
+      cooldown: Object.fromEntries((['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional'] as const).map((k) => [k, t + 12])),
       vacuumUntil: -1,
       revSince: -1,
     };

@@ -1,23 +1,28 @@
 import { coalAccess } from '../engine/economy/industry.ts';
-import { GROUPS } from '../engine/systems/groups.ts';
+import { seen, type SeenKey } from '../engine/observed.ts';
+import { groupsOf } from '../engine/systems/groups.ts';
 import { RATION_YEARS, rationed, spending, treasury } from '../engine/systems/state.ts';
 import type { World } from '../engine/types.ts';
-import { ARCH, COLONY, CURRENCY, ERA, fmt, GROUP, HEIR, TITLE } from './text.ts';
+import { ARCH, band, COLONY, CURRENCY, ERA, fmt, GROUP, HEIR, INDICATOR, TITLE } from './text.ts';
 
 /** `compact`: no painel do jogador, sem o que as outras abas e os indicadores já mostram. */
-export function CountryCard({ world, id, year, compact }: { world: World; id: number; year?: number; compact?: boolean }) {
+export function CountryCard({ world, id, seed, year, compact }: { world: World; id: number; seed: number; year: number; compact?: boolean }) {
   const c = world.countries[id];
+  const guess = (k: SeenKey) => {
+    const g = seen(seed, year, c, k);
+    return `${INDICATOR[k].value(g.value)} (${band(k, g)})`;
+  };
   const provinces = world.provinces.filter((p) => p.owner === id).length;
   const L = c.pol?.leader;
   const rows: [string, string][] = [
     ['Regime', c.regime],
     ...(L && !compact ? ([[TITLE[c.regime] ?? 'Governante', `${L.name}, ${Math.floor(L.age)} anos, ${HEIR[L.heir]}`]] as [string, string][]) : []),
-    ...(compact ? [] : ([['População', `${fmt(c.pop, 1)} mi`], ['PIB per capita', `US$ ${fmt(c.gdpPerCap)} (PPC 2021)`], ['Indústria', `${fmt(100 * c.econ.theta, 1)}% · ${ERA[c.era]}`]] as [string, string][])),
+    ...(compact ? [] : ([['População', guess('pop')], ['PIB per capita, PPC 2021', guess('gdp')], ['Indústria', `${fmt(100 * c.econ.theta, 1)}% · ${ERA[c.era]}`]] as [string, string][])),
     ['Províncias', String(provinces)],
     ['Moeda', CURRENCY[c.currency] + (c.centralBank ? ' + Banco Central' : '')],
     ...(compact ? [] : ([['Receita do Tesouro', `${fmt(treasury(c), 1)}% do PIB`], ['Dívida pública', `${fmt(c.debtPct)}% do PIB`]] as [string, string][])),
   ];
-  if (year !== undefined && rationed({ year, world }, c)) {
+  if (!compact && rationed({ year, world }, c)) {
     // Metade do déficit não vira dívida: são soldos e fornecedores atrasados (state.ts), que pesam na FA
     const arrears = 0.5 * Math.max(0, spending(c) - treasury(c));
     rows.push(['Crédito', `racionado até ${c.fiscal.lastDefault + RATION_YEARS}` + (arrears > 0 ? ` · atrasos de ${fmt(arrears, 1)}% do PIB` : '')]);
@@ -52,7 +57,7 @@ export function CountryCard({ world, id, year, compact }: { world: World; id: nu
         {!compact && (
           <div>
             <dt>Salário / cesta básica</dt>
-            <dd>{fmt(c.wageRatio, 1)}×</dd>
+            <dd>{guess('wage')}</dd>
           </div>
         )}
         {idx.map(([k, v]) => (
@@ -68,7 +73,7 @@ export function CountryCard({ world, id, year, compact }: { world: World; id: nu
         <>
           <h3>Grupos de interesse (peso · lealdade)</h3>
           <dl>
-            {GROUPS.map((g) => (
+            {groupsOf(c).map((g) => (
               <div key={g}>
                 <dt>
                   {GROUP[g]}

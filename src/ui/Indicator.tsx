@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
-import { explain, SERIES, VALUE, type Explained, type Series } from '../engine/explain.ts';
+import { explain, EXPLAINED, SERIES, VALUE, type Explained, type Series } from '../engine/explain.ts';
+import { isSeen, seen } from '../engine/observed.ts';
 import type { Country, World } from '../engine/types.ts';
 import type { Clock, PlayerData } from '../worker/protocol.ts';
-import { DRIVER, INDICATOR, signed, tickDate } from './text.ts';
+import { band, DRIVER, INDICATOR, signed, tickDate } from './text.ts';
 
 /** O que as abas do jogador leem. */
-export interface PlayerView { world: World; clock: Clock; c: Country; data: PlayerData }
+export interface PlayerView { seed: number; world: World; clock: Clock; c: Country; data: PlayerData }
 
 const W = 96, H = 24, PAD = 4;
 
@@ -42,20 +43,25 @@ export function Causes({ items, digits }: { items: [string, number][]; digits: n
   );
 }
 
-const explained = (k: Series): k is Explained => k !== 'debt' && k !== 'pop' && k !== 'theta';
+const explained = (k: Series): k is Explained => (EXPLAINED as readonly string[]).includes(k);
 
-/** Valor, histórico e, onde o motor sabe explicar, o "Por quê?" dos últimos 12 meses. */
+/** Valor (ou estimativa com a faixa), histórico e, onde o motor sabe explicar, o "Por quê?" dos últimos 12 meses. */
 export function Indicator({ k, view, children }: { k: Series; view: PlayerView; children?: ReactNode }) {
-  const { world, clock, c, data } = view, I = INDICATOR[k];
+  const { world, clock, c, data } = view, I = INDICATOR[k], real = VALUE[k](c);
+  const guess = isSeen(k) ? seen(view.seed, clock.year, c, k) : null;
   const head = (
     <>
       <span className="ind-label">{I.label}</span>
       <Sparkline k={k} history={data.history} />
-      <strong className="ind-value">{I.value(VALUE[k](c))}</strong>
+      <span className="ind-value">
+        <strong>{I.value(guess ? guess.value : real)}</strong>
+        {guess && <small title="O valor real está nesta faixa">{band(k, guess)}</small>}
+      </span>
     </>
   );
   if (!explained(k)) return <div className="ind">{head}</div>;
   const why = explain(k, { year: clock.year, world }, data.quarters, c);
+  const scale = guess ? guess.value / real : 1; // as causas fecham com o número estimado
   // O último fechamento é o último múltiplo de 3 já executado
   const since = Math.floor((clock.tickIndex - 1) / 3) * 3 - 3 * (data.quarters.length - 1);
   return (
@@ -65,9 +71,9 @@ export function Indicator({ k, view, children }: { k: Series; view: PlayerView; 
       {why ? (
         <>
           <p className="muted">
-            Por quê? Desde {tickDate(since)}: {signed(why.total, I.digits)} {I.unit}
+            Por quê? Desde {tickDate(since)}: {signed(scale * why.total, I.digits)} {I.unit}
           </p>
-          <Causes digits={I.digits} items={why.drivers.map((d) => [DRIVER[d.key], d.delta])} />
+          <Causes digits={I.digits} items={why.drivers.map((d) => [DRIVER[d.key], scale * d.delta])} />
         </>
       ) : (
         <p className="muted">A explicação aparece depois do primeiro trimestre completo.</p>

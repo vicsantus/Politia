@@ -3,6 +3,8 @@ import type { Geometry, World } from '../engine/types.ts';
 import { paint, politicalColors, type Lens } from './lenses.ts';
 
 interface Props {
+  seed: number;
+  year: number;
   geometry: Geometry;
   world: World;
   lens: Lens;
@@ -14,11 +16,11 @@ interface View { k: number; x: number; y: number }
 const MAX_ZOOM = 8;
 const TAP_SLOP = 6; // px: abaixo disso o gesto é toque, não arraste
 
-/** Camada estática: só muda com mundo ou lente, não com zoom nem relógio. */
-const Provinces = memo(function Provinces({ geometry, world, lens }: { geometry: Geometry; world: World; lens: Lens }) {
-  // Cores, bordas e rótulos dependem das províncias; o snapshot mensal só troca os países
+/** Camada estática: só muda com mundo ou lente, não com zoom. */
+const Provinces = memo(function Provinces({ seed, year, geometry, world, lens }: Pick<Props, 'seed' | 'year' | 'geometry' | 'world' | 'lens'>) {
+  // Cores, bordas e rótulos dependem das províncias, que só chegam com o mundo e em janeiro; o snapshot mensal troca os países
   const political = useMemo(() => politicalColors(world, geometry), [world.provinces, geometry]);
-  const { fill } = useMemo(() => paint(lens, world, political), [lens, world, political]);
+  const { fill } = useMemo(() => paint(lens, world, political, seed, year), [lens, world, political, seed, year]);
   const { borders, coast } = useMemo(() => {
     let borders = '', coast = '';
     const e = geometry.edges;
@@ -58,7 +60,7 @@ function Outline({ geometry, world, country }: { geometry: Geometry; world: Worl
   return <path d={d} className="map-selected" />;
 }
 
-export function WorldMap({ geometry, world, lens, selected, onSelect }: Props) {
+export function WorldMap({ seed, year, geometry, world, lens, selected, onSelect }: Props) {
   const { width: W, height: H } = geometry;
   const svgRef = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<View | null>(null); // null = vista padrão, até o usuário mexer
@@ -188,7 +190,7 @@ export function WorldMap({ geometry, world, lens, selected, onSelect }: Props) {
       >
         <rect width={W} height={H} className="map-sea" />
         <g transform={`translate(${shown.x} ${shown.y}) scale(${shown.k})`}>
-          <Provinces geometry={geometry} world={world} lens={lens} />
+          <Provinces seed={seed} year={year} geometry={geometry} world={world} lens={lens} />
           {selected >= 0 && <Outline geometry={geometry} world={world} country={selected} />}
           <g className="map-labels" fontSize={fontUnits} strokeWidth={fontUnits / 4}>
             {labels.map((l) =>

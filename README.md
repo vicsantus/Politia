@@ -19,7 +19,8 @@ npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politic
 2. Na aba **Tesouro**, use −/+ e os decretos. Impostos e gastos valem no próximo trimestre, e a coluna "Previsto" mostra o efeito antes.
 3. Toque num indicador ou num grupo para ver o porquê: as causas dos últimos 12 meses ou o que forma a lealdade.
 4. Na aba **Indústria**, veja se as máquinas já compensam e o que segura a decolagem. Canais, patentes e indústria nascente ficam no Tesouro.
-5. Uma crise pausa o jogo até você escolher uma opção.
+5. Na aba **Sociedade**, veja cidades, escola, famílias e regiões. Esses números são estimativas com faixa: melhore o cadastro para estreitá-la. Escolas, cercamentos e autonomia ficam no Tesouro.
+6. Uma crise pausa o jogo até você escolher uma opção.
 
 ## Código
 

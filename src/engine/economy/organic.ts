@@ -3,9 +3,6 @@ import { normal, range, type Rng } from '../rng.ts';
 import type { Archetype, ColonyType, Country, Province } from '../types.ts';
 
 export const ALPHA = 0.35;
-const BETA_M = 0.015;
-/** Salário de equilíbrio malthusiano em WR_bb (design): freio preventivo mais forte onde há alfabetização (padrão de Hajnal). */
-const wS = (c: Country) => 0.85 + c.demo.literacy;
 const G_AGR = 0.001;
 const G_MAN = 0.002;
 const DELTA_H = 0.03;
@@ -49,7 +46,7 @@ export function output(c: Country, coastal: boolean) {
   // A ordem dos parênteses mantém o resultado idêntico ao da Era 0 com θ = 0 e ga = ga0.
   const la0 = c.pop * e.agrLabor, la = la0 * (1 - e.theta);
   const x = e.x * ((1 + e.ga) / (1 + e.ga0));
-  const trend = e.aAgr * x ** ALPHA * la ** (1 - ALPHA);
+  const trend = e.aAgr * x ** ALPHA * la ** (1 - ALPHA) * (1 + 0.15 * e.enclosure);
   e.yAgr = trend * e.harvest;
   e.yMan = e.aMan * (1 + e.hArt) * (c.pop - la0) * (1 - e.theta);
   e.yMerc = rMerc(c, coastal) * e.kMerc;
@@ -57,8 +54,9 @@ export function output(c: Country, coastal: boolean) {
   const y = gdp(c);
   c.gdpPerCap = y / c.pop;
   if (before > 0) c.debtPct *= before / y;
-  // Salário = produto marginal agrário; a tarifa da indústria nascente encarece o consumo em 5%
-  c.wageRatio = ((e.kappa * (1 - ALPHA) * trend * harvestPull(c)) / la / BARE) * (nascent(c) ? 0.95 : 1);
+  // Salário = produto marginal agrário; a tarifa da indústria nascente encarece o consumo em 5%. Quem perde a terra comum
+  // não fica com o ganho do cercamento: a renda vai para o dono, e o salário cai até 5%
+  c.wageRatio = ((e.kappa * (1 - ALPHA) * trend * harvestPull(c)) / la / BARE) * (nascent(c) ? 0.95 : 1) * ((1 - 0.05 * e.enclosure) / (1 + 0.15 * e.enclosure));
 }
 
 /** Calibra produtividades para o estado nascer com o PIB/cap e o WR sorteados (B5.1). */
@@ -69,7 +67,7 @@ export function initEconomy(c: Country, provinces: Province[], coastal: boolean,
   const agrLabor = Math.min(0.97, Math.max(0.1, 1 - c.demo.urban - s.proto));
   const la = c.pop * agrLabor;
   const hArt = (0.012 * c.gguild * (1 - 0.5 * c.gguild)) / DELTA_H; // estado estacionário
-  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, companyLoss: 0, ...NO_INDUSTRY };
+  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure: 0, enclosing: 'free', companyLoss: 0, ...NO_INDUSTRY };
   const yAgr = s.sAgr * Y;
   c.econ.kMerc = Math.min(s.kY * Y, (0.5 * (1 - s.sAgr) * Y) / rMerc(c, coastal));
   const yMan = Y - yAgr - rMerc(c, coastal) * c.econ.kMerc;
@@ -97,17 +95,16 @@ export function applyTfp(c: Country, dg: number) {
   c.econ.aInd *= 1 + dg;
 }
 
-/** Anual: safra, malthusiano e reescala das províncias. Devolve a mortalidade de choque (fome) do ano. */
-export function yearEconomy(c: Country, provinces: Province[], coastal: boolean, r: Rng): number {
+/** Avanço anual da terra cercada: decreto, ou o comércio puxando sozinho (design). */
+const enclosing = (c: Country) => ({ free: 0.01 * c.econ.open, promoted: 0.03, banned: 0 })[c.econ.enclosing];
+
+/** Anual: cercamentos e safra. Devolve a mortalidade de choque (fome) do ano, que society.ts aplica à população. */
+export function yearEconomy(c: Country, coastal: boolean, r: Rng): number {
   const e = c.econ;
+  e.enclosure = Math.min(1, e.enclosure + enclosing(c));
   let h = Math.exp(0.06 * normal(r));
   if (r.next() < 0.04) h *= range(r, 0.7, 0.85);
   e.harvest = h;
   output(c, coastal);
-  const famine = h < 0.8 && c.wageRatio < 1 ? range(r, 0.015, 0.04) * (c.policy.subsidy ? 0.5 : 1) : 0;
-  const g = BETA_M * Math.log(c.wageRatio / wS(c)) - famine;
-  c.pop *= 1 + g;
-  for (const p of provinces) if (p.owner === c.id) p.pop *= 1 + g;
-  output(c, coastal);
-  return famine;
+  return h < 0.8 && c.wageRatio < 1 ? range(r, 0.015, 0.04) * (c.policy.subsidy ? 0.5 : 1) : 0;
 }
