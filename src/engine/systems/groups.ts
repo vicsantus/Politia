@@ -43,40 +43,44 @@ export function weigh(s: Ctx, c: Country) {
   for (const k of GROUPS) g[k].w = raw[k] / sum;
 }
 
-/** Meta de lealdade: base pela coalizão, movida pelas alavancas. */
-export function target(s: Ctx, c: Country, g: GroupId): number {
+export type TermKey =
+  | 'coalition' | 'base' | 'army' | 'default' | 'service' | 'arrears' | 'protection' | 'centralBank' | 'privilege' | 'guilds'
+  | 'subsidy' | 'excise' | 'wage' | 'land' | 'revenue' | 'cadastre' | 'tithe' | 'clergy' | 'liberty';
+
+/** Termos da meta de lealdade: base pela coalizão, movida pelas alavancas. A soma recortada é a meta; a lista é o "Por quê?". */
+export function terms(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
   const r = c.policy.rates, a = c.axes, m = signals(c);
   const since = c.fiscal.lastDefault < 0 ? Infinity : s.year - c.fiscal.lastDefault;
-  let t = c.pol!.coalition.includes(g) ? 0.65 : 0.5;
+  const base: [TermKey, number] = c.pol!.coalition.includes(g) ? ['coalition', 0.65] : ['base', 0.5];
   switch (g) {
     case 'FA': {
       // Soldos atrasados: calote recente, serviço da dívida acima de 45% da receita, ou déficit sem crédito (design)
       const arrears = rationed(s, c) ? 0.5 * (m.deficit / 10) : 0; // % do PIB/ano não pago (state.ts)
-      t += 0.5 * clip(r.army / Math.max(0.5, c.policy.target.army) - 1, -1, 0.3) - (since < 2 ? 0.2 : 0) - 0.8 * Math.max(0, m.fiscalStress / 100 - 0.45);
-      t -= K_ARREARS * Math.min(1, arrears / Math.max(0.5, r.army));
-      break;
+      return [
+        base,
+        ['army', 0.5 * clip(r.army / Math.max(0.5, c.policy.target.army) - 1, -1, 0.3)],
+        ['default', since < 2 ? -0.2 : 0],
+        ['service', -0.8 * Math.max(0, m.fiscalStress / 100 - 0.45)],
+        ['arrears', -K_ARREARS * Math.min(1, arrears / Math.max(0.5, r.army))],
+      ];
     }
     case 'GC':
-      t += 0.15 * (m.protection / 100) + (c.centralBank ? 0.05 : 0) - (since < 10 ? 0.25 : 0) - 0.15 * c.privest;
-      break;
+      return [base, ['protection', 0.15 * (m.protection / 100)], ['centralBank', c.centralBank ? 0.05 : 0], ['default', since < 10 ? -0.25 : 0], ['privilege', -0.15 * c.privest]];
     case 'SIN':
-      t += 0.15 * c.gguild + (c.policy.subsidy ? 0.08 : 0) - effectiveRate(s, c, 'excise') / 60 - (c.wageRatio < 1 ? 0.15 : 0);
-      break;
+      return [base, ['guilds', 0.15 * c.gguild], ['subsidy', c.policy.subsidy ? 0.08 : 0], ['excise', -effectiveRate(s, c, 'excise') / 60], ['wage', c.wageRatio < 1 ? -0.15 : 0]];
     case 'EA':
-      t += 0.15 * c.privest - r.land / 50;
-      break;
+      return [base, ['privilege', 0.15 * c.privest], ['land', -r.land / 50]];
     case 'BUR':
-      t += 0.15 * clip(treasury(c) / 10 - 1, -1, 1) + (r.cadastre > 0 ? 0.05 : 0) - (since < 2 ? 0.2 : 0);
-      break;
+      return [base, ['revenue', 0.15 * clip(treasury(c) / 10 - 1, -1, 1)], ['cadastre', r.cadastre > 0 ? 0.05 : 0], ['default', since < 2 ? -0.2 : 0]];
     case 'IR':
-      t += effectiveRate(s, c, 'tithe') / 50 + 0.1 * a.cler + 0.1 * c.privest;
-      break;
+      return [base, ['tithe', effectiveRate(s, c, 'tithe') / 50], ['clergy', 0.1 * a.cler], ['privilege', 0.1 * c.privest]];
     case 'IE':
-      t += 0.2 * a.lib - 0.15 * c.privest - 0.1 * a.cler;
-      break;
+      return [base, ['liberty', 0.2 * a.lib], ['privilege', -0.15 * c.privest], ['clergy', -0.1 * a.cler]];
   }
-  return clip(t, 0.05, 0.95);
 }
+
+/** Meta de lealdade. */
+export const target = (s: Ctx, c: Country, g: GroupId) => clip(terms(s, c, g).reduce((t, [, v]) => t + v, 0), 0.05, 0.95);
 
 /** Mensal: a lealdade persegue a meta com meia-vida de ~8 meses. */
 export function monthGroups(s: Ctx, c: Country) {

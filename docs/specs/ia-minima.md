@@ -19,7 +19,7 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
 1. **Alvo por arquétipo.** Cada país guarda em `policy.target` as alíquotas iniciais do gerador, ancoradas na B5.1. Em 1771, todos os países têm Conservadorismo como ideologia (A4), então o alvo não varia por ideologia na Fase 2.
 2. **Passo lento.** Cada alavanca anda no máximo 1 passo por ano rumo ao alvo, o mesmo passo do jogador. Só desce até o alvo com folga fiscal (serviço < 25% e superávit). Com superávit > 1% do PIB e serviço < 10%, o exército sobe 1 passo até o teto do arquétipo (design: sem guerra até a Fase 5, o Tesouro não acumula sem fim).
 3. **Correção fiscal.** Se o serviço da dívida passar de 35% da receita, ou se o déficit passar de 2% do PIB:
-   - sobe a alavanca de receita com menor vazamento ainda abaixo do teto;
+   - sobe o tributo que mais rende com +1 p.p. ainda abaixo do teto, já descontados vazamento, base e contrabando (até a 2b era o de menor vazamento, o que levava a alfândega a 40% mesmo rendendo pouco);
    - se não houver, corta o exército até o piso do arquétipo.
    - Não corta o exército se a FA estiver abaixo do limiar crítico (0,45).
    - Com crédito racionado (calote há menos de 10 anos, `fiscal-a1.md`), nenhuma regra sobe o exército: nem o alvo, nem o superávit, nem a pressão da FA. Sem crédito não há soldo extra, e subir o soldo só aumentaria o déficit não pago.

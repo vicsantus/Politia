@@ -20,6 +20,8 @@ const migrations: Record<number, (s: any) => any> = {
     initPolitics(s.world, s.seed, s.year, s.tickIndex);
     return { ...s, schemaVersion: 4, events: [] };
   },
+  // v4 → v5: o histórico recomeça vazio e se preenche a partir do próximo tick
+  4: (s) => ({ ...s, schemaVersion: 5, history: [], quarters: [] }),
 };
 
 export function migrate(raw: any): GameState {

@@ -348,9 +348,9 @@ describe('determinismo e saves (2b)', () => {
     expect(serialize(a)).toBe(serialize(b));
   });
 
-  it('migração v3→v4 preserva a partida, preenche os históricos e cria a política', () => {
-    const v4 = newGame1771(21);
-    const v3: any = JSON.parse(serialize(v4));
+  it('migração v3→v5 preserva a partida, preenche os históricos e cria a política', () => {
+    const now = newGame1771(21);
+    const v3: any = JSON.parse(serialize(now));
     Object.assign(v3, { schemaVersion: 3, year: 1790, month: 6, tickIndex: 233, playerId: 4 });
     delete v3.events;
     for (const c of v3.world.countries) {
@@ -362,14 +362,14 @@ describe('determinismo e saves (2b)', () => {
       delete c.fiscal.ratesHist;
     }
     const s = migrate(v3);
-    expect([s.schemaVersion, s.year, s.month, s.tickIndex, s.playerId]).toEqual([4, 1790, 6, 233, 4]);
-    expect(s.events).toEqual([]);
+    expect([s.schemaVersion, s.year, s.month, s.tickIndex, s.playerId]).toEqual([5, 1790, 6, 233, 4]);
+    expect([s.events, s.history, s.quarters]).toEqual([[], [], []]);
     for (const c of s.world.countries) {
       expect(c.fiscal.revHist).toHaveLength(3);
       expect(c.fiscal.ratesHist).toHaveLength(3);
       if (c.pol) expect(c.pol.leader.since).toBe(233);
     }
-    expect(s.world.countries.filter((c) => c.pol).length).toBe(v4.world.countries.filter((c) => c.pol).length);
+    expect(s.world.countries.filter((c) => c.pol).length).toBe(now.world.countries.filter((c) => c.pol).length);
     const seen: GameEvent[] = [];
     eventHook.on = (e) => seen.push(e);
     step(s, []);

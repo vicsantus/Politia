@@ -336,5 +336,5 @@ export function initPolitics(world: World, seed: number, year: number, t = 0) {
 
 export function newGame1771(seed: number): GameState {
   const world = generateWorld1771(seed);
-  return { schemaVersion: SCHEMA_VERSION, scenario: '1771', seed, tickIndex: 0, rng: (seed ^ 0x5bd1e995) >>> 0, year: 1771, month: 1, playerId: -1, world, events: [] };
+  return { schemaVersion: SCHEMA_VERSION, scenario: '1771', seed, tickIndex: 0, rng: (seed ^ 0x5bd1e995) >>> 0, year: 1771, month: 1, playerId: -1, world, events: [], history: [], quarters: [] };
 }

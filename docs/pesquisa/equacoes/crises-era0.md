@@ -103,15 +103,15 @@ Revolução tipo 1789 e golpe bonapartista (`regime-b3.md`): uma opção, "Conti
 
 | Crise | Frequência | Alvo |
 |---|---|---|
-| Fiscal da Coroa | 1,47 (mediana 1; 90% dos soberanos ≤ 4; máximo 12) | 0,3–1,5 |
-| Motim | 0,7 | — |
+| Fiscal da Coroa | 1,47 (mediana 1; 90% dos soberanos ≤ 4; máximo 16) | 0,3–1,5 |
+| Motim | 0,9 | — |
 | Gresham | 1,1 | — |
 | Subsistência | 0,6 | — |
 | Vácuo | 0,4 | — |
 | Companhia | 0,4 | — |
 | Revolta fiscal | 0 (só o jogador sobe imposto rápido o bastante) | — |
 
-Opções escolhidas na crise fiscal da Coroa (50 sementes): calote 1.128 (451 por 20 sementes, contra 1.070 na 2a), convocar os estamentos 210, antecipações 136, tributar nobreza e clero 2.
+Medido na 2c, com o contrabando (`fiscal-a1.md`). Opções escolhidas na crise fiscal da Coroa (50 sementes): calote 1.007 (403 por 20 sementes, contra 451 na 2b e 1.070 na 2a), convocar os estamentos 320, antecipações 141, tributar nobreza e clero 7.
 
 **Armadilha fiscal (corrigida).** A primeira versão da 2b dava 3,5 crises fiscais por soberano: impérios continentais e reinos agrários ficavam com a terra travada em 5% sem cadastro, a excise travada, o exército no piso e $r_{\text{sov}}$ de ~12,5% depois do calote. O déficit era só de juros, a dívida virava bola de neve e a crise reabria a cada fim de cooldown (um país chegava a 30 em 50 anos). Três mudanças a romperam:
 
@@ -121,4 +121,4 @@ Opções escolhidas na crise fiscal da Coroa (50 sementes): calote 1.128 (451 po
 
 Testadas e descartadas: cooldown de 48 meses (3,0 crises, mas a 1789 subia para 62 em 50 rodadas) e reabrir só se o serviço piorasse 10 p.p. desde a última escolha (3,0 crises). O cooldown ficou em 24 meses.
 
-O motim caiu de 1,7 para 0,7 porque o SIN deixou de nascer sabotando por uma excise que não era cobrada (`grupos.md`): a sabotagem dava +0,10 no MMP.
+Na 2b, o motim caiu de 1,7 para 0,7 porque o SIN deixou de nascer sabotando por uma excise que não era cobrada (`grupos.md`): a sabotagem dava +0,10 no MMP.

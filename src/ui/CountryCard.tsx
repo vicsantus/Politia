@@ -3,19 +3,18 @@ import { RATION_YEARS, rationed, spending, treasury } from '../engine/systems/st
 import type { World } from '../engine/types.ts';
 import { ARCH, COLONY, CURRENCY, fmt, GROUP, HEIR, TITLE } from './text.ts';
 
-export function CountryCard({ world, id, year }: { world: World; id: number; year?: number }) {
+/** `compact`: no painel do jogador, sem o que as outras abas e os indicadores já mostram. */
+export function CountryCard({ world, id, year, compact }: { world: World; id: number; year?: number; compact?: boolean }) {
   const c = world.countries[id];
   const provinces = world.provinces.filter((p) => p.owner === id).length;
   const L = c.pol?.leader;
   const rows: [string, string][] = [
     ['Regime', c.regime],
-    ...(L ? ([[TITLE[c.regime] ?? 'Governante', `${L.name}, ${Math.floor(L.age)} anos, ${HEIR[L.heir]}`]] as [string, string][]) : []),
-    ['População', `${fmt(c.pop, 1)} mi`],
-    ['PIB per capita', `US$ ${fmt(c.gdpPerCap)} (PPC 2021)`],
+    ...(L && !compact ? ([[TITLE[c.regime] ?? 'Governante', `${L.name}, ${Math.floor(L.age)} anos, ${HEIR[L.heir]}`]] as [string, string][]) : []),
+    ...(compact ? [] : ([['População', `${fmt(c.pop, 1)} mi`], ['PIB per capita', `US$ ${fmt(c.gdpPerCap)} (PPC 2021)`]] as [string, string][])),
     ['Províncias', String(provinces)],
     ['Moeda', CURRENCY[c.currency] + (c.centralBank ? ' + Banco Central' : '')],
-    ['Receita do Tesouro', `${fmt(treasury(c), 1)}% do PIB`],
-    ['Dívida pública', `${fmt(c.debtPct)}% do PIB`],
+    ...(compact ? [] : ([['Receita do Tesouro', `${fmt(treasury(c), 1)}% do PIB`], ['Dívida pública', `${fmt(c.debtPct)}% do PIB`]] as [string, string][])),
   ];
   if (year !== undefined && rationed({ year, world }, c)) {
     // Metade do déficit não vira dívida: são soldos e fornecedores atrasados (state.ts), que pesam na FA
@@ -36,7 +35,7 @@ export function CountryCard({ world, id, year }: { world: World; id: number; yea
     ['Força das guildas', c.gguild],
     ['Privilégio estamental', c.privest],
     ['Credibilidade soberana', c.phiCred],
-    ...(c.pol ? ([['Stress político (Ψ)', c.pol.psi.v]] as [string, number][]) : []),
+    ...(c.pol && !compact ? ([['Stress político (Ψ)', c.pol.psi.v]] as [string, number][]) : []),
   ];
   return (
     <section className="card" aria-label={c.name}>
@@ -49,10 +48,12 @@ export function CountryCard({ world, id, year }: { world: World; id: number; yea
             <dd>{v}</dd>
           </div>
         ))}
-        <div>
-          <dt>Salário / cesta básica</dt>
-          <dd>{fmt(c.wageRatio, 1)}×</dd>
-        </div>
+        {!compact && (
+          <div>
+            <dt>Salário / cesta básica</dt>
+            <dd>{fmt(c.wageRatio, 1)}×</dd>
+          </div>
+        )}
         {idx.map(([k, v]) => (
           <div key={k}>
             <dt>{k}</dt>
@@ -62,7 +63,7 @@ export function CountryCard({ world, id, year }: { world: World; id: number; yea
           </div>
         ))}
       </dl>
-      {c.pol && (
+      {c.pol && !compact && (
         <>
           <h3>Grupos de interesse (peso · lealdade)</h3>
           <dl>

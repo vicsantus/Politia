@@ -94,7 +94,9 @@ meter { width: 6em; vertical-align: middle; }
   .sheet-handle { display: none; }
 }
 @container (max-width: 767px) {
-  .legend { top: 108px; bottom: auto; font-size: 12px; }
+  .lenses { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .lenses button { flex: none; }
+  .legend { top: 60px; bottom: auto; font-size: 12px; }
   .topbar button { padding: 0 8px; }
   .brand { display: none; }
 }
@@ -106,3 +108,41 @@ meter { width: 6em; vertical-align: middle; }
 .crisis-options button { text-align: left; min-height: 44px; padding: 8px 12px; }
 .feed { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
 .feed .mine { font-weight: 600; }
+
+/* Fase 2c: painel do jogador */
+.tabs { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px 0; background: var(--surface); }
+.tabs button { padding: 0 4px; font-size: 14px; }
+.ind { display: grid; grid-template-columns: 1fr 96px 7.5em; gap: 8px; align-items: center; min-height: 44px; font-size: 14px; }
+.ind.group { grid-template-columns: 1fr 2.5em 5em 2.5em; }
+.ind meter { width: 100%; }
+.ind-label { color: var(--text-2); }
+.ind-value { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.spark { display: block; }
+.spark polyline { fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.spark circle { fill: var(--accent); stroke: var(--surface); stroke-width: 1.5; }
+.why { border-bottom: 1px solid var(--border); font-size: 14px; }
+.why summary { cursor: pointer; list-style: none; }
+.why summary::-webkit-details-marker { display: none; }
+.why .ind-label::before { content: '▸ '; }
+.why[open] .ind-label::before { content: '▾ '; }
+.causes { list-style: none; margin: 4px 0 12px; padding: 0 0 0 1em; display: grid; gap: 4px; }
+.causes li { display: flex; justify-content: space-between; gap: 8px; }
+.causes strong { font-variant-numeric: tabular-nums; }
+.budget { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.budget caption { text-align: left; color: var(--text-2); font-size: 13px; font-weight: 600; padding: 8px 0 4px; }
+.budget th { text-align: left; font-weight: 400; color: var(--text-2); padding: 3px 0; }
+.budget td, .budget thead th:not(:first-child) { text-align: right; }
+.budget .total > * { border-top: 1px solid var(--border); color: var(--text); font-weight: 600; }
+.budget .changed { color: var(--accent); }
+.orders { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.orders li { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.orders p { margin: 2px 0; font-size: 13px; }
+.lever { display: grid; grid-template-columns: 1fr 44px 3.5em 44px; gap: 6px; align-items: center; }
+.lever strong { text-align: center; font-variant-numeric: tabular-nums; }
+.lever.decree { grid-template-columns: 1fr auto; }
+.due { color: var(--accent); }
+.notice { position: absolute; left: 8px; right: 64px; bottom: 8px; z-index: 2; pointer-events: none; display: grid; justify-items: center; }
+.notice p { margin: 4px 0 0; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); font-size: 14px; }
+@container (max-width: 767px) {
+  .notice { right: 8px; bottom: calc(48% + 8px); } /* acima do painel de baixo (.side: 48%) */
+}

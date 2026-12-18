@@ -58,8 +58,8 @@ Alavancas da B3 já no jogo: "Tributar nobreza e clero" ($Priv_{\text{est}}$ −
 
 | Medida | Motor | Alvo (design) |
 |---|---|---|
-| Revoluções tipo 1789 | 17 no total; mediana 0 por rodada; 28% das rodadas com pelo menos 1 (12 com 1, 1 com 2, 1 com 3) | 0–2 por rodada, mediana ≤ 1, ≥ 25% das rodadas |
-| Golpes bonapartistas | 4 (de 17 revoluções) | — |
+| Revoluções tipo 1789 | 20 no total; mediana 0 por rodada; 32% das rodadas com pelo menos 1 (12 com 1, 4 com 2) | 0–2 por rodada, mediana ≤ 1, ≥ 25% das rodadas |
+| Golpes bonapartistas | 4 (de 20 revoluções) | — |
 
 Todas as 1789 vêm de reinos agrários e impérios continentais com privilégio alto, depois de calote (FA com soldos atrasados) e quebra de safra (MMP alto). É o caminho francês, sem roteiro.
 

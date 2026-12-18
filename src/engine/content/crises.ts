@@ -14,6 +14,7 @@ export interface CrisisOption {
   psi?: number; // choque em Ψ
   debt?: number; // p.p. do PIB somados à dívida
   decree?: DecreeId; // promulga o decreto; o choque vem do enactDue (não repete)
+  bread?: true; // liga o subsídio do pão (o decreto alterna; aqui só liga)
   relief?: number; // alívio do serviço da dívida (a IA pesa na crise fiscal da Coroa)
   ok?: (s: Ctx, c: Country) => boolean; // trava
   act?: (s: GameState, c: Country) => void; // efeito que não cabe nos campos acima
@@ -21,7 +22,6 @@ export interface CrisisOption {
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
 const svc = (c: Country) => signals(c).fiscalStress / 100;
-const breadOn = (c: Country) => (c.policy.subsidy = true); // decree('breadSubsidy') alterna; aqui só liga
 const companyReset = (c: Country) => (c.econ.companyLoss = 0);
 
 export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[] }> = {
@@ -46,7 +46,7 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
   subsistence: {
     cooldown: 24,
     options: [
-      { loy: { SIN: 0.1 }, act: (_, c) => breadOn(c) },
+      { loy: { SIN: 0.1 }, bread: true },
       { debt: 1, loy: { SIN: 0.1, IR: 0.05 } },
       { loy: { SIN: -0.2, FA: -0.05 }, psi: 0.1 },
       { loy: { SIN: -0.15, IE: -0.05 }, psi: 0.05 },
@@ -97,7 +97,7 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
           shock(c, { FA: -0.1 });
         },
       },
-      { loy: { SIN: 0.15 }, act: (_, c) => (breadOn(c), (c.policy.rates.excise = Math.max(0, c.policy.rates.excise - 2))) },
+      { loy: { SIN: 0.15 }, bread: true, act: (_, c) => (c.policy.rates.excise = Math.max(0, c.policy.rates.excise - 2)) },
       { axes: { leg: 0.05, lib: 0.05 }, loy: { EA: -0.1, IE: 0.15 } },
     ],
   },

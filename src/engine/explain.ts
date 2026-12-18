@@ -1,0 +1,106 @@
+// Histórico e "Por quê?" do país do jogador (PLANO5 §2, princípio 7). Só leitura: nada no motor depende daqui.
+import { TAXES } from './content/levers.ts';
+import { output } from './economy/organic.ts';
+import { psiParts } from './systems/psi.ts';
+import { revenueOf, treasury } from './systems/state.ts';
+import type { Country, GameState } from './types.ts';
+import type { Ctx } from './unlock.ts';
+
+/** Colunas de `history`, depois do tick. */
+export const SERIES = ['gdp', 'wage', 'revenue', 'debt', 'psi', 'pop'] as const;
+export type Series = (typeof SERIES)[number];
+export const VALUE: Record<Series, (c: Country) => number> = {
+  gdp: (c) => c.gdpPerCap,
+  wage: (c) => c.wageRatio,
+  revenue: treasury,
+  debt: (c) => c.debtPct,
+  psi: (c) => c.pol!.psi.v,
+  pop: (c) => c.pop,
+};
+
+/** No fim do mês, antes de o calendário avançar. `s.tickIndex` é o tick que acabou de rodar. */
+export function record(s: GameState) {
+  const c = s.world.countries[s.playerId], t = s.tickIndex;
+  if (!c) return;
+  s.history = s.history.filter(([h]) => h % 12 === 0 || h > t - 120);
+  s.history.push([t, ...SERIES.map((k) => VALUE[k](c))]);
+  if (t % 3 === 0) s.quarters = [...s.quarters.slice(-4), structuredClone(c)];
+}
+
+export type Explained = 'gdp' | 'wage' | 'revenue' | 'psi';
+export type DriverKey =
+  | 'harvest' | 'subsidy' | 'pop' | 'tech' | 'crafts' | 'trade'
+  | 'land' | 'customs' | 'excise' | 'legibility' | 'privilege' | 'structure' | 'boycott' | 'institutions'
+  | 'wages' | 'elites' | 'service' | 'trust' | 'shock' | 'other';
+export interface CausalDriver { key: DriverKey; delta: number }
+
+/** Troca, no país `x`, um grupo de fatores pelos valores de `b`. */
+type Swap = [DriverKey, (x: Country, b: Country) => void];
+const econ = (...ks: (keyof Country['econ'])[]) => (x: Country, b: Country) => ks.forEach((k) => (x.econ[k] = b.econ[k]));
+const rate = (k: 'land' | 'customs' | 'excise'): Swap => [k, (x, b) => (x.policy.rates[k] = b.policy.rates[k])];
+const groups = (x: Country, b: Country) => (x.pol = b.pol);
+const recompute = (s: Ctx, x: Country) => output(x, s.world.provinces[x.capital].coastal);
+
+const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: Swap[] }> = {
+  gdp: {
+    value: (s, x) => (recompute(s, x), x.gdpPerCap),
+    swaps: [['harvest', econ('harvest')], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr', 'aMan')], ['crafts', econ('hArt')], ['trade', econ('kMerc', 'merc')]],
+  },
+  wage: {
+    value: (s, x) => (recompute(s, x), x.wageRatio),
+    swaps: [['harvest', econ('harvest')], ['subsidy', (x, b) => (x.policy.subsidy = b.policy.subsidy)], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr')]],
+  },
+  revenue: {
+    value: (s, x) => TAXES.reduce((t, k) => (k === 'tithe' ? t : t + revenueOf(s, x, k)), 0),
+    swaps: [
+      rate('land'), rate('customs'), rate('excise'),
+      ['legibility', (x, b) => (x.fiscal.lAdm = b.fiscal.lAdm)],
+      ['privilege', (x, b) => (x.privest = b.privest)],
+      ['structure', (x, b) => (x.econ = b.econ)],
+      ['boycott', groups],
+      ['institutions', (x, b) => ((x.cest = b.cest), (x.axes = b.axes))],
+    ],
+  },
+  psi: {
+    value: (_, x) => {
+      const p = psiParts(x);
+      return Math.cbrt(p.mass * p.elite * p.state);
+    },
+    swaps: [
+      ['wages', (x, b) => (x.wageRatio = b.wageRatio)],
+      ['elites', (x, b) => ((x.classes = b.classes), (x.cest = b.cest), (x.privest = b.privest))],
+      ['service', (x, b) => (x.fiscal = b.fiscal)],
+      ['trust', groups],
+    ],
+  },
+};
+
+/** Parte de Ψ que não vem dos componentes: choques de crise, decreto e revolta ainda ativos. */
+const shockOf = (c: Country) => c.pol!.psi.v - Math.cbrt(c.pol!.psi.mass * c.pol!.psi.elite * c.pol!.psi.state);
+
+/**
+ * Por que o indicador mudou entre o fechamento trimestral mais antigo guardado (12 meses atrás) e o último.
+ * Parte do país antigo, troca um grupo de fatores por vez pelos valores atuais e recalcula com as funções do motor.
+ * Compara fechamentos, e não o mês corrente, porque entre trimestres as alíquotas e os grupos mudam sem a receita e Ψ
+ * serem recalculados. Devolve os 3 maiores e 'other', que fecham `total`. `now` é o país no mês corrente.
+ * shortcut: a ordem fixa das trocas afeta a divisão entre fatores que interagem; média de ordens se confundir o jogador.
+ */
+export function explain(ind: Explained, s: Ctx, quarters: Country[], now: Country): { total: number; drivers: CausalDriver[] } | null {
+  if (quarters.length < 2) return null;
+  const a = quarters[0], b = quarters[quarters.length - 1], { value, swaps } = MODEL[ind];
+  // Ψ também salta no meio do trimestre, sempre por choque direto: o total acompanha o número da tela
+  const end = ind === 'psi' ? now : b;
+  const total = VALUE[ind](end) - VALUE[ind](a);
+  const all: CausalDriver[] = [];
+  if (ind === 'psi') all.push({ key: 'shock', delta: shockOf(end) - shockOf(a) });
+  const x = structuredClone(a), to = structuredClone(b);
+  let prev = value(s, x);
+  for (const [key, swap] of swaps) {
+    swap(x, to);
+    const v = value(s, x);
+    all.push({ key, delta: v - prev });
+    prev = v;
+  }
+  const top = all.sort((p, q) => Math.abs(q.delta) - Math.abs(p.delta)).slice(0, 3).filter((d) => d.delta !== 0);
+  return { total, drivers: [...top, { key: 'other', delta: total - top.reduce((t, d) => t + d.delta, 0) }] };
+}

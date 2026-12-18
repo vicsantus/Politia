@@ -2,13 +2,18 @@
 import { FISCAL_START, LEVER, DEFAULT_RATES, TAXES } from '../content/levers.ts';
 import { range, type Rng } from '../rng.ts';
 import { available, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
-import type { Country, Tax } from '../types.ts';
+import type { Country, LeverId, Policy, Tax } from '../types.ts';
 
 const CHI: Record<Tax, number> = { land: 0.55, tithe: 0.3, customs: 0.25, excise: 0.35 };
 const GAMMA: Record<Tax, number> = { land: 1.5, tithe: 1.0, customs: 0.8, excise: 1.2 };
 export const S_C = 0.8; // consumo/PIB em 1771 (A3; valor cortado na imagem, design)
 const ETA_CAD = 25; // design: η = 2,5 do doc dá ~250 anos, contra os 20–40 do texto
 const DELTA_CAD = 0.005;
+/**
+ * Contrabando (design): a base da alfândega encolhe quando a alíquota sobe acima da inicial e cresce quando ela cai.
+ * Receita máxima em K/2 = 40%, o teto da alavanca. Sem isso, 40% rendia +47% sem custo nenhum para o jogador.
+ */
+const K_SMUGGLE = 80;
 const DEFAULT_SHARE = 0.6; // colônias e fronteiras: serviço > 60% da receita → calote automático
 /** Anos de crédito racionado depois do calote (B1: 8–15 anos; igual à trava do calote e da consolidação). */
 export const RATION_YEARS = 10;
@@ -26,7 +31,10 @@ function base(c: Country, k: Tax): number {
   switch (k) {
     case 'land': return agr * (1 - 0.6 * c.privest);
     case 'tithe': return agr;
-    case 'customs': return e.open * (1 + 0.5 * e.merc);
+    case 'customs': {
+      const r = c.policy.rates.customs, r0 = c.policy.target?.customs ?? r; // sem meta = gerador ainda calibrando: neutro
+      return (e.open * (1 + 0.5 * e.merc) * (1 - r / K_SMUGGLE)) / (1 - r0 / K_SMUGGLE);
+    }
     case 'excise': return c.demo.urban * S_C;
   }
 }
@@ -74,6 +82,18 @@ function collect(s: Ctx, c: Country) {
   sp.cadastre = c.policy.rates.cadastre;
   sp.subsidy = c.policy.subsidy ? 100 * c.demo.urban * S_C * (0.05 + Math.max(0, 1 - c.econ.harvest)) : 0;
   sp.debt = f.coupon * c.debtPct;
+}
+
+/**
+ * Orçamento previsto com outras alíquotas e subsídio, sem mudar o país. Para a tela do Tesouro.
+ * shortcut: decretos na fila (privilégio, Atos de Navegação) só entram na conta quando vigoram.
+ */
+export function forecast(s: Ctx, c: Country, rates: Partial<Policy['rates']>, subsidy: boolean): Country {
+  const x = structuredClone(c);
+  for (const [k, v] of Object.entries(rates) as [LeverId, number][]) if (available(s, c, k).ok) x.policy.rates[k] = Math.min(rateCap(c, k, LEVER[k].max), v);
+  x.policy.subsidy = subsidy;
+  collect(s, x);
+  return x;
 }
 
 /** Trimestral: arrecada, paga e financia o déficit. Nos soberanos o calote é opção da crise fiscal da Coroa (2b). */
@@ -138,9 +158,9 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
     for (const t of ['land', 'customs', 'excise'] as const) rates[t] = Math.min(rateCap(c, t, LEVER[t].max), Math.round(rates[t] * k));
   }
   collect(s, c);
-  // Tetos (terra sem cadastro, excise travada) podem deixar a receita abaixo do alvo: o serviço fica ≤ 45% da receita real,
-  // abaixo do gatilho da crise fiscal da Coroa (B1)
-  c.debtPct = Math.min(c.debtPct, Math.round((0.45 * treasury(c)) / c.fiscal.coupon));
+  // Tetos (terra sem cadastro, excise travada) podem deixar a receita abaixo do alvo: o serviço fica ≤ 40% da receita real,
+  // abaixo do gatilho de 45% da crise fiscal da Coroa (B1), com folga para o contrabando
+  c.debtPct = Math.min(c.debtPct, Math.round((0.4 * treasury(c)) / c.fiscal.coupon));
   const service = c.fiscal.coupon * c.debtPct;
   const room = treasury(c) - c.fiscal.spending.court - service;
   rates.army = Math.round(2 * Math.min(start.army[1], Math.max(start.army[0], room))) / 2;

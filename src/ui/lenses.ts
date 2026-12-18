@@ -2,12 +2,13 @@
 // Lentes categóricas de mapa usam no máximo 3 cores (limite validado para "todos os pares"); o resto vira cinza.
 import type { Geometry, World } from '../engine/types.ts';
 
-export type Lens = 'politico' | 'relevo' | 'recursos' | 'renda' | 'regime' | 'colonias';
+export type Lens = 'politico' | 'relevo' | 'recursos' | 'renda' | 'agitacao' | 'regime' | 'colonias';
 export const LENSES: { id: Lens; label: string }[] = [
   { id: 'politico', label: 'Político' },
   { id: 'relevo', label: 'Relevo' },
   { id: 'recursos', label: 'Recursos' },
   { id: 'renda', label: 'Renda' },
+  { id: 'agitacao', label: 'Agitação' },
   { id: 'regime', label: 'Regime' },
   { id: 'colonias', label: 'Colônias' },
 ];
@@ -16,6 +17,9 @@ const CAT = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '
 const NEUTRAL = '#3d4654';
 const SEQ = ['#0f4a96', '#1b64be', '#257de0', '#519ced', '#84b9f3', '#b6d5f8'];
 const INCOME_BINS = [1000, 1500, 2200, 3000, 4000];
+/** Ψ: 0,60 abre o motim e 0,72 é o limiar da revolução (crises.ts, regime.ts). */
+const PSI_BINS = [0.15, 0.3, 0.45, 0.6, 0.72];
+const PSI_LABELS = ['Calmo (< 0,15)', '0,15–0,30', '0,30–0,45', '0,45–0,60', 'Motim (0,60–0,72)', 'Revolução (≥ 0,72)'];
 
 export interface LegendItem { color: string; label: string }
 export interface LensPaint { fill: string[]; legend: LegendItem[] }
@@ -90,6 +94,14 @@ export function paint(lens: Lens, world: World, political: string[]): LensPaint 
         })),
       };
     }
+    case 'agitacao':
+      return {
+        fill: byOwner((o) => {
+          const psi = C[o].pol?.psi.v;
+          return psi === undefined ? NEUTRAL : SEQ[PSI_BINS.filter((b) => psi >= b).length];
+        }),
+        legend: [...SEQ.map((color, i) => ({ color, label: PSI_LABELS[i] })), { color: NEUTRAL, label: 'Sem política própria' }],
+      };
     case 'regime':
       return {
         fill: byOwner((o) => {

@@ -1,5 +1,6 @@
 import type { Command } from './commands.ts';
 import { applyTfp, quarterEconomy, yearEconomy } from './economy/organic.ts';
+import { record } from './explain.ts';
 import { mulberry32, normal } from './rng.ts';
 import { aiYear } from './systems/ai.ts';
 import { yearClasses } from './systems/classes.ts';
@@ -40,8 +41,10 @@ export function step(s: GameState, cmds: Command[]) {
   const coastal = (c: (typeof countries)[number]) => provinces[c.capital].coastal;
   const sov = countries.filter((c) => c.pol);
   const jan = s.month === 1, quarter = s.tickIndex % 3 === 0;
-  // 0. Escolha de crise do jogador: antes de tudo, como o Worker faz entre dois ticks (replay = partida ao vivo)
+  // 0. Jogador: a escolha de crise vem antes, como o Worker faz entre dois ticks (replay = partida ao vivo). As ordens
+  // valem antes da economia para o custo e o salário do subsídio do pão mudarem no mesmo trimestre
   for (const cmd of cmds) if (cmd.kind === 'crisisChoice') resolveCrisis(s, cmd.option);
+  for (const cmd of cmds) apply(s, cmd);
   // 1. Economia e demografia
   g.globalMetallicRatio += 0.01 * (15.5 - g.globalMetallicRatio) + 0.05 * normal(r); // ρ_mkt (economia-era0.md)
   if (jan)
@@ -50,8 +53,7 @@ export function step(s: GameState, cmds: Command[]) {
       yearEconomy(c, provinces, coastal(c), r);
     }
   if (quarter) for (const c of countries) quarterEconomy(c, coastal(c));
-  // 2. Decisões: jogador, depois a IA (janeiro)
-  for (const cmd of cmds) apply(s, cmd);
+  // 2. Decisões da IA (janeiro)
   if (jan) for (const c of sov) if (c.id !== s.playerId) aiYear(s, c, r);
   // 3. Execução estatal
   for (const c of countries) enactDue(s, c);
@@ -77,6 +79,7 @@ export function step(s: GameState, cmds: Command[]) {
     monthLeader(s, c, r);
     checkCrises(s, c, r);
   }
+  record(s);
   s.rng = r.state;
   s.tickIndex++;
   s.month++;

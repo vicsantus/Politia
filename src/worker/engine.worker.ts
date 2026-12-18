@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 // Segura o estado do jogo. O ritmo em tempo real fica aqui: o motor nunca lê relógio.
-import { enqueue, takeDue, type Command } from '../engine/commands.ts';
+import { dropStale, issue, takeDue, type Command } from '../engine/commands.ts';
+import { CRISES } from '../engine/content/crises.ts';
 import { generateGeography } from '../engine/gen/geography.ts';
 import { newGame1771 } from '../engine/gen/world1771.ts';
 import { deserialize, serialize } from '../engine/save.ts';
@@ -10,7 +11,7 @@ import type { GameState } from '../engine/types.ts';
 import { dbGet, dbPut } from './db.ts';
 import type { FromWorker, SaveMeta, SlotKey, Speed, ToWorker } from './protocol.ts';
 
-const MS_PER_MONTH = 2000; // em 1×; calibrar na Fase 2 (mini-spec 4)
+const MS_PER_MONTH = 2000; // em 1× (docs/specs/ritmo.md)
 const SLOTS: SlotKey[] = ['slot1', 'auto'];
 
 let state: GameState | null = null;
@@ -24,7 +25,15 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 const post = (m: FromWorker) => postMessage(m);
 const postClock = () =>
   state &&
-  post({ type: 'snapshot', clock: { tickIndex: state.tickIndex, year: state.year, month: state.month, running, speed }, countries: state.world.countries, events: state.events });
+  post({
+    type: 'snapshot',
+    clock: { tickIndex: state.tickIndex, year: state.year, month: state.month, running, speed },
+    countries: state.world.countries,
+    events: state.events,
+    queue,
+    history: state.history,
+    quarters: state.quarters,
+  });
 const pending = () => !!state?.world.countries[state.playerId]?.pol?.crisis;
 const postWorld = (s: GameState) =>
   post({ type: 'world', seed: s.seed, playerId: s.playerId, geometry: generateGeography(s.seed).geometry, world: s.world });
@@ -49,7 +58,7 @@ function tick() {
 async function save(slot: SlotKey) {
   if (!state) return;
   const meta: SaveMeta = { year: state.year, month: state.month, seed: state.seed, country: state.world.countries[state.playerId]?.name ?? '', savedAt: Date.now() };
-  await dbPut(slot, { meta, data: serialize(state) });
+  await dbPut(slot, { meta, data: serialize(state), queue }); // a fila tem ordens que só valem no próximo trimestre
   await listSaves();
 }
 
@@ -83,23 +92,30 @@ async function handle(m: ToWorker) {
     case 'speed':
       speed = m.speed;
       break;
-    case 'command':
-      if (!state) return;
-      if (m.body.kind !== 'crisisChoice') return void enqueue(queue, { ...m.body, tickIndex: state.tickIndex });
+    case 'command': {
+      const c = state?.world.countries[state.playerId];
+      if (!state || !c) return;
+      if (m.body.kind !== 'crisisChoice') {
+        issue(queue, m.body, state.tickIndex, c.policy.rates);
+        return void postClock(); // sem schedule(): ele reinicia o mês, e clicar em −/+ travaria o relógio
+      }
       // A escolha vale na hora, entre dois ticks (mesmo pausado): o card fecha no próximo snapshot
+      const before = { ...c.policy.rates }, bread = !!c.pol?.crisis && !!CRISES[c.pol.crisis.id].options[m.body.option]?.bread;
       if (!resolveCrisis(state, m.body.option)) return;
+      queue = dropStale(queue, before, c.policy.rates, bread);
       running = wasRunning && !pending();
       wasRunning = false;
       break;
+    }
     case 'save':
       await save('slot1');
       return;
     case 'load': {
-      const v = await dbGet<{ data: string }>(m.slot);
+      const v = await dbGet<{ data: string; queue?: Command[] }>(m.slot);
       if (!v) return post({ type: 'error', message: 'Nenhum jogo salvo nesse espaço.' });
       running = wasRunning = false; // save com crise pendente começa pausado e não retoma sozinho
-      queue = [];
       state = deserialize(v.data);
+      queue = v.queue ?? []; // saves da 2b não tinham fila
       postWorld(state);
       break;
     }

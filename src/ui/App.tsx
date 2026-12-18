@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameEvent, Geometry, World } from '../engine/types.ts';
-import type { Clock, FromWorker, SaveMeta, SlotKey, Speed, ToWorker } from '../worker/protocol.ts';
+import type { Clock, FromWorker, PlayerData, SaveMeta, SlotKey, Speed, ToWorker } from '../worker/protocol.ts';
 import { CountryCard } from './CountryCard.tsx';
 import { CrisisCard } from './CrisisCard.tsx';
-import { EventFeed } from './EventFeed.tsx';
 import { LENSES, paint, politicalColors, type Lens } from './lenses.ts';
 import { WorldMap } from './Map.tsx';
-import { ARCH, fmtDate } from './text.ts';
+import { PlayerPanel, type Tab } from './PlayerPanel.tsx';
+import { ARCH, eventText, fmtDate, NEWS } from './text.ts';
 
 const SPEEDS: Speed[] = [1, 2, 4, 8];
 const randomSeed = () => Math.floor(Math.random() * 1e9);
@@ -20,12 +20,20 @@ export function App() {
   const [playerId, setPlayerId] = useState(-1);
   const [clock, setClock] = useState<Clock | null>(null);
   const [events, setEvents] = useState<GameEvent[]>([]);
+  const [mine, setMine] = useState<PlayerData>({ queue: [], history: [], quarters: [] });
+  const [tab, setTab] = useState<Tab>('pais');
+  const [news, setNews] = useState<GameEvent[]>([]); // aviso na tela
   const [saves, setSaves] = useState<Partial<Record<SlotKey, SaveMeta>>>({});
   const [selected, setSelected] = useState(-1);
   const [lens, setLens] = useState<Lens>('politico');
   const [seedText, setSeedText] = useState('');
   const [error, setError] = useState('');
   const [sheetOpen, setSheetOpen] = useState(true);
+
+  const me = useRef(-1);
+  me.current = playerId;
+  const side = useRef<HTMLElement>(null);
+  const seen = useRef(Infinity); // 1º tick ainda não avisado; Infinity = mundo recém-carregado, nada a avisar
 
   const send = (m: ToWorker) => worker.current?.postMessage(m);
   const newGame = (seed: number) => {
@@ -44,9 +52,15 @@ export function App() {
         setPlayerId(m.playerId);
         setSelected(m.playerId);
         setError('');
+        setNews([]);
+        seen.current = Infinity;
       } else if (m.type === 'snapshot') {
         setClock(m.clock);
         setEvents(m.events);
+        setMine({ queue: m.queue, history: m.history, quarters: m.quarters });
+        const fresh = m.events.filter((e) => e.t >= seen.current && e.c === me.current && NEWS.includes(e.kind));
+        if (fresh.length) setNews(fresh);
+        seen.current = m.clock.tickIndex;
         setData((d) => d && { ...d, world: { ...d.world, countries: m.countries } });
       }
       else if (m.type === 'saves') setSaves(m.saves);
@@ -59,9 +73,16 @@ export function App() {
     return () => w.terminate();
   }, []);
 
+  useEffect(() => {
+    if (!news.length) return;
+    const t = setTimeout(() => setNews([]), 6000);
+    return () => clearTimeout(t);
+  }, [news]);
+
   const inGame = playerId >= 0;
   const player = inGame ? data?.world.countries[playerId] : undefined;
   const crisis = player?.pol?.crisis ?? null;
+  const foreign = selected >= 0 && selected !== playerId; // tocar no mar (−1) volta ao painel do jogador
 
   // Atalhos: espaço pausa/continua; 1–4 escolhem a velocidade
   useEffect(() => {
@@ -123,6 +144,11 @@ export function App() {
                 </button>
               ))}
             </div>
+            <div className="notice" role="status">
+              {news.map((e, i) => (
+                <p key={i}>{eventText(e, data.world.countries[e.c].name)}</p>
+              ))}
+            </div>
             {legend.length > 0 && (
               <ul className="legend">
                 {legend.map((l) => (
@@ -138,7 +164,7 @@ export function App() {
           <p className="loading">Gerando o mundo…</p>
         )}
 
-        <aside className={`side ${sheetOpen ? 'open' : ''}`}>
+        <aside ref={side} className={`side ${sheetOpen ? 'open' : ''}`}>
           <button className="sheet-handle" onClick={() => setSheetOpen((o) => !o)} aria-expanded={sheetOpen}>
             {sheetOpen ? 'Recolher painel' : 'Abrir painel'}
           </button>
@@ -205,9 +231,17 @@ export function App() {
               </div>
             </section>
           )}
-          {data && selected >= 0 && <CountryCard world={data.world} id={selected} year={clock?.year} />}
-          {inGame && data && <EventFeed world={data.world} events={events} playerId={playerId} />}
-          {inGame && data && selected !== playerId && (
+          {data && player && clock && !foreign && (
+            <PlayerPanel
+              view={{ world: data.world, clock, c: player, data: mine }}
+              events={events}
+              tab={tab}
+              onTab={(t) => (setTab(t), side.current?.scrollTo(0, 0))}
+              onOrder={(body) => send({ type: 'command', body })}
+            />
+          )}
+          {data && foreign && <CountryCard world={data.world} id={selected} year={clock?.year} />}
+          {inGame && data && foreign && (
             <button className="wide" onClick={() => setSelected(playerId)}>
               Voltar para {data.world.countries[playerId].name}
             </button>

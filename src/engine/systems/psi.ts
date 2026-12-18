@@ -9,9 +9,9 @@ const YOUTH = 1;
 const K_MASS = 0.6, K_ELITE = 0.7, K_STATE = 3; // calibrados nas âncoras de psi.md (França 1788, Grã-Bretanha, mediana de 1771)
 const clip = (v: number) => Math.min(1, Math.max(0, v));
 
-/** Trimestral. Ψ = (MMP·EMP·SFD)^(1/3) + choque; a média geométrica mantém o "precisa dos três". */
-export function updatePsi(c: Country) {
-  const p = c.pol!, m = signals(c);
+/** Componentes de Ψ (MMP, EMP, SFD), sem mudar o país. */
+export function psiParts(c: Country): { mass: number; elite: number; state: number } {
+  const m = signals(c);
   const wr = 0.5 + (3.5 * m.wage) / 100;
   const bump = (g: 'SIN' | 'IE' | 'IR') => (sabot(c, g) ? 0.1 : 0);
   // MMP: salário inverso × urbanização × coorte jovem (doc 5)
@@ -23,6 +23,12 @@ export function updatePsi(c: Country) {
   // 0,75 (grupos satisfeitos) e 1 com 0,25 (todos radicalizados)
   const distrust = clip((0.75 - trust(c)) / 0.5);
   const state = clip(K_STATE * (m.fiscalStress / 100) * distrust + bump('IR'));
+  return { mass, elite, state };
+}
+
+/** Trimestral. Ψ = (MMP·EMP·SFD)^(1/3) + choque; a média geométrica mantém o "precisa dos três". */
+export function updatePsi(c: Country) {
+  const p = c.pol!, { mass, elite, state } = psiParts(c);
   p.psi.v = clip(Math.cbrt(mass * elite * state) + p.psi.shock);
   p.psi.mass = mass;
   p.psi.elite = elite;

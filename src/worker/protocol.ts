@@ -1,4 +1,4 @@
-import type { CommandBody } from '../engine/commands.ts';
+import type { Command, CommandBody } from '../engine/commands.ts';
 import type { Country, GameEvent, Geometry, World } from '../engine/types.ts';
 
 export type Speed = 1 | 2 | 4 | 8;
@@ -18,8 +18,12 @@ export type ToWorker =
 
 export interface Clock { tickIndex: number; year: number; month: number; running: boolean; speed: Speed }
 
+/** Só do país do jogador: ordens que ainda não valem, histórico e fechamentos trimestrais (explain.ts). */
+export interface PlayerData { queue: Command[]; history: number[][]; quarters: Country[] }
+
 export type FromWorker =
   | { type: 'world'; seed: number; playerId: number; geometry: Geometry; world: World }
-  | { type: 'snapshot'; clock: Clock; countries: Country[]; events: GameEvent[] } // a cada tick; províncias só mudam com 'world'
+  // a cada tick e a cada ordem; províncias só mudam com 'world'
+  | ({ type: 'snapshot'; clock: Clock; countries: Country[]; events: GameEvent[] } & PlayerData)
   | { type: 'saves'; saves: Partial<Record<SlotKey, SaveMeta>> }
   | { type: 'error'; message: string };

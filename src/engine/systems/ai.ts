@@ -8,7 +8,7 @@ import type { Country, CrisisId, GameState, GroupId, LeverId, Tax } from '../typ
 import { optionLoy, optionOk } from './crises.ts';
 import { FA_CRIT, strongest } from './groups.ts';
 import { decree, setLever } from './policy.ts';
-import { leak, rationed, spending, treasury } from './state.ts';
+import { rationed, revenueOf, spending, treasury } from './state.ts';
 
 /** Chance anual de fundar o banco central quando ele está liberado (design; calibra o BC% do D1). */
 const P_BANK = 0.007;
@@ -22,10 +22,12 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
   const svc = m.fiscalStress / 100, deficit = spending(c) - treasury(c);
   // Sem crédito não há soldo extra: o exército só desce enquanto o crédito estiver racionado (state.ts)
   const move = (k: LeverId, dir: number) => !(k === 'army' && dir > 0 && rationed(s, c)) && setLever(s, c, k, rates[k] + dir * LEVER[k].step);
-  // 3. Correção fiscal: o tributo de menor vazamento ainda abaixo do teto; senão, corta o exército
+  /** Receita a mais com +1 p.p.: desconta vazamento, base e contrabando. */
+  const gain = (k: Tax) => revenueOf(s, { ...c, policy: { ...c.policy, rates: { ...rates, [k]: rates[k] + 1 } } }, k) - revenueOf(s, c, k);
+  // 3. Correção fiscal: o tributo que mais rende ainda abaixo do teto; senão, corta o exército
   if (svc > 0.35 || deficit > 2) {
     const room = (['land', 'customs', 'excise'] as Tax[]).filter((k) => available(s, c, k).ok && rates[k] + 1 <= rateCap(c, k, LEVER[k].max));
-    if (room.length) move(room.reduce((a, b) => (leak(c, b) < leak(c, a) ? b : a)), 1);
+    if (room.length) move(room.reduce((a, b) => (gain(b) > gain(a) ? b : a)), 1);
     else if (g.FA.loy >= FA_CRIT && rates.army > FISCAL_START[c.archetype].army[0]) move('army', -1);
   } else {
     // 1–2. Rumo ao alvo, 1 passo por ano; só desce com folga fiscal

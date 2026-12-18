@@ -35,7 +35,7 @@ Na B5.1, o Império Marítimo nasce com dívida de 60–160% do PIB e a Cidade-E
 |---|---|---|---|
 | Tipo França 1788 | WR 1, Urb 0,11, Lit 0,35, $\pi_4$ 0,10, $C_{\text{est}}$ 0,45, Priv 0,7, serviço 50%, lealdades 0,45 | 0,82 | 0,75–0,85 |
 | Tipo Grã-Bretanha | WR 3, Urb 0,20, Lit 0,50, $\pi_4$ 0,15, $C_{\text{est}}$ 0,50, Priv 0,34, serviço 20%, lealdades 0,55 | 0,34 | < 0,40 |
-| Soberano mediano em 1771 | gerador, 50 sementes | 0,42 | 0,35–0,50 |
+| Soberano mediano em 1771 | gerador, 50 sementes | 0,41 | 0,35–0,50 |
 
 As duas primeiras estão em `test/politics.test.ts`; a terceira também (10 sementes) e no `tools/sim.ts --verbose`. A mediana de 1771 era 0,47 até a correção da excise fantasma: 78% dos soberanos nasciam com o SIN sabotando (MMP +0,10); hoje nenhum grupo nasce abaixo de 0,30.
 

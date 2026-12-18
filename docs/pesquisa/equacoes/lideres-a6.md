@@ -71,9 +71,9 @@ O `tools/sim.ts --verbose` mede o reinado médio por linha como tempo exposto / 
 
 | Linha | Motor | Doc (média) | Faixa ±30% |
 |---|---|---|---|
-| Primogenitura | 16,9 anos | 21,6 | 15,1–28,1 |
-| Eletiva | 10,9 anos | 9,1–12,4 | ok |
-| República Oligárquica | 5,1 anos | 4,5–6,0 | ok |
-| Personalista (Império Bonapartista) | 13,9 anos (13 saídas) | 8,0–11,0 | amostra pequena |
+| Primogenitura | 16,3 anos | 21,6 | 15,1–28,1 |
+| Eletiva | 11,0 anos | 9,1–12,4 | ok |
+| República Oligárquica | 5,0 anos | 4,5–6,0 | ok |
+| Personalista (Império Bonapartista) | 13,5 anos (7 saídas) | 8,0–11,0 | amostra pequena |
 
 A primogenitura fica no limite de baixo: os líderes de 1771 nascem com 25–60 anos (já no meio do reinado) e o herdeiro contestado multiplica o golpe por 5.

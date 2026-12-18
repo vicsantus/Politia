@@ -1,4 +1,4 @@
-import type { DecreeId, LeverId } from './types.ts';
+import type { DecreeId, LeverId, Policy } from './types.ts';
 
 /** Ações do jogador. Agem sobre `playerId`; a IA usa as mesmas regras direto no tick. */
 export type CommandBody =
@@ -13,6 +13,30 @@ export function enqueue(queue: Command[], cmd: Command) {
   let i = queue.length;
   while (i > 0 && queue[i - 1].tickIndex > cmd.tickIndex) i--;
   queue.splice(i, 0, cmd);
+}
+
+/** Imposto, gasto e subsídio do pão só mudam no trimestre, junto com a arrecadação: não dá para oscilar entre dois pagamentos. */
+const quarterly = (b: CommandBody) => b.kind === 'setLever' || (b.kind === 'decree' && b.id === 'breadSubsidy');
+const sameOrder = (a: CommandBody, b: CommandBody) =>
+  (a.kind === 'setLever' && b.kind === 'setLever' && a.lever === b.lever) || (a.kind === 'decree' && b.kind === 'decree' && a.id === b.id);
+
+/**
+ * Ordem do jogador. Substitui a da mesma alavanca; voltar ao valor vigente ou repetir o decreto na fila cancela.
+ * `rates` são as alíquotas em vigor.
+ */
+export function issue(queue: Command[], body: CommandBody, tick: number, rates: Policy['rates']) {
+  const i = queue.findIndex((q) => sameOrder(q, body));
+  if (i >= 0) queue.splice(i, 1);
+  if (body.kind === 'setLever' ? body.value === rates[body.lever] : i >= 0) return;
+  enqueue(queue, { ...body, tickIndex: quarterly(body) ? Math.ceil(tick / 3) * 3 : tick });
+}
+
+/**
+ * Depois de uma escolha de crise: descarta as ordens que desfariam a escolha, ou seja, alavancas que ela mudou e o
+ * liga/desliga do subsídio quando ela o ligou (`bread`), mesmo que já estivesse ligado.
+ */
+export function dropStale(queue: Command[], before: Policy['rates'], after: Policy['rates'], bread: boolean): Command[] {
+  return queue.filter((q) => !(q.kind === 'setLever' && before[q.lever] !== after[q.lever]) && !(bread && q.kind === 'decree' && q.id === 'breadSubsidy'));
 }
 
 /** Remove e devolve os comandos com tickIndex <= tick. */

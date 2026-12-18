@@ -43,6 +43,7 @@ function applyOption(s: GameState, c: Country, id: CrisisId, k: number) {
   if (o.psi) psiShock(c, o.psi);
   if (o.debt) c.debtPct += o.debt;
   if (o.decree) decree(s, c, o.decree);
+  if (o.bread) c.policy.subsidy = true;
   o.act?.(s, c);
   if (CRISES[id].cooldown) p.cooldown[id] = s.tickIndex + CRISES[id].cooldown;
   logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id, option: k }, c.id === s.playerId);

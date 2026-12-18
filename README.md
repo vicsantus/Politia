@@ -13,6 +13,15 @@ npm run build && npm run preview      # build de produção com service worker
 npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politica/ local)
 ```
 
+## Como jogar
+
+1. Escolha a semente e um país soberano, e aperte ▶ (ou espaço). As teclas `1` a `4` mudam a velocidade.
+2. Na aba **Tesouro**, use −/+ e os decretos. Impostos e gastos valem no próximo trimestre, e a coluna "Previsto" mostra o efeito antes.
+3. Toque num indicador ou num grupo para ver o porquê: as causas dos últimos 12 meses ou o que forma a lealdade.
+4. Uma crise pausa o jogo até você escolher uma opção.
+
+## Código
+
 - Motor: `src/engine/` (TypeScript puro, sem DOM, determinístico por semente).
 - Worker: `src/worker/` (ritmo em tempo real, saves no IndexedDB).
 - UI: `src/ui/` (React, mapa SVG).

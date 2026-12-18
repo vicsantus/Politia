@@ -1,4 +1,7 @@
-import type { Archetype, ColonyType, CrisisId, Currency, GameEvent, GroupId } from '../engine/types.ts';
+import { DECREE } from '../engine/content/levers.ts';
+import type { DriverKey, Series } from '../engine/explain.ts';
+import type { TermKey } from '../engine/systems/groups.ts';
+import type { Archetype, ColonyType, CrisisId, Currency, DecreeId, EventKind, GameEvent, GroupId, LeverId } from '../engine/types.ts';
 
 export const ARCH: Record<Archetype, string> = {
   maritimo: 'Império Marítimo',
@@ -48,7 +51,7 @@ export const GROUP: Record<GroupId, string> = {
 };
 
 const pct = (v: number) => `${fmt(v)}%`;
-const n2 = (v: number) => fmt(v, 2);
+export const n2 = (v: number) => fmt(v, 2);
 type Trigger = Record<string, number>;
 
 /** Nome, causa (com os valores do gatilho) e rótulo de cada opção, na ordem de content/crises.ts. */
@@ -124,5 +127,89 @@ export function eventText(e: GameEvent, country: string): string {
     case 'revolution': return `${country}: revolução! ${e.leader} lidera a nova república.`;
     case 'bonaparte': return `${country}: golpe bonapartista; ${e.leader} se faz imperador.`;
     case 'consolidated': return `${country}: a república revolucionária se consolida.`;
+    case 'decree': return `${country}: entra em vigor o decreto “${DECREE[e.decree!].label}”.`;
   }
 }
+
+// Fase 2c: indicadores, causas, alavancas e decretos
+
+/** Número com sinal (menos tipográfico, como nos botões). */
+export const signed = (v: number, digits = 0) => `${v < 0 ? '−' : '+'}${fmt(Math.abs(v), digits)}`;
+
+export const INDICATOR: Record<Series, { label: string; value: (v: number) => string; digits: number; unit: string }> = {
+  gdp: { label: 'PIB per capita', value: (v) => `US$ ${fmt(v)}`, digits: 0, unit: 'US$' },
+  wage: { label: 'Salário / cesta básica', value: (v) => `${n2(v)}×`, digits: 2, unit: 'cesta' },
+  revenue: { label: 'Receita do Tesouro', value: (v) => `${fmt(v, 1)}% do PIB`, digits: 2, unit: 'p.p. do PIB' },
+  debt: { label: 'Dívida pública', value: (v) => `${fmt(v)}% do PIB`, digits: 0, unit: 'p.p. do PIB' },
+  psi: { label: 'Stress político (Ψ)', value: n2, digits: 2, unit: '' },
+  pop: { label: 'População', value: (v) => `${fmt(v, 1)} mi`, digits: 1, unit: 'mi' },
+};
+
+/** Causas da variação de um indicador (engine/explain.ts). */
+export const DRIVER: Record<DriverKey, string> = {
+  harvest: 'Safra',
+  subsidy: 'Subsídio do pão',
+  pop: 'População na mesma terra',
+  tech: 'Produtividade (técnica e governante)',
+  crafts: 'Ofícios e guildas',
+  trade: 'Capital mercantil e proteção',
+  land: 'Alíquota da terra',
+  customs: 'Alíquota da alfândega (com contrabando)',
+  excise: 'Alíquota da excise',
+  legibility: 'Legibilidade administrativa',
+  privilege: 'Privilégio estamental',
+  structure: 'Composição da economia',
+  boycott: 'Boicote da elite agrária',
+  institutions: 'Instituições do Estado',
+  wages: 'Salários das massas',
+  elites: 'Disputa das elites por cargos',
+  service: 'Peso dos juros na receita',
+  trust: 'Lealdade dos grupos',
+  shock: 'Choques de crises e revoltas',
+  other: 'Outros',
+};
+
+/** Termos da meta de lealdade (engine/systems/groups.ts). */
+export const TERM: Record<TermKey, string> = {
+  coalition: 'Está na coalizão no poder',
+  base: 'Fora da coalizão',
+  army: 'Tamanho do exército',
+  default: 'Calote recente',
+  service: 'Juros acima de 45% da receita',
+  arrears: 'Soldos atrasados',
+  protection: 'Proteção comercial',
+  centralBank: 'Banco central',
+  privilege: 'Privilégio estamental',
+  guilds: 'Guildas',
+  subsidy: 'Subsídio do pão',
+  excise: 'Excise sobre o consumo',
+  wage: 'Salário abaixo da cesta básica',
+  land: 'Imposto sobre a terra',
+  revenue: 'Receita do Tesouro',
+  cadastre: 'Obra do cadastro',
+  tithe: 'Dízimo',
+  clergy: 'Tutela clerical',
+  liberty: 'Liberdades',
+};
+
+export const LEVER_HINT: Record<LeverId, string> = {
+  land: 'Subir irrita a elite agrária. O privilégio estamental encolhe a base.',
+  tithe: 'Não entra no Tesouro. Baixar irrita a Igreja.',
+  customs: 'Quanto mais alta, mais contrabando: a receita para de crescer perto de 40%.',
+  excise: 'Subir irrita os trabalhadores urbanos.',
+  army: 'Baixar irrita as Forças Armadas. Com lealdade abaixo de 0,45, a repressão falha.',
+  cadastre: 'Agrada a burocracia e melhora a arrecadação aos poucos. Acima de 0,40 de cadastro, a terra passa de 5%.',
+};
+
+export const DECREE_EFFECT: Record<DecreeId, string> = {
+  consolidateDebt: 'Legislativo +0,20 e juro de dívida nova 2 p.p. menor.',
+  centralBank: 'Mais crédito bancário, que sustenta a credibilidade.',
+  abolishGuilds: 'Guildas −0,50: a indústria avança mais rápido.',
+  protectGuilds: 'Guildas +0,20: mais ofícios, menos inovação.',
+  navigationActs: 'Proteção +0,30 e monopólio da companhia +0,20: mais alfândega, com risco de quebra da companhia.',
+  taxPrivileged: 'Privilégio −0,40: a base do imposto sobre a terra cresce.',
+  breadSubsidy: 'Agrada os trabalhadores urbanos, amortece a quebra de safra e reduz a fome.',
+};
+
+/** Acontecimentos do país do jogador que viram aviso na tela, sem pausar. As crises já abrem um card. */
+export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree'];

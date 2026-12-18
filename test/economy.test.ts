@@ -73,7 +73,7 @@ describe('economia orgânica (2a)', () => {
     expect(serialize(a)).not.toBe(serialize(play(9, [], 36)));
   });
 
-  it.each([1, 2])('migração v%i→v4 regenera em 1771-01 e volta à escolha de país', (v) => {
+  it.each([1, 2])('migração v%i→v5 regenera em 1771-01 e volta à escolha de país', (v) => {
     const s = migrate({ schemaVersion: v, seed: 77, playerId: 4, year: 1790, month: 6, tickIndex: 228, world: {} });
     expect([s.year, s.month, s.tickIndex, s.playerId]).toEqual([1771, 1, 0, -1]);
     expect(s.world.countries[0].fiscal).toBeDefined();

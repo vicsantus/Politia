@@ -1,7 +1,8 @@
 // v2: geografia com margem de mar; saves v1 apontam para polígonos que não existem mais
 // v3: economia orgânica, tesouro, classes e eixos de regime (Fase 2a)
 // v4: líder, grupos, Ψ, crises e eventos (Fase 2b)
-export const SCHEMA_VERSION = 4;
+// v5: histórico e fechamentos trimestrais do país do jogador (Fase 2c)
+export const SCHEMA_VERSION = 5;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
@@ -61,8 +62,8 @@ export interface Politics {
   revSince: number; // tickIndex da 1789; −1 = nenhuma janela bonapartista
 }
 
-export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated';
-export interface GameEvent { t: number; c: number; kind: EventKind; crisis?: CrisisId; option?: number; leader?: string; old?: string; reign?: number }
+export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree';
+export interface GameEvent { t: number; c: number; kind: EventKind; decree?: DecreeId; crisis?: CrisisId; option?: number; leader?: string; old?: string; reign?: number }
 
 /** Vetor contínuo de 9 eixos (doc 2, Tabela B3.1), todos 0–1. */
 export interface Axes { pol: number; lib: number; leg: number; pers: number; mil: number; part: number; cler: number; olig: number; her: number }
@@ -169,6 +170,9 @@ export interface GameState {
   playerId: number; // -1 enquanto o jogador não escolheu
   world: World;
   events: GameEvent[]; // ring buffer dos últimos 50
+  // Só do país do jogador (explain.ts)
+  history: number[][]; // linhas [tick, ...SERIES]: mensais nos últimos 120 meses, só janeiros antes disso
+  quarters: Country[]; // cópias do país nos últimos 5 fechamentos trimestrais, da mais antiga à atual
 }
 
 /** Geometria fixa do mapa. Recalculada pela semente; não vai para o save. */

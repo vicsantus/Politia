@@ -80,7 +80,26 @@ O calote de um soberano raciona o crédito por **10 anos** (meio da faixa de 8�
 Sem isso, impérios continentais e reinos agrários caíam numa armadilha: terra travada em 5% sem cadastro, excise travada, exército no piso e $r_{\text{sov}}$ de ~12,5% depois do calote. O déficit era só de juros, a dívida virava bola de neve e a crise fiscal da Coroa reabria a cada fim de cooldown (3,5 por soberano em 50 anos; um país chegava a 30).
 
 - shortcut: colônias e fronteiras seguem com o calote automático, sem racionamento, até decidirem (Fase 5).
-- shortcut: sob racionamento, cadastro e subsídio do pão entregam 100% do efeito, e a BUR não sente os atrasos além do termo de 2 anos pós-calote. Validar na 2c se isso vira exploit do jogador.
+- shortcut: sob racionamento, cadastro e subsídio do pão entregam 100% do efeito, e a BUR não sente os atrasos além do termo de 2 anos pós-calote. Validado na 2c: não é exploit. Um jogador com cadastro e pão sempre no máximo, dando calote sempre que pode, tem 9,7 crises fiscais em 50 anos (a IA tem 1,5) e sofre a 1789 em 20% das partidas.
+
+### Contrabando (2c, design)
+
+Subir a alfândega não tinha custo: a 40%, o jogador arrecadava 11,2% do PIB contra 7,6% da IA, com menos crises fiscais (0,31 contra 1,54). Irritar o GC não resolvia. Agora a base da alfândega encolhe quando a alíquota $\tau$ passa da inicial $\tau_0$ e cresce quando ela cai:
+
+$$\text{Base}_{\text{alf}} = \text{open}\cdot(1 + 0{,}5\,Merc)\cdot\frac{1 - \tau/80}{1 - \tau_0/80}$$
+
+- Em $\tau_0$ o fator é 1, então o gerador e os saves antigos não mudam.
+- A receita máxima fica em $\tau = 40\%$, o teto da alavanca.
+- Origem: o doc 9 (B1) cita retaliação e insumos mais caros como efeito de 2ª ordem das tarifas, sem número. A retaliação entra com a diplomacia da Fase 5.
+
+| Força (sim, 50 sementes) | Crise fiscal | 1789 | Jogador a 40%: receita / crise fiscal |
+|---|---|---|---|
+| Sem contrabando | 1,47 | 28% | 11,2 / 0,31 |
+| 100 | 1,42 | 38% | 9,2 / 0,58 |
+| **80** | **1,47** | **32%** | **8,6 / 0,91** |
+| 70 | 1,64 (fora do alvo) | 42% | 8,2 / 1,18 |
+
+A 40% ainda sobra uma vantagem de 14% de receita sobre a IA. Duas mudanças acompanham o contrabando: a IA escolhe o tributo pela receita marginal (`ia-minima.md`), e o serviço inicial da dívida cai de 45% para 40% da receita. Sem elas, a crise fiscal subia para 2,2 por soberano (medido com força 100).
 
 ## Gastos (design, Politia)
 
@@ -91,6 +110,6 @@ Sem isso, impérios continentais e reinos agrários caíam numa armadilha: terra
 | Serviço da dívida | $i_{\text{eff}} \cdot d$ (ver `economia-era0.md`) |
 | Subsídio do pão | $\text{urb}\cdot s_C\cdot Y\cdot(0{,}05 + \max(0, 1 - h))$ |
 
-A receita-alvo do gerador por arquétipo é design: Marítimo 10–13%, Cidade-Estado 10–14%, Continental 6–9%, Agrário 5–8%, Colônia 3–5% e Fronteira 0%. Âncora: Tabela D1.1, avançados 1771 = 8–12% [6–15%]. Países endividados nascem com receita maior: alvo $= \max(\text{faixa},\ \min(14\%,\ \text{serviço}/0{,}5))$. Se nem assim o serviço couber, a dívida inicial é cortada até o serviço ficar ≤ 50% da receita-alvo, abaixo do calote automático (60%). Na 2b, depois de escalar as alíquotas, a dívida é cortada de novo até o serviço ficar ≤ 45% da receita **real**: os tetos (terra a 5% sem cadastro, excise travada) deixavam países nascendo com serviço de 80–100% e crise fiscal no primeiro mês. As Fronteiras não têm Tesouro nem gasto de corte.
+A receita-alvo do gerador por arquétipo é design: Marítimo 10–13%, Cidade-Estado 10–14%, Continental 6–9%, Agrário 5–8%, Colônia 3–5% e Fronteira 0%. Âncora: Tabela D1.1, avançados 1771 = 8–12% [6–15%]. Países endividados nascem com receita maior: alvo $= \max(\text{faixa},\ \min(14\%,\ \text{serviço}/0{,}5))$. Se nem assim o serviço couber, a dívida inicial é cortada até o serviço ficar ≤ 50% da receita-alvo, abaixo do calote automático (60%). Na 2b, depois de escalar as alíquotas, a dívida é cortada de novo até o serviço ficar ≤ 40% da receita **real** (45% na 2b): os tetos (terra a 5% sem cadastro, excise travada) deixavam países nascendo com serviço de 80–100% e crise fiscal no primeiro mês. As Fronteiras não têm Tesouro nem gasto de corte.
 
 Tributo travado (`available` falso) nasce com alíquota **0**, em `policy.rates` e em `policy.target`. Antes ele nascia com a alíquota do arquétipo escalada: não arrecadava (`revenueOf` devolve 0), mas pesava na meta dos grupos (78% dos soberanos nasciam com o SIN sabotando por uma excise que não era cobrada) e, ao destravar, a receita saltava de 0 para a alíquota cheia. Hoje o tributo destrava em 0 e só sobe pela correção fiscal (IA) ou pelo jogador. shortcut: saves migrados da v3 mantêm as alíquotas antigas; os grupos leem só a alíquota efetiva (`grupos.md`).
