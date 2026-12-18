@@ -1,5 +1,6 @@
-// PolicyUnlockGraph da Era 0 (doc 9 A1 + Anexo 1). Limiares cortados nas imagens do doc são design:
+// PolicyUnlockGraph das Eras 0 a 2 (doc 9 A1, B2 + Anexo 1). Limiares cortados nas imagens do doc são design:
 // docs/pesquisa/equacoes/fiscal-a1.md.
+import { THETA2 } from './economy/organic.ts';
 import type { Country, DecreeId, GameState, GroupId, LeverId } from './types.ts';
 
 export interface Unlock { ok: boolean; falta: string[] }
@@ -18,6 +19,7 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
     case 'land':
     case 'customs':
     case 'cadastre':
+    case 'canals':
       cest();
       break;
     case 'tithe':
@@ -56,6 +58,17 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       need(f, c.privest > 0, 'privilégio estamental existente');
       break;
     case 'breadSubsidy':
+      break;
+    case 'patents':
+      need(f, !c.econ.patents, 'lei ainda não promulgada');
+      need(f, c.axes.lib >= 0.2, 'liberdades ≥ 0,20');
+      need(f, c.demo.literacy > 0.15, 'alfabetização > 15%');
+      break;
+    case 'infantIndustry':
+      need(f, !c.econ.infant, 'ainda não promulgada');
+      need(f, c.econ.theta < THETA2, 'indústria abaixo de 22%');
+      need(f, c.econ.bFin > 0.3, 'profundidade bancária > 0,30');
+      need(f, s.world.countries.some((o) => o.econ.theta >= 0.1 && o.econ.theta > c.econ.theta), 'um país à frente com indústria ≥ 10%');
       break;
   }
   return { ok: f.length === 0, falta: f };

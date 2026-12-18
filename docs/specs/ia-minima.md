@@ -1,4 +1,4 @@
-# Mini-spec — IA mínima dos países (Fase 2)
+# Mini-spec — IA mínima dos países (Fases 2 e 3a)
 
 PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Esta é a versão mínima, antes da Fase 2. A completa (alianças, guerra, colônias, blocos) vem antes da Fase 5.
 
@@ -29,10 +29,16 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
    - consolidar a dívida, se o serviço passar de 30% da receita;
    - banco central, com dívida consolidada e $B_{\text{fin}} > 0{,}40$, com chance de 0,7% por ano (design: calibra o indicador de bancos centrais do D1 em 1800 e 1820);
    - cadastro: sobe $I_{\text{cad}}$ até 0,3% do PIB se $K_{\text{cad}} < 0{,}40$ e houver superávit. Com a terra no teto de 5% sem cadastro, sobe até 0,6% mesmo com déficit: é a reforma que destrava o imposto sobre a terra (A1).
-   - Nunca abole guildas nem tributa nobreza e clero na Fase 2. Isso fica para a IA ideológica da Fase 4.
+   - Nunca tributa nobreza e clero por conta própria. Isso fica para a IA ideológica da Fase 4. Só abole guildas no caso da regra 8.
 7. **Crises.** Entre as opções destravadas, escolhe a de menor custo de lealdade para o grupo de maior peso da coalizão dominante (B3.1). O custo inclui o choque do decreto que a opção promulga. Desempata pelo `rng`.
    - Na crise fiscal da Coroa, a nota soma o alívio do serviço (calote +0,5; tributar os privilegiados +0,2; antecipações −0,1).
    - Com serviço > 55%, as antecipações saem da lista: sem isso, um Absolutismo com a elite agrária dominante fugiria sempre do custo dela e cairia numa espiral de cupom.
+8. **Indústria (3a, `industria-b2.md`).** Em janeiro, depois das regras 1 a 6. Só aposta quem já tem IRR acima da metade da barreira:
+   - promulga a lei de patentes assim que ela destrava;
+   - sobe os canais 1 passo por ano até 2% do PIB, com serviço < 30% da receita, sem déficit, com crédito e com carvão acessível < 1;
+   - corta os canais 1 passo por ano com serviço > 35%, déficit > 2% do PIB, crédito racionado ou malha cheia. É o primeiro gasto a cair no aperto.
+
+   Para todos: abole as guildas acima de 0,60 se só elas seguram a decolagem (sem elas o IRR passaria da barreira), e promulga a indústria nascente quando ela destrava.
 
 ## Fora do escopo
 

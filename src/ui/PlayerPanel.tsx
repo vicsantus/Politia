@@ -3,12 +3,13 @@ import { GROUPS, target, terms } from '../engine/systems/groups.ts';
 import type { GameEvent } from '../engine/types.ts';
 import { CountryCard } from './CountryCard.tsx';
 import { EventFeed } from './EventFeed.tsx';
+import { Industry } from './Industry.tsx';
 import { Causes, Indicator, type PlayerView } from './Indicator.tsx';
 import { fmt, GROUP, HEIR, n2, TERM, TITLE } from './text.ts';
 import { Treasury } from './Treasury.tsx';
 
-export type Tab = 'pais' | 'tesouro' | 'politica' | 'eventos';
-const TABS: [Tab, string][] = [['pais', 'País'], ['tesouro', 'Tesouro'], ['politica', 'Política'], ['eventos', 'Eventos']];
+export type Tab = 'pais' | 'tesouro' | 'industria' | 'politica' | 'eventos';
+const TABS: [Tab, string][] = [['pais', 'País'], ['tesouro', 'Tesouro'], ['industria', 'Indústria'], ['politica', 'Política'], ['eventos', 'Eventos']];
 
 function Politics({ view }: { view: PlayerView }) {
   const { world, clock, c } = view, p = c.pol!, L = p.leader, ctx = { year: clock.year, world };
@@ -71,6 +72,7 @@ export function PlayerPanel({ view, events, tab, onTab, onOrder }: { view: Playe
         </>
       )}
       {tab === 'tesouro' && <Treasury view={view} onOrder={onOrder} />}
+      {tab === 'industria' && <Industry view={view} />}
       {tab === 'politica' && <Politics view={view} />}
       {tab === 'eventos' && <EventFeed world={view.world} events={events} playerId={view.c.id} />}
     </>

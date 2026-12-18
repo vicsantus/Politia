@@ -2,7 +2,8 @@
 // v3: economia orgânica, tesouro, classes e eixos de regime (Fase 2a)
 // v4: líder, grupos, Ψ, crises e eventos (Fase 2b)
 // v5: histórico e fechamentos trimestrais do país do jogador (Fase 2c)
-export const SCHEMA_VERSION = 5;
+// v6: decolagem industrial e eras por país (Fase 3a)
+export const SCHEMA_VERSION = 6;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
@@ -30,12 +31,12 @@ export interface Province {
 /** Instrumentos fiscais da Era 0 (A1). O dízimo vai para a Igreja, não para o Tesouro. */
 export type Tax = 'land' | 'tithe' | 'customs' | 'excise';
 /** Alavancas −/+ (alíquotas e gastos, em p.p. do PIB ou da base). */
-export type LeverId = Tax | 'army' | 'cadastre';
-export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy';
+export type LeverId = Tax | 'army' | 'cadastre' | 'canals';
+export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry';
 
-/** 7 grupos de interesse (doc 2 §2, doc 9 B3). O GER entra na Fase 3. */
+/** 7 grupos de interesse (doc 2 §2, doc 9 B3). O GER entra na Fase 3b. */
 export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE';
-export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'revolution' | 'bonaparte';
+export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'revolution' | 'bonaparte';
 
 /** Líder (doc 9 A6). Os outros traços entram quando alguém os ler (Fases 4 e 5). */
 export interface Leader {
@@ -62,13 +63,15 @@ export interface Politics {
   revSince: number; // tickIndex da 1789; −1 = nenhuma janela bonapartista
 }
 
-export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree';
-export interface GameEvent { t: number; c: number; kind: EventKind; decree?: DecreeId; crisis?: CrisisId; option?: number; leader?: string; old?: string; reign?: number }
+export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree' | 'era';
+/** Era de Perez do país (B2): 0 orgânica, 1 mecanização, 2 vapor e ferrovias. */
+export type Era = 0 | 1 | 2;
+export interface GameEvent { t: number; c: number; kind: EventKind; decree?: DecreeId; crisis?: CrisisId; option?: number; leader?: string; old?: string; reign?: number; era?: Era; first?: boolean } // first: pioneiro do mundo
 
 /** Vetor contínuo de 9 eixos (doc 2, Tabela B3.1), todos 0–1. */
 export interface Axes { pol: number; lib: number; leg: number; pers: number; mil: number; part: number; cler: number; olig: number; her: number }
 
-/** Tabela A3.1. Fixos até o CCMPP e a migração da Fase 3. */
+/** Tabela A3.1. Fixos até o CCMPP e a migração da Fase 3b, menos `urban`, que acompanha θ. */
 export interface Demo { urban: number; literacy: number; tfr: number; e0: number; gini: number }
 
 /** Economia orgânica (B1). Y em milhões de US$ PPC 2021 por ano. */
@@ -89,12 +92,22 @@ export interface Econ {
   bFin: number; // profundidade bancária 0–1
   open: number; // comércio exterior / PIB
   companyLoss: number; // anos seguidos com custo colonial > lucro da companhia (B1)
+  // Decolagem industrial (B2)
+  theta: number; // θ_ind, fração do trabalho na indústria, 0–0,55
+  aInd: number; // produto industrial por pessoa
+  yInd: number;
+  canals: number; // malha de canais e ferrovias 0–1
+  ga: number; // acres fantasmas
+  ga0: number; // acres fantasmas de partida (neutros)
+  patents: boolean;
+  infant: boolean; // indústria nascente e banco de fomento
+  hist: [theta: number, wage: number][]; // θ e salário sem safra nos 4 últimos janeiros, do mais antigo ao atual
 }
 
 /** Tesouro (A1 + B1). Valores em % do PIB por ano. */
 export interface Fiscal {
   revenue: Record<Tax, number>;
-  spending: { court: number; army: number; cadastre: number; subsidy: number; debt: number };
+  spending: { court: number; army: number; cadastre: number; canals: number; subsidy: number; debt: number };
   coupon: number; // juro médio da dívida existente
   rSov: number; // juro marginal (B1)
   lAdm: number; // legibilidade administrativa (A1)
@@ -126,6 +139,7 @@ export interface Country {
   kcad: number;
   coal: number;
   uknow: number;
+  era: Era;
   gguild: number;
   privest: number;
   wageRatio: number; // WR_bb (Allen)
@@ -145,8 +159,9 @@ export interface Country {
 }
 
 export interface Global {
-  perezEra: number;
-  yFrontier: number;
+  perezEra: number; // maior era alcançada por pelo menos 2 países
+  yFrontier: number; // maior PIB/cap já visto entre os soberanos grandes
+  mach: number; // barateamento das máquinas para os retardatários, 0–2
   normTerritorialIntegrity: number;
   normDecolonization: number;
   globalMetallicRatio: number;

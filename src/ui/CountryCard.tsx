@@ -1,7 +1,8 @@
+import { coalAccess } from '../engine/economy/industry.ts';
 import { GROUPS } from '../engine/systems/groups.ts';
 import { RATION_YEARS, rationed, spending, treasury } from '../engine/systems/state.ts';
 import type { World } from '../engine/types.ts';
-import { ARCH, COLONY, CURRENCY, fmt, GROUP, HEIR, TITLE } from './text.ts';
+import { ARCH, COLONY, CURRENCY, ERA, fmt, GROUP, HEIR, TITLE } from './text.ts';
 
 /** `compact`: no painel do jogador, sem o que as outras abas e os indicadores já mostram. */
 export function CountryCard({ world, id, year, compact }: { world: World; id: number; year?: number; compact?: boolean }) {
@@ -11,7 +12,7 @@ export function CountryCard({ world, id, year, compact }: { world: World; id: nu
   const rows: [string, string][] = [
     ['Regime', c.regime],
     ...(L && !compact ? ([[TITLE[c.regime] ?? 'Governante', `${L.name}, ${Math.floor(L.age)} anos, ${HEIR[L.heir]}`]] as [string, string][]) : []),
-    ...(compact ? [] : ([['População', `${fmt(c.pop, 1)} mi`], ['PIB per capita', `US$ ${fmt(c.gdpPerCap)} (PPC 2021)`]] as [string, string][])),
+    ...(compact ? [] : ([['População', `${fmt(c.pop, 1)} mi`], ['PIB per capita', `US$ ${fmt(c.gdpPerCap)} (PPC 2021)`], ['Indústria', `${fmt(100 * c.econ.theta, 1)}% · ${ERA[c.era]}`]] as [string, string][])),
     ['Províncias', String(provinces)],
     ['Moeda', CURRENCY[c.currency] + (c.centralBank ? ' + Banco Central' : '')],
     ...(compact ? [] : ([['Receita do Tesouro', `${fmt(treasury(c), 1)}% do PIB`], ['Dívida pública', `${fmt(c.debtPct)}% do PIB`]] as [string, string][])),
@@ -30,7 +31,7 @@ export function CountryCard({ world, id, year, compact }: { world: World; id: nu
   const idx: [string, number][] = [
     ['Capacidade estatal', c.cest],
     ['Cadastro', c.kcad],
-    ['Carvão acessível', c.coal],
+    ['Carvão acessível', coalAccess(c)],
     ['Conhecimento útil', c.uknow],
     ['Força das guildas', c.gguild],
     ['Privilégio estamental', c.privest],

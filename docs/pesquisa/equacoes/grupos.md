@@ -2,17 +2,17 @@
 
 O doc 2 §2 descreve os grupos, sua "arma de crise" e o limiar de radicalização, mas não dá equações. Tudo aqui é **design (Politia)**, exceto o choque de −0,35 em EA e IR ao tributar nobreza e clero (doc 9 B3) e as coalizões da Tabela B3.1 (`regime-b3.md`).
 
-Sete grupos na Fase 2: Forças Armadas (FA), Grande capital (GC), Trabalhadores urbanos (SIN), Elite agrária (EA), Burocracia (BUR), Igreja (IR) e Intelectuais e imprensa (IE). O GER entra na Fase 3. Só soberanos têm grupos.
+Sete grupos na Fase 2: Forças Armadas (FA), Grande capital (GC), Trabalhadores urbanos (SIN), Elite agrária (EA), Burocracia (BUR), Igreja (IR) e Intelectuais e imprensa (IE). O GER entra na Fase 3b. Só soberanos têm grupos.
 
 ## Peso (anual, normalizado para somar 1)
 
-Lê parcelas do PIB de `MacroSignals` (agr, merc, man).
+Lê parcelas do PIB de `MacroSignals` (agr, merc, man, ind).
 
 | Grupo | Peso bruto |
 |---|---|
 | FA | (exército/4) · (0,5 + Mil) |
-| GC | 3 · (merc + 0,5 · man · (1 − $G_{\text{guild}}$)) |
-| SIN | 1,5 · (man · $G_{\text{guild}}$ + Urb) |
+| GC | 3 · (merc + 0,5 · man · (1 − $G_{\text{guild}}$) + 0,5 · ind) |
+| SIN | 1,5 · (man · $G_{\text{guild}}$ + Urb + 0,5 · ind) |
 | EA | 1,5 · agr · (0,5 + $Priv_{\text{est}}$) |
 | BUR | 0,2 · receita/PIB · $C_{\text{est}}$ |
 | IR | Cler · (agr + dízimo efetivo/20) |
@@ -55,6 +55,8 @@ O termo de soldos atrasados na FA é o que liga a crise fiscal ao exército desl
 | Proteger guildas | SIN +0,10, GC −0,08 | design |
 | Atos de Navegação | GC +0,10 | design |
 | Consolidar a dívida | GC +0,10, EA −0,05 | design (cessão do orçamento ao Legislativo) |
+| Lei de patentes | SIN −0,05, GC +0,05, IE +0,10 | design (B2 diz que desagrada as guildas, sem número) |
+| Indústria nascente | SIN −0,05, GC +0,10 | design |
 
 Uma opção de crise que promulga um decreto não repete o choque: ele vem só do `enactDue`.
 

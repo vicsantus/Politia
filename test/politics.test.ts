@@ -4,6 +4,7 @@ import { eventHook } from '../src/engine/events.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { mulberry32 } from '../src/engine/rng.ts';
 import { deserialize, migrate, serialize } from '../src/engine/save.ts';
+import { stripIndustry } from './helpers.ts';
 import { aiChoose, aiYear } from '../src/engine/systems/ai.ts';
 import { checkCrises, optionOk, resolveCrisis, yearCompany } from '../src/engine/systems/crises.ts';
 import { TAXES } from '../src/engine/content/levers.ts';
@@ -348,11 +349,12 @@ describe('determinismo e saves (2b)', () => {
     expect(serialize(a)).toBe(serialize(b));
   });
 
-  it('migração v3→v5 preserva a partida, preenche os históricos e cria a política', () => {
+  it('migração v3→v6 preserva a partida, preenche os históricos e cria a política', () => {
     const now = newGame1771(21);
     const v3: any = JSON.parse(serialize(now));
     Object.assign(v3, { schemaVersion: 3, year: 1790, month: 6, tickIndex: 233, playerId: 4 });
     delete v3.events;
+    stripIndustry(v3);
     for (const c of v3.world.countries) {
       delete c.pol;
       delete c.policy.target;
@@ -362,12 +364,13 @@ describe('determinismo e saves (2b)', () => {
       delete c.fiscal.ratesHist;
     }
     const s = migrate(v3);
-    expect([s.schemaVersion, s.year, s.month, s.tickIndex, s.playerId]).toEqual([5, 1790, 6, 233, 4]);
+    expect([s.schemaVersion, s.year, s.month, s.tickIndex, s.playerId]).toEqual([6, 1790, 6, 233, 4]);
     expect([s.events, s.history, s.quarters]).toEqual([[], [], []]);
     for (const c of s.world.countries) {
       expect(c.fiscal.revHist).toHaveLength(3);
       expect(c.fiscal.ratesHist).toHaveLength(3);
       if (c.pol) expect(c.pol.leader.since).toBe(233);
+      if (c.pol) expect(GROUPS.map((g) => c.pol!.groups[g].w).concat(c.pol.psi.v).every(Number.isFinite), c.name).toBe(true);
     }
     expect(s.world.countries.filter((c) => c.pol).length).toBe(now.world.countries.filter((c) => c.pol).length);
     const seen: GameEvent[] = [];

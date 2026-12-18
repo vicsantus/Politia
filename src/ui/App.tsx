@@ -58,7 +58,7 @@ export function App() {
         setClock(m.clock);
         setEvents(m.events);
         setMine({ queue: m.queue, history: m.history, quarters: m.quarters });
-        const fresh = m.events.filter((e) => e.t >= seen.current && e.c === me.current && NEWS.includes(e.kind));
+        const fresh = m.events.filter((e) => e.t >= seen.current && (e.c === me.current || e.first) && NEWS.includes(e.kind));
         if (fresh.length) setNews(fresh);
         seen.current = m.clock.tickIndex;
         setData((d) => d && { ...d, world: { ...d.world, countries: m.countries } });

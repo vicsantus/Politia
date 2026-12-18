@@ -1,0 +1,103 @@
+# Equações — decolagem industrial e grande divergência (B2)
+
+Transcrito dos PNGs do doc 9 (§B2) e conferido contra o texto em volta. Imagens em `docs/game-politica/media/doc9/`. Onde o doc não dá número, a linha diz **design (Politia)**. Código: `src/engine/economy/industry.ts` e `organic.ts`.
+
+## Símbolos
+
+| Imagem | LaTeX | Significado | No código |
+|---|---|---|---|
+| image160 | $\theta_{\text{ind}}$ | Peso do setor industrial, 0–0,55 | `econ.theta` |
+| image193 | $\Omega_{wE}$ | Razão salário-energia, 0,2–10 | `takeoff().omega` |
+| image185 | $IRR_{\text{mec}}$ | Retorno da mecanização | `takeoff().irr` |
+| image191 | $r_{\text{hurdle}}$ | Retorno mínimo exigido | `takeoff().hurdle` |
+| image184 | $U_{\text{know}}$ | Conhecimento útil, 0–1 | `uknow` |
+| image171 | $Coal_{\text{acc}}$ | Carvão acessível, 0–1 | `coalAccess(c)` |
+| image189 | $GA$ | Acres fantasmas, 0–2,5 | `econ.ga` |
+| image192 | $D_{\text{tech}}$ | Difusão tecnológica internacional | `takeoff().dTech` |
+| image207 | $ProtProp$ | Segurança da propriedade, 0–1 | `takeoff().prot` |
+| image156 | $G_{\text{guild}}$ | Força das guildas, 0–1 | `gguild` |
+
+## Equações do doc
+
+Retorno da mecanização (image186):
+
+$$IRR_{\text{mec}} = 0{,}06\,\Omega_{wE}^{0{,}75}\Big(0{,}4 + 0{,}6\,\tfrac{w}{r_K}\Big)(1 - 0{,}45\,G_{\text{guild}})(0{,}5 + 0{,}5\,ProtProp) + 0{,}08\,D_{\text{tech}}$$
+
+Peso da indústria (image198), com $\psi = 0{,}05$/ano no doc (image197, design):
+
+$$\Delta\theta_{\text{ind}} = \text{clip}_{[-0{,}005;\ 0{,}025]}\Big(\psi\,\max(0,\ IRR_{\text{mec}} - r_{\text{hurdle}})\,U_{\text{know}}^{0{,}6}\,(1 + 0{,}35\,GA)(1 - \theta_{\text{ind}})\Big)$$
+
+Produto e terra efetiva (image188):
+
+$$Y = (1-\theta_{\text{ind}})\,Y_{\text{agr}} + \theta_{\text{ind}}\,Y_{\text{mod}}, \qquad X_{\text{eff}} = X_{\text{dom}}(1 + GA)$$
+
+Barreira: $r_{\text{hurdle}} = r_{\text{sov}} + 0{,}10$ (âncora de ~15% na Europa do séc. XVIII).
+
+## Gatilhos do doc
+
+| Gatilho | Condição | Imagem |
+|---|---|---|
+| Era 2 (pioneiro) | $\theta \ge 0{,}22$, $Coal_{\text{acc}} \ge 0{,}50$, $U_{\text{know}} \ge 0{,}55$ | image194, 199, 195 |
+| Agitação ludista | $\Delta\theta > +1{,}2$ p.p./ano com salário real parado | image201 |
+| Armadilha de salário baixo e energia cara | $\Omega_{wE} < 1{,}2$ e $IRR < r_{\text{hurdle}}$ | image205, 202 |
+| Bloqueio institucional | $G_{\text{guild}} > 0{,}60$ | image196 |
+
+## Design (Politia)
+
+A image337 ($\Omega_{wE} = \dots$) está cortada. O texto dá as âncoras: 1,0 na França e em Pequim, 3,5 a 5,0 nas bacias britânicas.
+
+| Grandeza | Fórmula (por ano; o motor aplica 1/4 por trimestre) | Por quê |
+|---|---|---|
+| $\psi$ | 0,035 | com 0,05 o pioneiro chega à Era 2 em 1794, cedo demais, e o PIB estoura; com 0,03 só 1 país chega até 1870 |
+| $Coal_{\text{acc}}$ | $\min(1;\ coal + 0{,}4\,canais)$ | o doc fala em energia até 40% mais barata com canais |
+| $\Omega_{wE}$ | $WR / (1{,}3 - 0{,}75\,Coal_{\text{acc}})$, em [0,2; 10] | França ~1,2; bacia britânica ~4 a 5 |
+| $w/r_K$ | $0{,}8\,WR$ | calibrado com as âncoras acima |
+| $ProtProp$ | média de Leg, Lib e $C_{\text{est}}$ | o doc só aponta para o doc 2 |
+| $D_{\text{tech}}$ | $mach\,\big(0{,}5\min(1;\ 2\,open) + 0{,}5\,U_{\text{know}}\big)$ | a difusão chega pelo comércio e pelo conhecimento |
+| $mach$ | nasce 0; +0,02 enquanto 2 países estiverem na Era 2; teto 2 | o doc 9 tem duas regras; o PLANO5 §7 escolheu o 2º país |
+| Canais | $+0{,}015$ por p.p. do PIB gasto (× 1,5 na Era 2, ferrovias) $-\ 0{,}01\,canais$, em [0; 1] | 2% do PIB enche a malha em ~40 anos |
+| $U_{\text{know}}$ | $(0{,}006\,alfab + patentes)(1-U) + 0{,}02\min(1;\ 2\,open)(U_{\text{líder}} - U)$ | alfabetização, patentes e contato com o líder |
+| Patentes | 0,03 (doc); 0,015 na Era 0 | o doc diz que academias levam 10 a 18 anos para render |
+| $GA$ | $0{,}25\,open\,\dfrac{X_{\text{colônias}}}{X_{\text{dom}}} + Coal_{\text{acc}}\min(1;\ \theta/0{,}22)$, teto 2,5 | terra das colônias e carvão usado |
+| $X_{\text{eff}}$ | $X_{\text{dom}}\,\dfrac{1+GA}{1+GA_0}$ | $GA_0$ é o valor de 1771: as colônias já estão no PIB inicial |
+| $Y_{\text{mod}}$ por trabalhador | nasce 4.500; +0,6%/ano; recebe a competência do líder (A6) | |
+| Urbanização | $+0{,}6\,\Delta\theta$ | provisório até o Todaro da 3b |
+| Desindustrialização | exposição $E = open\,(1 - 0{,}7\,merc)(\theta_{\text{líder}} - \theta)$; $K_{\text{merc}}$ −12%·E, $A_{\text{man}}$ −3%·E | armadilha (c) do doc |
+| Era 1 | $\theta \ge 0{,}05$ | o doc só dá o gatilho da Era 2 |
+
+Notas:
+
+- **Trabalho.** $L_{\text{agr}}$ e $L_{\text{man}}$ encolhem por $(1-\theta)$ e a indústria fica com $\theta\,L$. A soma é a população, sem contar ninguém duas vezes.
+- **Com $\theta = 0$ e $GA = GA_0$ a conta é idêntica à da Era 0**, até a última casa decimal. Por isso o código escreve `(pop - la0) * (1 - θ)` e `x * ((1 + ga) / (1 + ga0))`: outra ordem de parênteses muda o arredondamento.
+- **Pausa de Engels.** Não tem fator próprio. O salário segue o produto marginal no campo, que quase não sobe enquanto a população cresce.
+- **Piso de −0,005.** Fica inativo: nada na 3a derruba $\theta$, porque o termo com $\max(0, \cdot)$ nunca é negativo.
+- **shortcut:** a indústria não depende de crédito nem de capital próprio até o SFC da 3c.
+
+## Alavancas
+
+| Alavanca | Efeito | Trava |
+|---|---|---|
+| Canais, estradas e prospecção (gasto, 0–3% do PIB) | enche a malha de canais | $C_{\text{est}} > 0{,}15$ |
+| Lei de patentes (decreto, 12 meses) | conhecimento; SIN −0,05, GC +0,05, IE +0,10 | Lib ≥ 0,20 (doc), alfabetização > 15% (design) |
+| Indústria nascente e banco de fomento (decreto, 6 meses) | $Merc$ +0,20; até $\theta = 0{,}22$, barreira −2 p.p. e salário real −5%; SIN −0,05, GC +0,10 | $\theta < 0{,}22$, $B_{\text{fin}} > 0{,}30$ e outro país à frente com $\theta \ge 0{,}10$ |
+
+Bloquear: proteger guildas (B1). Proibir cercamentos e fechar portos estão em `docs/specs/adiado.md`.
+
+## Resultado no sim (100 sementes × 100 anos)
+
+Calibrado com 50 sementes em duas rodadas; as outras 50 não entraram no ajuste.
+
+| Medida | Alvo | Resultado |
+|---|---|---|
+| Pioneiro na Era 2 | mediana entre 1810 e 1835; ≥ 80% das sementes até 1870 | quartis 1805 / 1814 / 1830; 91% |
+| Quem é o pioneiro | sem roteiro | 82 Impérios Marítimos e 9 Cidades-Estado |
+| Segundo país | — | mediana 1859; em parte das sementes, nunca |
+| Países na Era 2 em 1870 | mediana 2 a 5 | 2 (máximo 4) |
+| Soberanos com $\theta < 0{,}10$ em 1870 | ≥ 60% | mediana 86% |
+| Agitação ludista por país industrializado | 0,3 a 1,5 | 0,88 |
+| D1 em 1800, 1820 e 1850 | ≥ 80% | 95%, 95%, 97% |
+| D1 em 1870 | só relatório até a 3b | 77% |
+
+- O que reprova 1870: TFR (30 de 100), spread (20), bancos centrais (20) e urbanização (11). TFR e urbanização são da 3b.
+- **As alavancas importam.** Com o jogador num Império Marítimo, 20 sementes até 1851: sem ordens, $\theta$ mediano de 3% e 5 partidas na Era 2; com canais a 2%, patentes, dívida consolidada e guildas abolidas, 36% e 12 partidas.
+- **O Reino Agrário não decola até 1851** nem com tudo isso: a armadilha de salário baixo e energia cara segura. A saída são as máquinas baratas, depois do 2º país na Era 2.

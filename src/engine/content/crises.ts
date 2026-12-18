@@ -1,4 +1,4 @@
-// As 7 crises da Era 0 e os cards informativos (doc 9 A1, A2, A6, B1, B3; doc 5). Efeitos de design:
+// As 8 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 5). Efeitos de design:
 // docs/pesquisa/equacoes/crises-era0.md. Os textos ficam na UI (src/ui/text.ts).
 import { signals } from '../economy/adapter.ts';
 import { FA_CRIT, shock } from '../systems/groups.ts';
@@ -108,6 +108,22 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
       { debt: 0.5, act: (s, c) => (c.fiscal.legalRatio = s.world.global.globalMetallicRatio) },
       { loy: { GC: -0.05 }, act: (_, c) => (c.currency = 'MET') },
       { act: (_, c) => ((c.econ.bFin = clip(c.econ.bFin - 0.05)), (c.phiCred = clip(c.phiCred - 0.03))) },
+    ],
+  },
+  // B2 (image201): a fábrica cresce rápido com o salário real parado
+  luddite: {
+    cooldown: 24,
+    options: [
+      {
+        loy: { SIN: -0.1 },
+        act: (_, c) => {
+          if (c.pol!.groups.FA.loy >= FA_CRIT) return psiShock(c, 0.05);
+          psiShock(c, 0.1);
+          shock(c, { FA: -0.1 });
+        },
+      },
+      { decree: 'protectGuilds', ok: (s, c) => available(s, c, 'protectGuilds').ok },
+      { debt: 1, loy: { SIN: 0.1, GC: -0.05 } },
     ],
   },
   // Cards informativos do país do jogador: só "Continuar"

@@ -1,13 +1,15 @@
 // Cores das lentes. Paleta categórica e rampa sequencial da skill dataviz (passos para fundo escuro).
 // Lentes categóricas de mapa usam no máximo 3 cores (limite validado para "todos os pares"); o resto vira cinza.
+import { ERA1_THETA, ERA2 } from '../engine/economy/industry.ts';
 import type { Geometry, World } from '../engine/types.ts';
 
-export type Lens = 'politico' | 'relevo' | 'recursos' | 'renda' | 'agitacao' | 'regime' | 'colonias';
+export type Lens = 'politico' | 'relevo' | 'recursos' | 'renda' | 'industria' | 'agitacao' | 'regime' | 'colonias';
 export const LENSES: { id: Lens; label: string }[] = [
   { id: 'politico', label: 'Político' },
   { id: 'relevo', label: 'Relevo' },
   { id: 'recursos', label: 'Recursos' },
   { id: 'renda', label: 'Renda' },
+  { id: 'industria', label: 'Indústria' },
   { id: 'agitacao', label: 'Agitação' },
   { id: 'regime', label: 'Regime' },
   { id: 'colonias', label: 'Colônias' },
@@ -20,6 +22,10 @@ const INCOME_BINS = [1000, 1500, 2200, 3000, 4000];
 /** Ψ: 0,60 abre o motim e 0,72 é o limiar da revolução (crises.ts, regime.ts). */
 const PSI_BINS = [0.15, 0.3, 0.45, 0.6, 0.72];
 const PSI_LABELS = ['Calmo (< 0,15)', '0,15–0,30', '0,30–0,45', '0,45–0,60', 'Motim (0,60–0,72)', 'Revolução (≥ 0,72)'];
+
+/** θ: 5% abre a Era 1 e 22% é o limiar da Era 2 (industry.ts). */
+const THETA_BINS = [0.02, ERA1_THETA, 0.12, ERA2.theta, 0.35];
+const THETA_LABELS = ['Sem fábricas (< 2%)', '2–5%', 'Mecanização (5–12%)', '12–22%', '22–35% (limiar da Era 2)', '≥ 35%'];
 
 export interface LegendItem { color: string; label: string }
 export interface LensPaint { fill: string[]; legend: LegendItem[] }
@@ -94,6 +100,11 @@ export function paint(lens: Lens, world: World, political: string[]): LensPaint 
         })),
       };
     }
+    case 'industria':
+      return {
+        fill: byOwner((o) => SEQ[THETA_BINS.filter((b) => C[o].econ.theta >= b).length]),
+        legend: SEQ.map((color, i) => ({ color, label: THETA_LABELS[i] })),
+      };
     case 'agitacao':
       return {
         fill: byOwner((o) => {

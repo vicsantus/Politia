@@ -59,6 +59,9 @@ export function resolveCrisis(s: GameState, option: number): boolean {
   return true;
 }
 
+/** Alta de θ em 12 meses que, com o salário parado há 3 anos, abre a agitação ludista. */
+const LUDDITE = 0.01;
+
 /** Mensal (fase 5): no máximo uma crise por país por vez, fora do cooldown. */
 export function checkCrises(s: GameState, c: Country, r: Rng) {
   const p = c.pol!, t = s.tickIndex, m = signals(c), f = c.fiscal;
@@ -76,6 +79,9 @@ export function checkCrises(s: GameState, c: Country, r: Rng) {
   if (ready('subsistence') && harvest < 0.8 && c.wageRatio < 1) return open('subsistence', { harvest, wr: c.wageRatio });
   const rise = f.revHist[2] - f.revHist[0];
   if (ready('fiscalRevolt') && rise > 2.5 && f.lAdm < 0.4 && c.axes.leg < 0.5) return open('fiscalRevolt', { rise, lAdm: f.lAdm, leg: c.axes.leg });
+  // B2 (image201). O doc pede Δθ > 1,2 p.p./ano, raro com ψ = 0,035 (industria-b2.md)
+  const h = c.econ.hist, dTheta = h[3][0] - h[2][0], dWage = h[3][1] / h[0][1] - 1;
+  if (ready('luddite') && dTheta >= LUDDITE && dWage <= 0.03) return open('luddite', { rise: 100 * dTheta, wage: 100 * dWage });
   if (ready('company') && m.company > 60 && c.econ.companyLoss >= 3) return open('company', { comp: m.company / 100, years: c.econ.companyLoss });
 }
 

@@ -16,6 +16,7 @@ const BUDGET: [string, (c: Country) => number, boolean?][] = [
   ['Corte e administração', (c) => c.fiscal.spending.court],
   ['Exército', (c) => c.fiscal.spending.army],
   ['Cadastro', (c) => c.fiscal.spending.cadastre],
+  ['Canais e ferrovias', (c) => c.fiscal.spending.canals],
   ['Subsídio do pão', (c) => c.fiscal.spending.subsidy],
   ['Juros da dívida', (c) => c.fiscal.spending.debt],
   ['Gasto', spending, true],
@@ -100,7 +101,7 @@ export function Treasury({ view, onOrder }: { view: PlayerView; onOrder: (body: 
       <ul className="orders">
         {(Object.keys(DECREE) as DecreeId[]).map((id) => {
           const { ok, falta } = available(ctx, c, id), pending = c.policy.pending.find((p) => p.id === id);
-          const done = (id === 'consolidateDebt' && c.fiscal.consolidated) || (id === 'centralBank' && c.centralBank);
+          const done = (id === 'consolidateDebt' && c.fiscal.consolidated) || (id === 'centralBank' && c.centralBank) || (id === 'patents' && c.econ.patents) || (id === 'infantIndustry' && c.econ.infant);
           const isBread = id === 'breadSubsidy', queued = due[id] !== undefined;
           const shock = Object.entries(DECREE_SHOCK[id] ?? {}) as [GroupId, number][];
           return (

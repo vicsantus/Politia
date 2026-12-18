@@ -60,6 +60,13 @@ export function enactDue(s: GameState, c: Country) {
         break;
       case 'breadSubsidy':
         break;
+      case 'patents': // B2
+        c.econ.patents = true;
+        break;
+      case 'infantIndustry': // B2: protege kMerc e aMan; barreira e salário em industry.ts e organic.ts
+        c.econ.infant = true;
+        c.econ.merc = clip(c.econ.merc + 0.2);
+        break;
     }
   }
 }

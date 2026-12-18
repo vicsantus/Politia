@@ -1,5 +1,6 @@
 // generateWorld1771 — doc 9 Anexo 2, passos 1–9 (B5.1, B4, A3.1, B1, A2, A3, B3.1 e invariantes de B5).
 // Passos 10 (grupos) e 12 (líderes): initPolitics (Fase 2b). Ideologias, comércio e desbloqueios: Fases 3+.
+import { initIndustry } from '../economy/industry.ts';
 import { initEconomy } from '../economy/organic.ts';
 import { int, mulberry32, pick, range, shuffle, type Rng } from '../rng.ts';
 import { initClasses } from '../systems/classes.ts';
@@ -242,6 +243,7 @@ export function generateWorld1771(seed: number): World {
       kcad: v(s.kcad),
       coal: v(s.coal),
       uknow: v(s.uknow),
+      era: 0,
       gguild: v(s.gguild),
       privest: v(s.privest),
       wageRatio: e.archetype === 'colonia' ? at(settler ? [2.0, 3.0] : [0.8, 1.5], wq) : at(s.wr, wq),
@@ -253,7 +255,7 @@ export function generateWorld1771(seed: number): World {
       debtPct: Math.round(v(s.debt)),
       axes: Object.fromEntries(AXIS_KEYS.map((k, i) => [k, v(AXES[regime][i])])) as unknown as Axes,
       demo: { urban: at(d.urban, uq), literacy: at(d.literacy, uq), tfr: v(d.tfr), e0: v(d.e0), gini: v(d.gini) },
-      policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, army: 0, cadastre: 0 }, subsidy: false, pending: [], target: null! },
+      policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, army: 0, cadastre: 0, canals: 0 }, subsidy: false, pending: [], target: null! },
       pol: null,
       // preenchidos nos passos 6–9, abaixo
       econ: null!,
@@ -291,7 +293,7 @@ export function generateWorld1771(seed: number): World {
   }
 
   const world: World = {
-    global: { perezEra: 0, yFrontier: 4300, normTerritorialIntegrity: 0.15, normDecolonization: 0.05, globalMetallicRatio: 15.5, globalWaveRev: 0 },
+    global: { perezEra: 0, yFrontier: 4300, mach: 0, normTerritorialIntegrity: 0.15, normDecolonization: 0.05, globalMetallicRatio: 15.5, globalWaveRev: 0 },
     countries,
     provinces,
   };
@@ -304,6 +306,7 @@ export function generateWorld1771(seed: number): World {
     initFiscal({ year: 1771, world }, c, r);
     initClasses(c, world.global.yFrontier);
   }
+  initIndustry(world);
   initPolitics(world, seed, 1771);
   return world;
 }
@@ -324,7 +327,7 @@ export function initPolitics(world: World, seed: number, year: number, t = 0) {
       psi: { v: 0, mass: 0, elite: 0, state: 0, shock: 0 },
       crisis: null,
       // Carência de 12 meses (design): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca
-      cooldown: Object.fromEntries((['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham'] as const).map((k) => [k, t + 12])),
+      cooldown: Object.fromEntries((['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite'] as const).map((k) => [k, t + 12])),
       vacuumUntil: -1,
       revSince: -1,
     };

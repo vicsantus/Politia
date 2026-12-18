@@ -26,14 +26,14 @@ const K_ARREARS = 0.35;
 /** Alíquota que de fato se cobra: tributo travado não pesa nos grupos. */
 const effectiveRate = (s: Ctx, c: Country, k: Tax) => (available(s, c, k).ok ? c.policy.rates[k] : 0);
 
-/** Peso estrutural (anual): quem controla coerção, terra, comércio, ofícios, cargos, púlpito e imprensa. */
+/** Peso estrutural (anual): quem controla coerção, terra, comércio, ofícios e fábricas, cargos, púlpito e imprensa. */
 export function weigh(s: Ctx, c: Country) {
   const m = signals(c), a = c.axes, r = c.policy.rates, g = c.pol!.groups;
-  const agr = m.agr / 100, merc = m.merc / 100, man = m.man / 100;
+  const agr = m.agr / 100, merc = m.merc / 100, man = m.man / 100, ind = m.ind / 100;
   const raw: Record<GroupId, number> = {
     FA: (r.army / 4) * (0.5 + a.mil),
-    GC: 3 * (merc + 0.5 * man * (1 - c.gguild)),
-    SIN: 1.5 * (man * c.gguild + c.demo.urban),
+    GC: 3 * (merc + 0.5 * man * (1 - c.gguild) + 0.5 * ind),
+    SIN: 1.5 * (man * c.gguild + c.demo.urban + 0.5 * ind),
     EA: 1.5 * agr * (0.5 + c.privest),
     BUR: 0.2 * treasury(c) * c.cest,
     IR: a.cler * (agr + effectiveRate(s, c, 'tithe') / 20),

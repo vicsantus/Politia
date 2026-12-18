@@ -7,7 +7,7 @@ import type { Country, GameState } from './types.ts';
 import type { Ctx } from './unlock.ts';
 
 /** Colunas de `history`, depois do tick. */
-export const SERIES = ['gdp', 'wage', 'revenue', 'debt', 'psi', 'pop'] as const;
+export const SERIES = ['gdp', 'wage', 'revenue', 'debt', 'psi', 'pop', 'theta'] as const; // nova coluna só no fim: o save guarda as linhas
 export type Series = (typeof SERIES)[number];
 export const VALUE: Record<Series, (c: Country) => number> = {
   gdp: (c) => c.gdpPerCap,
@@ -16,6 +16,7 @@ export const VALUE: Record<Series, (c: Country) => number> = {
   debt: (c) => c.debtPct,
   psi: (c) => c.pol!.psi.v,
   pop: (c) => c.pop,
+  theta: (c) => c.econ.theta,
 };
 
 /** No fim do mês, antes de o calendário avançar. `s.tickIndex` é o tick que acabou de rodar. */
@@ -29,26 +30,27 @@ export function record(s: GameState) {
 
 export type Explained = 'gdp' | 'wage' | 'revenue' | 'psi';
 export type DriverKey =
-  | 'harvest' | 'subsidy' | 'pop' | 'tech' | 'crafts' | 'trade'
+  | 'harvest' | 'subsidy' | 'pop' | 'tech' | 'crafts' | 'trade' | 'industry' | 'ghost' | 'urban'
   | 'land' | 'customs' | 'excise' | 'legibility' | 'privilege' | 'structure' | 'boycott' | 'institutions'
   | 'wages' | 'elites' | 'service' | 'trust' | 'shock' | 'other';
 export interface CausalDriver { key: DriverKey; delta: number }
 
 /** Troca, no país `x`, um grupo de fatores pelos valores de `b`. */
 type Swap = [DriverKey, (x: Country, b: Country) => void];
-const econ = (...ks: (keyof Country['econ'])[]) => (x: Country, b: Country) => ks.forEach((k) => (x.econ[k] = b.econ[k]));
+const econ = (...ks: (keyof Country['econ'])[]) => (x: Country, b: Country) => ks.forEach((k) => Object.assign(x.econ, { [k]: b.econ[k] }));
 const rate = (k: 'land' | 'customs' | 'excise'): Swap => [k, (x, b) => (x.policy.rates[k] = b.policy.rates[k])];
 const groups = (x: Country, b: Country) => (x.pol = b.pol);
+const urban: Swap = ['urban', (x, b) => (x.demo = b.demo)];
 const recompute = (s: Ctx, x: Country) => output(x, s.world.provinces[x.capital].coastal);
 
 const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: Swap[] }> = {
   gdp: {
     value: (s, x) => (recompute(s, x), x.gdpPerCap),
-    swaps: [['harvest', econ('harvest')], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr', 'aMan')], ['crafts', econ('hArt')], ['trade', econ('kMerc', 'merc')]],
+    swaps: [['harvest', econ('harvest')], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr', 'aMan', 'aInd')], ['crafts', econ('hArt')], ['trade', econ('kMerc', 'merc')], ['industry', econ('theta')], ['ghost', econ('ga')]],
   },
   wage: {
     value: (s, x) => (recompute(s, x), x.wageRatio),
-    swaps: [['harvest', econ('harvest')], ['subsidy', (x, b) => (x.policy.subsidy = b.policy.subsidy)], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr')]],
+    swaps: [['harvest', econ('harvest')], ['subsidy', (x, b) => (x.policy.subsidy = b.policy.subsidy)], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr')], ['industry', econ('theta', 'infant')], ['ghost', econ('ga')]],
   },
   revenue: {
     value: (s, x) => TAXES.reduce((t, k) => (k === 'tithe' ? t : t + revenueOf(s, x, k)), 0),
@@ -57,6 +59,7 @@ const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: S
       ['legibility', (x, b) => (x.fiscal.lAdm = b.fiscal.lAdm)],
       ['privilege', (x, b) => (x.privest = b.privest)],
       ['structure', (x, b) => (x.econ = b.econ)],
+      urban,
       ['boycott', groups],
       ['institutions', (x, b) => ((x.cest = b.cest), (x.axes = b.axes))],
     ],
@@ -68,6 +71,7 @@ const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: S
     },
     swaps: [
       ['wages', (x, b) => (x.wageRatio = b.wageRatio)],
+      urban,
       ['elites', (x, b) => ((x.classes = b.classes), (x.cest = b.cest), (x.privest = b.privest))],
       ['service', (x, b) => (x.fiscal = b.fiscal)],
       ['trust', groups],

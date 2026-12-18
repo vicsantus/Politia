@@ -27,24 +27,38 @@ const START: Record<Kind, { sAgr: number; proto: number; kY: number; open: numbe
 };
 export const kindOf = (c: Country): Kind => c.colonyType ?? c.archetype;
 
-export const gdp = (c: Country) => c.econ.yAgr + c.econ.yMan + c.econ.yMerc;
+/** Antes da decolagem (B2): sem θ, o produto e o salário são os da Era 0. */
+export const NO_INDUSTRY = { theta: 0, aInd: 4500, yInd: 0, canals: 0, ga: 0, ga0: 0, patents: false, infant: false, hist: [] } satisfies Partial<Country['econ']>;
+/** θ da Era 2 (B2): até aqui a indústria nascente protege e encarece. */
+export const THETA2 = 0.22;
+export const nascent = (c: Country) => c.econ.infant && c.econ.theta < THETA2;
+
+export const gdp = (c: Country) => c.econ.yAgr + c.econ.yMan + c.econ.yMerc + c.econ.yInd;
 const rMerc = (c: Country, coastal: boolean) => 0.08 * (1 + (coastal ? 0.3 * c.econ.merc : 0));
+
+/** Com subsídio do pão a quebra de safra pesa metade no salário real. */
+const harvestPull = (c: Country) => (c.policy.subsidy && c.econ.harvest < 1 ? Math.sqrt(c.econ.harvest) : c.econ.harvest);
+/** Salário sem o choque de safra do ano. */
+export const wageBase = (c: Country) => c.wageRatio / harvestPull(c);
 
 /** Recalcula produção, PIB/cap e salário a partir dos estoques. Reajusta a dívida/PIB ao novo PIB. */
 export function output(c: Country, coastal: boolean) {
   const e = c.econ;
   const before = gdp(c);
-  const la = c.pop * e.agrLabor;
-  const trend = e.aAgr * e.x ** ALPHA * la ** (1 - ALPHA);
+  // A indústria tira gente do campo e dos ofícios por igual: lAgr + lMan + lInd = pop.
+  // A ordem dos parênteses mantém o resultado idêntico ao da Era 0 com θ = 0 e ga = ga0.
+  const la0 = c.pop * e.agrLabor, la = la0 * (1 - e.theta);
+  const x = e.x * ((1 + e.ga) / (1 + e.ga0));
+  const trend = e.aAgr * x ** ALPHA * la ** (1 - ALPHA);
   e.yAgr = trend * e.harvest;
-  e.yMan = e.aMan * (1 + e.hArt) * (c.pop - la);
+  e.yMan = e.aMan * (1 + e.hArt) * (c.pop - la0) * (1 - e.theta);
   e.yMerc = rMerc(c, coastal) * e.kMerc;
+  e.yInd = e.theta * c.pop * e.aInd;
   const y = gdp(c);
   c.gdpPerCap = y / c.pop;
   if (before > 0) c.debtPct *= before / y;
-  // Salário = produto marginal agrário; com subsídio do pão a quebra de safra pesa metade no salário real
-  const h = c.policy.subsidy && e.harvest < 1 ? Math.sqrt(e.harvest) : e.harvest;
-  c.wageRatio = (e.kappa * (1 - ALPHA) * trend * h) / la / BARE;
+  // Salário = produto marginal agrário; a tarifa da indústria nascente encarece o consumo em 5%
+  c.wageRatio = ((e.kappa * (1 - ALPHA) * trend * harvestPull(c)) / la / BARE) * (nascent(c) ? 0.95 : 1);
 }
 
 /** Calibra produtividades para o estado nascer com o PIB/cap e o WR sorteados (B5.1). */
@@ -55,7 +69,7 @@ export function initEconomy(c: Country, provinces: Province[], coastal: boolean,
   const agrLabor = Math.min(0.97, Math.max(0.1, 1 - c.demo.urban - s.proto));
   const la = c.pop * agrLabor;
   const hArt = (0.012 * c.gguild * (1 - 0.5 * c.gguild)) / DELTA_H; // estado estacionário
-  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, companyLoss: 0 };
+  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, companyLoss: 0, ...NO_INDUSTRY };
   const yAgr = s.sAgr * Y;
   c.econ.kMerc = Math.min(s.kY * Y, (0.5 * (1 - s.sAgr) * Y) / rMerc(c, coastal));
   const yMan = Y - yAgr - rMerc(c, coastal) * c.econ.kMerc;
@@ -76,10 +90,11 @@ export function quarterEconomy(c: Country, coastal: boolean) {
   output(c, coastal);
 }
 
-/** Efeito do líder na PTF (A6, image142): multiplica as duas produtividades. Antes de yearEconomy, que recalcula a produção. */
+/** Efeito do líder na PTF (A6, image142): multiplica as produtividades. Antes de yearEconomy, que recalcula a produção. */
 export function applyTfp(c: Country, dg: number) {
   c.econ.aAgr *= 1 + dg;
   c.econ.aMan *= 1 + dg;
+  c.econ.aInd *= 1 + dg;
 }
 
 /** Anual: safra, malthusiano e reescala das províncias. Devolve a mortalidade de choque (fome) do ano. */

@@ -42,7 +42,7 @@ export function Causes({ items, digits }: { items: [string, number][]; digits: n
   );
 }
 
-const explained = (k: Series): k is Explained => k !== 'debt' && k !== 'pop';
+const explained = (k: Series): k is Explained => k !== 'debt' && k !== 'pop' && k !== 'theta';
 
 /** Valor, histórico e, onde o motor sabe explicar, o "Por quê?" dos últimos 12 meses. */
 export function Indicator({ k, view, children }: { k: Series; view: PlayerView; children?: ReactNode }) {

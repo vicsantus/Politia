@@ -1,0 +1,113 @@
+// Decolagem industrial e grande divergência (doc 9 B2). Equações e design: docs/pesquisa/equacoes/industria-b2.md.
+import { logEvent } from '../events.ts';
+import type { Country, GameState, World } from '../types.ts';
+import type { Ctx } from '../unlock.ts';
+import { nascent, THETA2, wageBase } from './organic.ts';
+
+/** Ritmo da indústria por ano. O doc dá 0,05 (design); com ele o pioneiro chega à Era 2 em 1794, cedo demais. */
+const PSI = 0.035;
+const THETA_MAX = 0.55;
+/** Gatilho da Era 2 (B2, image194/199/195); a Era 1 é design. */
+export const ERA1_THETA = 0.05;
+export const ERA2 = { theta: THETA2, coal: 0.5, know: 0.55 };
+
+const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+
+/** Carvão acessível: a bacia do país mais o que canais e ferrovias alcançam. */
+export const coalAccess = (c: Country) => Math.min(1, c.coal + 0.4 * c.econ.canals);
+
+export interface Takeoff {
+  omega: number; // razão salário-energia Ω_wE
+  prot: number; // segurança da propriedade
+  dTech: number; // difusão tecnológica internacional
+  irr: number; // retorno da mecanização
+  hurdle: number; // retorno mínimo exigido
+  dTheta: number; // Δθ por ano
+}
+
+/** Retorno das máquinas contra a barreira. A mesma conta serve ao motor, à IA e à aba Indústria. */
+export function takeoff(s: Ctx, c: Country): Takeoff {
+  const e = c.econ, a = c.axes;
+  const omega = clip(c.wageRatio / (1.3 - 0.75 * coalAccess(c)), 0.2, 10);
+  const prot = (a.leg + a.lib + c.cest) / 3;
+  const dTech = s.world.global.mach * (0.5 * Math.min(1, 2 * e.open) + 0.5 * c.uknow);
+  const irr = 0.06 * omega ** 0.75 * (0.4 + 0.6 * 0.8 * c.wageRatio) * (1 - 0.45 * c.gguild) * (0.5 + 0.5 * prot) + 0.08 * dTech;
+  const hurdle = c.fiscal.rSov + 0.1 - (nascent(c) ? 0.02 : 0);
+  const dTheta = clip(PSI * Math.max(0, irr - hurdle) * c.uknow ** 0.6 * (1 + 0.35 * e.ga) * (1 - e.theta), -0.005, 0.025);
+  return { omega, prot, dTech, irr, hurdle, dTheta };
+}
+
+/** Acres fantasmas: terra das colônias que abastece a metrópole + carvão que poupa floresta. */
+function ghostAcres(w: World, c: Country): number {
+  const colonies = w.countries.reduce((sum, o) => (o.metropole === c.id ? sum + o.econ.x : sum), 0);
+  return Math.min(2.5, (0.25 * c.econ.open * colonies) / c.econ.x + coalAccess(c) * Math.min(1, c.econ.theta / ERA2.theta));
+}
+
+/** Depois de todos os países terem economia: as colônias de partida já estão no PIB, então GA nasce neutro (ga = ga0). */
+export function initIndustry(w: World) {
+  for (const c of w.countries) {
+    c.econ.ga = c.econ.ga0 = ghostAcres(w, c);
+    c.econ.hist = [0, 1, 2, 3].map(() => [c.econ.theta, wageBase(c)]);
+  }
+}
+
+/** Trimestral, para todos os países e antes de quarterEconomy, que recalcula o produto. */
+export function quarterIndustry(s: GameState) {
+  const { countries: C, global: g } = s.world;
+  const topTheta = Math.max(...C.map((c) => c.econ.theta)), topKnow = Math.max(...C.map((c) => c.uknow));
+  // As máquinas barateiam para os retardatários quando o 2º país entra na Era 2 (PLANO5 §7)
+  if (g.perezEra >= 2) g.mach = Math.min(2, g.mach + 0.02 / 4);
+  for (const c of C) {
+    const e = c.econ, theta = clip(e.theta + takeoff(s, c).dTheta / 4, 0, THETA_MAX);
+    // shortcut: a urbanização só acompanha θ; Todaro na 3b
+    c.demo.urban = Math.min(0.8, c.demo.urban + 0.6 * (theta - e.theta));
+    e.theta = theta;
+    const patents = e.patents ? (c.era < 1 ? 0.015 : 0.03) : 0;
+    c.uknow = clip(c.uknow + ((0.006 * c.demo.literacy + patents) * (1 - c.uknow) + 0.02 * Math.min(1, 2 * e.open) * (topKnow - c.uknow)) / 4);
+    e.canals = clip(e.canals + (0.015 * c.policy.rates.canals * (c.era >= 2 ? 1.5 : 1) - 0.01 * e.canals) / 4);
+    // Desindustrialização: a fábrica do líder quebra o artesão de quem abre o comércio sem se proteger
+    const exposure = e.open * (1 - 0.7 * e.merc) * Math.max(0, topTheta - theta);
+    e.kMerc *= 1 - (0.12 * exposure) / 4;
+    e.aMan *= 1 - (0.03 * exposure) / 4;
+    e.aInd *= 1 + 0.006 / 4;
+    e.ga = ghostAcres(s.world, c);
+    const era = theta >= ERA2.theta && coalAccess(c) >= ERA2.coal && c.uknow >= ERA2.know ? 2 : theta >= ERA1_THETA ? 1 : 0;
+    if (era > c.era) {
+      const first = !C.some((o) => o.era >= era);
+      c.era = era;
+      logEvent(s, { t: s.tickIndex, c: c.id, kind: 'era', era, ...(first && { first }) });
+    }
+  }
+  g.perezEra = [2, 1].find((k) => C.filter((c) => c.era >= k).length >= 2) ?? 0;
+}
+
+/** Janeiro, depois da economia: fronteira de renda e os 4 últimos janeiros de θ e salário (gatilho da agitação ludista). */
+export function yearIndustry(w: World) {
+  for (const c of w.countries) {
+    if (c.pol && c.pop > 5) w.global.yFrontier = Math.max(w.global.yFrontier, c.gdpPerCap);
+    c.econ.hist = [...c.econ.hist.slice(1), [c.econ.theta, wageBase(c)]];
+  }
+}
+
+/** Nível de cada fator num pioneiro de 1771 (a invariante industrial do gerador; propriedade e juros são design). */
+const PIONEER = { wage: 3, coal: 0.75, guilds: 0.3, prot: 0.5, rate: 0.045, know: 0.55 };
+export type Factor = keyof typeof PIONEER;
+
+/**
+ * O que segura a decolagem: quanto o retorno líquido das máquinas (IRR − barreira) subiria se só aquele fator chegasse
+ * ao nível do pioneiro; 0 se já chegou. Em `know` o ganho é no ritmo (fração de Δθ), porque ele não entra no retorno.
+ * Do maior ganho ao menor.
+ */
+export function obstacles(s: Ctx, c: Country): { key: Factor; now: number; pioneer: number; gain: number }[] {
+  const net = (x: Country) => { const t = takeoff(s, x); return t.irr - t.hurdle; };
+  const now = net(c), P = PIONEER, prot = takeoff(s, c).prot;
+  const row = (key: Factor, v: number, x: Country) => ({ key, now: v, pioneer: P[key], gain: Math.max(0, net(x) - now) });
+  const rows = [
+    row('wage', c.wageRatio, { ...c, wageRatio: P.wage }),
+    row('coal', coalAccess(c), { ...c, coal: P.coal, econ: { ...c.econ, canals: 0 } }),
+    row('guilds', c.gguild, { ...c, gguild: P.guilds }),
+    row('prot', prot, { ...c, cest: P.prot, axes: { ...c.axes, leg: P.prot, lib: P.prot } }),
+    row('rate', c.fiscal.rSov, { ...c, fiscal: { ...c.fiscal, rSov: P.rate } }),
+  ].sort((a, b) => b.gain - a.gain);
+  return [...rows, { key: 'know', now: c.uknow, pioneer: P.know, gain: Math.max(0, (P.know / Math.max(0.01, c.uknow)) ** 0.6 - 1) }];
+}

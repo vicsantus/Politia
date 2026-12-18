@@ -5,6 +5,7 @@ import { CRISES } from '../src/engine/content/crises.ts';
 import { explain, SERIES, type Explained } from '../src/engine/explain.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { deserialize, migrate, serialize } from '../src/engine/save.ts';
+import { stripIndustry } from './helpers.ts';
 import { resolveCrisis } from '../src/engine/systems/crises.ts';
 import { terms, target, GROUPS } from '../src/engine/systems/groups.ts';
 import { psiShock } from '../src/engine/systems/psi.ts';
@@ -31,7 +32,7 @@ function run(s: GameState, months: number, queue: Command[] = []) {
 }
 
 describe('ordens do jogador', () => {
-  const rates = { land: 5, tithe: 5, customs: 20, excise: 0, army: 3, cadastre: 0 };
+  const rates = { land: 5, tithe: 5, customs: 20, excise: 0, army: 3, cadastre: 0, canals: 0 };
   const customs = (value: number) => ({ kind: 'setLever', lever: 'customs', value }) as const;
 
   it('imposto e subsídio valem no trimestre (inclusive o atual); outros decretos, no mês', () => {
@@ -217,14 +218,25 @@ describe('"Por quê?" e histórico', () => {
     expect(deserialize(serialize(s))).toEqual(s);
   });
 
-  it('migração v4→v5 preserva a partida com o histórico vazio', () => {
+  it('migração v4→v6 preserva a partida com o histórico vazio', () => {
     const { s } = start(11);
     run(s, 30);
-    const { history, quarters, ...v4 } = JSON.parse(serialize(s));
-    const m = migrate({ ...v4, schemaVersion: 4 });
-    expect(m).toEqual({ ...s, history: [], quarters: [] });
+    const { history, quarters, ...v4 } = stripIndustry(JSON.parse(serialize(s)));
+    const m = migrate({ ...structuredClone(v4), schemaVersion: 4 });
+    expect([m.history, m.quarters]).toEqual([[], []]);
+    expect(stripIndustry(structuredClone(m))).toEqual({ ...v4, schemaVersion: 6, history: [], quarters: [] });
     step(m, []);
     expect(m.history).toHaveLength(1);
+  });
+});
+
+describe('lente Indústria', () => {
+  it('pinta toda a terra com a faixa de θ do dono', () => {
+    const { world } = newGame1771(5), { geometry } = generateGeography(5);
+    const c = world.countries[0];
+    c.econ.theta = 0.22;
+    const { fill, legend } = paint('industria', world, politicalColors(world, geometry));
+    world.provinces.forEach((p, i) => p.land && expect(fill[i]).toBe(legend[p.owner === c.id ? 4 : 0].color));
   });
 });
 

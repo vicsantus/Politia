@@ -1,8 +1,8 @@
-// Alavancas e decretos da Era 0 (doc 9 A1, B1, B3, A3; Anexo 1). Números de design: docs/pesquisa/equacoes/fiscal-a1.md.
+// Alavancas e decretos das Eras 0 a 2 (doc 9 A1, B1, B2, B3, A3; Anexo 1). Números de design: docs/pesquisa/equacoes/fiscal-a1.md.
 import type { Archetype, DecreeId, GroupId, LeverId, Tax } from '../types.ts';
 
 export const TAXES: Tax[] = ['land', 'tithe', 'customs', 'excise'];
-export const LEVERS: LeverId[] = [...TAXES, 'army', 'cadastre'];
+export const LEVERS: LeverId[] = [...TAXES, 'army', 'cadastre', 'canals'];
 
 export const LEVER: Record<LeverId, { label: string; max: number; step: number }> = {
   land: { label: 'Imposto sobre a terra', max: 20, step: 1 },
@@ -11,6 +11,7 @@ export const LEVER: Record<LeverId, { label: string; max: number; step: number }
   excise: { label: 'Excise (consumo)', max: 20, step: 1 },
   army: { label: 'Gasto militar (% do PIB)', max: 10, step: 0.5 },
   cadastre: { label: 'Levantamento cadastral (% do PIB)', max: 1, step: 0.1 },
+  canals: { label: 'Canais, estradas e prospecção (% do PIB)', max: 3, step: 0.5 },
 };
 
 /** Prazo em meses até o efeito. */
@@ -22,6 +23,8 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
   navigationActs: { label: 'Atos de Navegação e companhia privilegiada', delay: 6 },
   taxPrivileged: { label: 'Tributar nobreza e clero', delay: 0 },
   breadSubsidy: { label: 'Subsídio do pão (liga/desliga)', delay: 0 },
+  patents: { label: 'Lei de patentes e sociedades técnicas', delay: 12 },
+  infantIndustry: { label: 'Indústria nascente e banco de fomento', delay: 6 },
 };
 
 /** Choque imediato na lealdade dos grupos quando o decreto vale (B3: "−35 pontos" = −0,35; o resto é design). */
@@ -31,6 +34,8 @@ export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, numb
   protectGuilds: { SIN: 0.1, GC: -0.08 },
   navigationActs: { GC: 0.1 },
   consolidateDebt: { GC: 0.1, EA: -0.05 },
+  patents: { SIN: -0.05, GC: 0.05, IE: 0.1 },
+  infantIndustry: { SIN: -0.05, GC: 0.1 },
 };
 
 /** Alíquotas de partida (p.p.) por arquétipo: o gerador escala os impostos até a receita-alvo. Também é o alvo da IA mínima. */

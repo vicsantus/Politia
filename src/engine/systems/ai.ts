@@ -2,6 +2,7 @@
 import { CRISES } from '../content/crises.ts';
 import { FISCAL_START, LEVER } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
+import { coalAccess, takeoff } from '../economy/industry.ts';
 import type { Rng } from '../rng.ts';
 import { available, rateCap, SABOTAGE } from '../unlock.ts';
 import type { Country, CrisisId, GameState, GroupId, LeverId, Tax } from '../types.ts';
@@ -15,7 +16,7 @@ const P_BANK = 0.007;
 /** Grupo pressionado → alavanca aliviada (regra 5). */
 const RELIEF: Partial<Record<GroupId, [LeverId, number]>> = { FA: ['army', 1], IR: ['tithe', -1], EA: ['land', -1], SIN: ['excise', -1] };
 
-/** Regras 1–6, em janeiro, depois da economia. */
+/** Regras 1–6 e 8, em janeiro, depois da economia. */
 export function aiYear(s: GameState, c: Country, r: Rng) {
   const rates = c.policy.rates, T = c.policy.target, g = c.pol!.groups;
   const m = signals(c);
@@ -50,9 +51,19 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
   const landCapped = rates.land >= rateCap(c, 'land', LEVER.land.max);
   if (c.kcad < 0.4 && (deficit < 0 || landCapped) && rates.cadastre < (landCapped ? 0.6 : 0.3)) move('cadastre', 1);
   else if ((c.kcad >= 0.4 || (deficit > 2 && !landCapped)) && rates.cadastre > 0) move('cadastre', -1);
+  // 8. Indústria: só aposta quem já tem metade do retorno exigido. Os canais são o primeiro gasto a cair no aperto
+  const t = takeoff(s, c), near = t.irr > 0.5 * t.hurdle, full = coalAccess(c) >= 1 || c.econ.canals >= 0.95;
+  if (rates.canals > 0 && (svc > 0.35 || deficit > 2 || rationed(s, c) || full)) move('canals', -1);
+  else if (near && !full && rates.canals < 2 && svc < 0.3 && deficit <= 0 && !rationed(s, c)) move('canals', 1);
+  if (near) decree(s, c, 'patents');
+  if (c.gguild > 0.6 && t.irr < t.hurdle) {
+    const free = takeoff(s, { ...c, gguild: c.gguild - 0.5 });
+    if (free.irr > free.hurdle) decree(s, c, 'abolishGuilds');
+  }
+  decree(s, c, 'infantIndustry');
 }
 
-/** Regra 7: menor custo para o grupo mais forte da coalizão; na crise fiscal da Coroa soma o alívio. Empate pelo rng. */
+/** Regra 7, quando a crise abre: menor custo para o grupo mais forte da coalizão; na crise fiscal da Coroa soma o alívio. Empate pelo rng. */
 export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng): number {
   const g = strongest(c), svc = signals(c).fiscalStress / 100;
   let best: number[] = [], top = -Infinity;

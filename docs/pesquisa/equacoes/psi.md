@@ -23,7 +23,7 @@ $$\Psi = \text{clip}_{[0,1]}\Big((\text{MMP}\cdot\text{EMP}\cdot\text{SFD})^{1/3
 - Confiança = lealdade média dos 7 grupos, ponderada pelo peso (`grupos.md`). $D = 0$ com confiança 0,75 (grupos satisfeitos) e $D = 1$ com 0,25.
 - Sabotagem (lealdade < 0,30, `grupos.md`): SIN soma 0,10 ao MMP, IE ao EMP e IR ao SFD.
 - O choque vem de opções de crise e de revoltas. Soma na hora e decai 10% por trimestre.
-- `shortcut:` $A_{20\text{–}29} = 1$ até as coortes CCMPP da Fase 3.
+- `shortcut:` $A_{20\text{–}29} = 1$ até as coortes CCMPP da Fase 3b.
 
 ## Por que SFD por serviço/receita, e não dívida/PIB
 

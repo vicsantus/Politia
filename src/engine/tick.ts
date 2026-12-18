@@ -1,4 +1,5 @@
 import type { Command } from './commands.ts';
+import { quarterIndustry, yearIndustry } from './economy/industry.ts';
 import { applyTfp, quarterEconomy, yearEconomy } from './economy/organic.ts';
 import { record } from './explain.ts';
 import { mulberry32, normal } from './rng.ts';
@@ -31,7 +32,7 @@ function apply(s: GameState, cmd: Command) {
 
 /**
  * Avança 1 mês. Os comandos são os do tickIndex atual. Muta o estado.
- * Relógio multi-escala (PLANO5 §2): trimestral = economia, Tesouro e Ψ; anual (janeiro) = safra, população,
+ * Relógio multi-escala (PLANO5 §2): trimestral = indústria, economia, Tesouro e Ψ; anual (janeiro) = safra, população,
  * classes, cadastro, Φ_cred, pesos dos grupos e IA de alavancas. Fases na ordem do doc 2 §6.
  * Países em ordem fixa de id, com o rng do estado: determinístico.
  */
@@ -52,17 +53,22 @@ export function step(s: GameState, cmds: Command[]) {
       if (c.pol) applyTfp(c, tfpEffect(c)); // competência do líder (A6) antes de recalcular o produto
       yearEconomy(c, provinces, coastal(c), r);
     }
-  if (quarter) for (const c of countries) quarterEconomy(c, coastal(c));
+  if (quarter) {
+    quarterIndustry(s);
+    for (const c of countries) quarterEconomy(c, coastal(c));
+  }
   // 2. Decisões da IA (janeiro)
   if (jan) for (const c of sov) if (c.id !== s.playerId) aiYear(s, c, r);
   // 3. Execução estatal
   for (const c of countries) enactDue(s, c);
   if (quarter) for (const c of countries) quarterFiscal(s, c);
-  if (jan)
+  if (jan) {
+    yearIndustry(s.world);
     for (const c of countries) {
       yearFiscal(c);
       yearClasses(c, g.yFrontier);
     }
+  }
   // 4. Grupos: pesos no ano, lealdade no mês, Ψ no trimestre
   for (const c of sov) {
     if (jan) {

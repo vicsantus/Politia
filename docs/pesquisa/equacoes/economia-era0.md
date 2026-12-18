@@ -83,7 +83,7 @@ $$EMP_t = 0{,}45\max(0, \text{Overval}_t) + 0{,}35\max\!\left(0, \frac{R_{\min} 
 | $Y_{\text{man}}$ | $A_{\text{man}}(1 + H_{\text{art}})\,L_{\text{non}}$ | O capital humano artesanal eleva a produtividade não agrária |
 | $Y_{\text{merc}}$ | $r_{\text{merc}}\,K_{\text{merc}}$, com $r_{\text{merc}} = 0{,}08\,(1 + 0{,}3\,Merc)$ no litoral | Retorno do capital mercantil |
 | $\Delta K_{\text{merc}}$ | $0{,}25\,Y_{\text{merc}} - 0{,}02\,K_{\text{merc}}$ por ano | Reinvestimento de lucros (B1: "acumula lucros") |
-| $X_{\text{eff}}$ | $\sum_i (\text{arable}_i + 0{,}2)$ das províncias do país | Sem acres fantasmas até a Fase 3 (B2) |
+| $X_{\text{eff}}$ | $\sum_i (\text{arable}_i + 0{,}2)$ das províncias do país | Os acres fantasmas entram por cima, em `industria-b2.md` |
 | Choque de safra | $h = e^{0{,}06 Z}$; com prob. 4%/ano, $h \times U(0{,}70; 0{,}85)$ | Quebra > 20% em ~1 ano a cada 25 |
 | $\mu_{\text{choque}}$ | $U(1{,}5\%; 4{,}0\%)$ se $h < 0{,}80$ e $WR < 1{,}0$; metade com subsídio do pão | B1, crise de subsistência |
 | Meta de $\Phi_{\text{cred}}$ | $(\text{ConfLeg}\cdot\text{LibComp}\cdot B_{\text{fin}})^{1/3}$ | O produto puro leva a Grã-Bretanha (Φ ≥ 0,65 pelo invariante 3) a ~0,18. A média geométrica preserva "precisa dos três" e dá ~0,55 para ela e ~0,11 para a França. ConfLeg = Leg, LibComp = Lib. |

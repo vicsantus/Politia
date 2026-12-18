@@ -1,4 +1,5 @@
 // Tesouro e capacidade fiscal (doc 9 A1 + B1). Equações e design: docs/pesquisa/equacoes/fiscal-a1.md e economia-era0.md.
+import { gdp } from '../economy/organic.ts';
 import { FISCAL_START, LEVER, DEFAULT_RATES, TAXES } from '../content/levers.ts';
 import { range, type Rng } from '../rng.ts';
 import { available, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
@@ -27,7 +28,7 @@ export const leak = (c: Country, k: Tax) => CHI[k] * (1 - c.fiscal.lAdm) ** GAMM
 /** Base do tributo como fração do PIB. */
 function base(c: Country, k: Tax): number {
   const e = c.econ;
-  const agr = e.yAgr / (e.yAgr + e.yMan + e.yMerc);
+  const agr = e.yAgr / gdp(c);
   switch (k) {
     case 'land': return agr * (1 - 0.6 * c.privest);
     case 'tithe': return agr;
@@ -80,6 +81,7 @@ function collect(s: Ctx, c: Country) {
   const sp = f.spending;
   sp.army = c.policy.rates.army;
   sp.cadastre = c.policy.rates.cadastre;
+  sp.canals = c.policy.rates.canals;
   sp.subsidy = c.policy.subsidy ? 100 * c.demo.urban * S_C * (0.05 + Math.max(0, 1 - c.econ.harvest)) : 0;
   sp.debt = f.coupon * c.debtPct;
 }
@@ -117,7 +119,7 @@ export function yearFiscal(c: Country) {
   c.phiCred += 0.035 * (Math.cbrt(a.leg * a.lib * e.bFin) - c.phiCred);
   c.kcad = Math.min(1, Math.max(0, c.kcad + ETA_CAD * (c.policy.rates.cadastre / 100) * c.cest * (0.5 + 0.5 * c.demo.literacy) - DELTA_CAD * c.kcad));
   f.coupon += 0.05 * (f.rSov - f.coupon);
-  const kY = e.kMerc / (e.yAgr + e.yMan + e.yMerc);
+  const kY = e.kMerc / gdp(c);
   e.bFin += 0.02 * (Math.min(0.9, 0.5 * kY + (c.centralBank ? 0.2 : 0)) - e.bFin);
   if (sabot(c, 'GC')) e.bFin = Math.max(0, e.bFin - 0.02); // greve de capital (doc 2)
   f.revHist = [...f.revHist.slice(1), treasury(c)];
@@ -133,7 +135,7 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
   c.fiscal = {
     revenue: { land: 0, tithe: 0, customs: 0, excise: 0 },
     // Chefias (fronteira) não têm Tesouro: sem corte, sem déficit
-    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, subsidy: 0, debt: 0 },
+    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, subsidy: 0, debt: 0 },
     coupon: 0.025 + 0.05 * (1 - c.phiCred), // GB Φ 0,8 → 3,5% (âncora 3,3%); França Φ 0,2 → 6,5% (âncora 6,8%)
     rSov: 0,
     lAdm: lAdm(c),

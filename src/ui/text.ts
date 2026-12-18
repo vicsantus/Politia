@@ -1,7 +1,8 @@
 import { DECREE } from '../engine/content/levers.ts';
+import type { Factor } from '../engine/economy/industry.ts';
 import type { DriverKey, Series } from '../engine/explain.ts';
 import type { TermKey } from '../engine/systems/groups.ts';
-import type { Archetype, ColonyType, CrisisId, Currency, DecreeId, EventKind, GameEvent, GroupId, LeverId } from '../engine/types.ts';
+import type { Archetype, ColonyType, CrisisId, Currency, DecreeId, Era, EventKind, GameEvent, GroupId, LeverId } from '../engine/types.ts';
 
 export const ARCH: Record<Archetype, string> = {
   maritimo: 'Império Marítimo',
@@ -38,6 +39,11 @@ export const TITLE: Record<string, string> = {
   'Império Patrimonial': 'Imperador',
   'República Revolucionária': 'Presidente',
   'Império Bonapartista': 'Imperador',
+};
+export const ERA: Record<Era, string> = {
+  0: 'Era 0 · Economia orgânica',
+  1: 'Era 1 · Mecanização',
+  2: 'Era 2 · Vapor e ferrovias',
 };
 export const HEIR = ['sem herdeiro', 'herdeiro contestado', 'herdeiro claro'] as const;
 export const GROUP: Record<GroupId, string> = {
@@ -97,6 +103,12 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger) => str
     cause: (t) => `A prata vale ${fmt(t.mkt, 2)}:1 no mercado contra ${fmt(t.legal, 2)}:1 na lei: a moeda boa some de circulação.`,
     options: ['Recunhar à razão de mercado (dívida +0,5 p.p.)', 'Adotar o padrão de um só metal', 'Ignorar (bancos e crédito sofrem)'],
   },
+  luddite: {
+    name: 'Agitação ludista',
+    cause: (t) => `A indústria avançou ${fmt(t.rise, 1)} p.p. em 12 meses, e o salário real variou ${signed(t.wage, 1)}% em 3 anos: artesãos quebram as máquinas.`,
+    options: ['Reprimir (falha se o exército for desleal)', 'Proteger os artesãos (guildas +0,20)', 'Leis fabris e auxílio (dívida +1 p.p. do PIB)'],
+    locked: { 1: 'as guildas já têm monopólio pleno' },
+  },
   revolution: {
     name: 'Revolução',
     cause: (t) => `Serviço da dívida em ${pct(t.svc)} da receita, privilégio ${n2(t.priv)}, Ψ ${n2(t.psi)} e exército desleal (${n2(t.fa)}): o Antigo Regime caiu. Privilégios e guildas foram abolidos.`,
@@ -127,6 +139,7 @@ export function eventText(e: GameEvent, country: string): string {
     case 'revolution': return `${country}: revolução! ${e.leader} lidera a nova república.`;
     case 'bonaparte': return `${country}: golpe bonapartista; ${e.leader} se faz imperador.`;
     case 'consolidated': return `${country}: a república revolucionária se consolida.`;
+    case 'era': return `${country} ${e.first ? 'é o primeiro país do mundo a entrar' : 'entra'} na ${ERA[e.era!]}.`;
     case 'decree': return `${country}: entra em vigor o decreto “${DECREE[e.decree!].label}”.`;
   }
 }
@@ -143,6 +156,7 @@ export const INDICATOR: Record<Series, { label: string; value: (v: number) => st
   debt: { label: 'Dívida pública', value: (v) => `${fmt(v)}% do PIB`, digits: 0, unit: 'p.p. do PIB' },
   psi: { label: 'Stress político (Ψ)', value: n2, digits: 2, unit: '' },
   pop: { label: 'População', value: (v) => `${fmt(v, 1)} mi`, digits: 1, unit: 'mi' },
+  theta: { label: 'Peso da indústria', value: (v) => `${fmt(100 * v, 1)}%`, digits: 1, unit: 'p.p.' },
 };
 
 /** Causas da variação de um indicador (engine/explain.ts). */
@@ -153,6 +167,9 @@ export const DRIVER: Record<DriverKey, string> = {
   tech: 'Produtividade (técnica e governante)',
   crafts: 'Ofícios e guildas',
   trade: 'Capital mercantil e proteção',
+  industry: 'Fábricas no lugar de campo e ofícios',
+  ghost: 'Acres fantasmas (carvão e colônias)',
+  urban: 'Crescimento das cidades',
   land: 'Alíquota da terra',
   customs: 'Alíquota da alfândega (com contrabando)',
   excise: 'Alíquota da excise',
@@ -199,6 +216,7 @@ export const LEVER_HINT: Record<LeverId, string> = {
   excise: 'Subir irrita os trabalhadores urbanos.',
   army: 'Baixar irrita as Forças Armadas. Com lealdade abaixo de 0,45, a repressão falha.',
   cadastre: 'Agrada a burocracia e melhora a arrecadação aos poucos. Acima de 0,40 de cadastro, a terra passa de 5%.',
+  canals: 'Deixa o carvão mais acessível aos poucos. Rende 50% mais na Era 2, com as ferrovias.',
 };
 
 export const DECREE_EFFECT: Record<DecreeId, string> = {
@@ -209,7 +227,19 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   navigationActs: 'Proteção +0,30 e monopólio da companhia +0,20: mais alfândega, com risco de quebra da companhia.',
   taxPrivileged: 'Privilégio −0,40: a base do imposto sobre a terra cresce.',
   breadSubsidy: 'Agrada os trabalhadores urbanos, amortece a quebra de safra e reduz a fome.',
+  patents: 'Conhecimento útil +0,03 ao ano (metade na Era 0).',
+  infantIndustry: 'Proteção +0,20. Até a indústria chegar a 22%, exige 2 p.p. a menos de retorno das máquinas, mas o salário real cai 5%.',
 };
 
-/** Acontecimentos do país do jogador que viram aviso na tela, sem pausar. As crises já abrem um card. */
-export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree'];
+/** Fatores da decolagem (engine/economy/industry.ts) e o que mexe em cada um. */
+export const FACTOR: Record<Factor, { label: string; hint: string }> = {
+  wage: { label: 'Salário alto', hint: 'Mão de obra cara faz a máquina valer a pena. Sobe devagar, com a técnica e os acres fantasmas.' },
+  coal: { label: 'Carvão acessível', hint: 'Suba canais, estradas e prospecção no Tesouro.' },
+  guilds: { label: 'Guildas fracas', hint: 'Abolir os privilégios das guildas tira 0,50.' },
+  prot: { label: 'Propriedade segura', hint: 'Média de Legislativo, liberdades e capacidade do Estado. Consolidar a dívida dá Legislativo +0,20.' },
+  rate: { label: 'Juro baixo', hint: 'Cai com credibilidade, dívida consolidada e menos dívida.' },
+  know: { label: 'Conhecimento útil', hint: 'Não muda o retorno, mas o ritmo. A lei de patentes acelera.' },
+};
+
+/** Acontecimentos do país do jogador (e o pioneiro de cada era, de qualquer país) que viram aviso na tela, sem pausar. As crises já abrem um card. */
+export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era'];

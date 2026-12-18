@@ -1,6 +1,6 @@
 # Politia
 
-Simulador político procedural (PWA). Plano em `docs/PLANO5.md`.
+Simulador político procedural (PWA). Plano em `docs/PLANO5.md`. O que cada fase deixou para depois está em `docs/specs/adiado.md`: leia antes de planejar uma fase.
 
 Requer Node 24 (o motor roda `.ts` direto no Node, sem build).
 
@@ -8,7 +8,7 @@ Requer Node 24 (o motor roda `.ts` direto no Node, sem build).
 npm install
 npm run dev        # http://localhost:5173/Politia/
 npm test           # Vitest
-npm run sim -- --seeds 5 --years 50   # simulação sem UI
+npm run sim -- --seeds 5 --years 100  # simulação sem UI (--d1 valida as faixas históricas, --verbose detalha)
 npm run build && npm run preview      # build de produção com service worker
 npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politica/ local)
 ```
@@ -18,7 +18,8 @@ npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politic
 1. Escolha a semente e um país soberano, e aperte ▶ (ou espaço). As teclas `1` a `4` mudam a velocidade.
 2. Na aba **Tesouro**, use −/+ e os decretos. Impostos e gastos valem no próximo trimestre, e a coluna "Previsto" mostra o efeito antes.
 3. Toque num indicador ou num grupo para ver o porquê: as causas dos últimos 12 meses ou o que forma a lealdade.
-4. Uma crise pausa o jogo até você escolher uma opção.
+4. Na aba **Indústria**, veja se as máquinas já compensam e o que segura a decolagem. Canais, patentes e indústria nascente ficam no Tesouro.
+5. Uma crise pausa o jogo até você escolher uma opção.
 
 ## Código
 

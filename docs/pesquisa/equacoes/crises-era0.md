@@ -5,7 +5,7 @@ Os gatilhos vêm do doc onde a fonte dá número. Opções, efeitos, cooldowns e
 ## Regras gerais
 
 - Só soberanos. No máximo uma crise aberta por país.
-- Checagem mensal na fase 5 do tick, depois da 1789 e do líder. Ordem: fiscal da Coroa → Gresham → motim; em janeiro também subsistência → revolta fiscal → companhia.
+- Checagem mensal na fase 5 do tick, depois da 1789 e do líder. Ordem: fiscal da Coroa → Gresham → motim; em janeiro também subsistência → revolta fiscal → agitação ludista → companhia.
 - No país do jogador a crise fica pendente e o jogo pausa (card). Nos demais, a IA escolhe na hora (`ia-minima.md`, regra 7).
 - Cooldown de 24 meses depois da escolha. O vácuo e os cards informativos não têm cooldown.
 - Carência de 12 meses no início da partida (e na migração v3→v4): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca e não espera.
@@ -95,6 +95,20 @@ Gatilho: país BIM com $\lvert\rho_{\text{mkt}} - \rho_{\text{legal}}\rvert > 0{
 | Padrão de um só metal | moeda MET; GC −0,05 |
 | Ignorar | $B_{\text{fin}}$ −0,05; Φ −0,03; reabre depois do cooldown |
 
+### Agitação ludista — B2 (image201, Fase 3a)
+
+Gatilho (janeiro): $\theta$ subiu ≥ 1,0 p.p. em 12 meses e o salário real, sem o choque da safra, subiu no máximo 3% em 3 anos. Os dois vêm de `econ.hist`, que guarda os 4 últimos janeiros.
+
+O doc pede 1,2 p.p./ano. Com $\psi = 0{,}035$ o ritmo raramente chega lá. Com 0,6 p.p. a crise abria 4 a 6 vezes por país industrializado; com 1,0, abre 0,88 vez (alvo 0,3 a 1,5).
+
+| Opção | Efeito | Trava |
+|---|---|---|
+| Reprimir | SIN −0,10. Com FA ≥ 0,45: Ψ +0,05. Com FA < 0,45 falha: Ψ +0,10 e FA −0,10 | — |
+| Proteger os artesãos | `decree('protectGuilds')`: guildas +0,20, SIN +0,10, GC −0,08 | guildas com monopólio pleno |
+| Leis fabris e auxílio | dívida +1 p.p.; SIN +0,10, GC −0,05 | — |
+
+A IA quase sempre reprime (289 de 298): o país que se industrializa costuma ter o grande capital na coalizão.
+
 ### Cards informativos (só no país do jogador)
 
 Revolução tipo 1789 e golpe bonapartista (`regime-b3.md`): uma opção, "Continuar". Pausam o jogo e mostram a causa.
@@ -122,3 +136,5 @@ Medido na 2c, com o contrabando (`fiscal-a1.md`). Opções escolhidas na crise f
 Testadas e descartadas: cooldown de 48 meses (3,0 crises, mas a 1789 subia para 62 em 50 rodadas) e reabrir só se o serviço piorasse 10 p.p. desde a última escolha (3,0 crises). O cooldown ficou em 24 meses.
 
 Na 2b, o motim caiu de 1,7 para 0,7 porque o SIN deixou de nascer sabotando por uma excise que não era cobrada (`grupos.md`): a sabotagem dava +0,10 no MMP.
+
+**Na 3a** (100 sementes × 50 anos), com a indústria e os canais no Tesouro, a crise fiscal da Coroa ficou igual: 1,48 por soberano. A 1789 subiu de 32% para 43% das rodadas, ainda com no máximo 3 por rodada.
