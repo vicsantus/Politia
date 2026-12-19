@@ -1,4 +1,4 @@
-# Mini-spec — IA mínima dos países (Fases 2 e 3)
+# Mini-spec — IA mínima dos países (Fases 2 a 4a)
 
 PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Esta é a versão mínima, antes da Fase 2. A completa (alianças, guerra, colônias, blocos) vem antes da Fase 5.
 
@@ -52,6 +52,14 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
    - com o IR destravado, abaixo de 5%, alfândega acima de 10% e GC acima de 0,45, troca 1 p.p. de alfândega por 1 p.p. de IR por ano. O IR também entra na escolha de tributo da regra 3;
    - cria o emprestador de última instância com chance de 30% por ano, e adota o Padrão-Ouro com 15%, quando destravam. Só suspende o ouro como resposta à parada súbita;
    - não corta imposto quando o caixa do Tesouro enche. Testado: o D1 de 1870 caía para 57–63%.
+
+11. **Instituições (4a, `instituicoes-4a.md`).** Em janeiro, depois da regra 10:
+   - abole o arrendamento fiscal assim que destrava, com serviço < 40% da receita. É cedo demais para a história, mas espaçar a abolição leva a crise da Coroa acima da faixa (`adiado.md`);
+   - cria o serviço civil com chance de 5% por ano, com serviço < 30% e Era 1 ou Leg ≥ 0,45;
+   - abole a servidão com EA ≥ 0,30 se a indústria está perto, na Era 1, com Lib ≥ 0,35 ou, nos demais, com chance de 1,5% por ano;
+   - promulga o pacote anticorrupção com chance de 3% por ano na armadilha da corrupção;
+   - censura, 1 passo por ano: sobe com Ψ > 0,55 e Lib < 0,30; desce com Lib ≥ 0,50 (até 20%) ou com Ψ < 0,45 (até o costume);
+   - nunca revoga a autonomia. Lê sempre Ψ e lealdades reais, mesmo sob censura.
 
 ## Fora do escopo
 

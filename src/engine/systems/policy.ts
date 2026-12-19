@@ -1,16 +1,26 @@
 // Execução de alavancas e decretos (A1, B1, B3, A3). Mesmas regras para jogador e IA.
-import { DECREE, DECREE_SHOCK, LEVER, RIVAL } from '../content/levers.ts';
+import { DECREE, DECREE_DEBT, DECREE_SHOCK, LEVER, RIVAL } from '../content/levers.ts';
 import { logEvent } from '../events.ts';
 import { available, rateCap, sovereign } from '../unlock.ts';
 import type { Country, DecreeId, GameState, LeverId } from '../types.ts';
 import { shock } from './groups.ts';
+import { adjustDebt } from './state.ts';
+
+/**
+ * Menor e maior valor que uma ordem de hoje alcança. A censura anda 1 passo por trimestre (design): solta, cairia só para o jogador
+ * espiar os números e voltaria sem custo. As opções de crise não passam por aqui.
+ */
+export function leverRange(c: Country, lever: LeverId): [number, number] {
+  const { max, step } = LEVER[lever], cap = rateCap(c, lever, max), now = c.policy.rates[lever];
+  return lever === 'censorship' ? [Math.max(0, now - step), Math.min(cap, now + step)] : [0, cap];
+}
 
 /** Ajusta uma alavanca −/+ dentro do passo, do teto e dos pré-requisitos. Devolve false se recusada. */
 export function setLever(s: GameState, c: Country, lever: LeverId, value: number): boolean {
   const def = LEVER[lever];
   if (!sovereign(c) || !available(s, c, lever).ok || !Number.isFinite(value)) return false;
-  const stepped = Math.round(value / def.step) * def.step;
-  c.policy.rates[lever] = Math.min(rateCap(c, lever, def.max), Math.max(0, +stepped.toFixed(2)));
+  const stepped = Math.round(value / def.step) * def.step, [lo, hi] = leverRange(c, lever);
+  c.policy.rates[lever] = Math.min(hi, Math.max(lo, +stepped.toFixed(2)));
   return true;
 }
 
@@ -37,7 +47,8 @@ export function enactDue(s: GameState, c: Country) {
   c.policy.pending = c.policy.pending.filter((p) => p.due > s.tickIndex);
   for (const { id } of due) {
     shock(c, DECREE_SHOCK[id] ?? {});
-    if (c.id === s.playerId) logEvent(s, { t: s.tickIndex, c: c.id, kind: 'decree', decree: id });
+    adjustDebt(c, DECREE_DEBT[id] ?? 0);
+    logEvent(s, { t: s.tickIndex, c: c.id, kind: 'decree', decree: id }, c.id === s.playerId);
     switch (id) {
       case 'consolidateDebt': // B1: exige ceder o orçamento ao Legislativo (ConfLeg +0,20)
         c.fiscal.consolidated = true;
@@ -87,6 +98,23 @@ export function enactDue(s: GameState, c: Country) {
       case 'leaveGold':
         c.currency = 'MET';
         c.phiCred = clip(c.phiCred - 0.1);
+        break;
+      case 'abolishTaxFarming': // A1: o Tesouro cobra direto, sem a parte do arrendatário
+        c.fiscal.taxFarming = false;
+        break;
+      case 'civilService':
+        c.fiscal.civilService = true;
+        break;
+      case 'bigBangReform': // doc 3 §3: 10 anos fora da armadilha
+        c.fiscal.bigBangUntil = s.tickIndex + 120;
+        break;
+      case 'abolishSerfdom':
+        c.econ.serfdom = false;
+        c.privest = clip(c.privest - 0.2);
+        break;
+      case 'revokeAutonomy':
+        c.soc.autonomy = false;
+        c.soc.cc = Math.max(0.1, c.soc.cc - 0.05);
         break;
     }
   }

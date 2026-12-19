@@ -40,6 +40,7 @@ export function checkRegime(s: GameState, c: Country, r: Rng): boolean {
     a.mil = clip(a.mil + 0.3);
     a.pol = clip(a.pol - 0.3);
     a.lib = clip(a.lib - 0.15);
+    c.policy.rates.censorship = Math.max(c.policy.rates.censorship, 70);
     setRegime(c, 'Império Bonapartista');
     p.leader = newLeader(r, range(r, 30, 50), false, t);
     g.FA.loy = Math.max(g.FA.loy, 0.7);
@@ -58,6 +59,8 @@ export function checkRegime(s: GameState, c: Country, r: Rng): boolean {
   a.olig = clip(a.olig - 0.25);
   c.privest = 0;
   c.gguild = 0;
+  c.econ.serfdom = false;
+  for (const r of [c.policy.rates, c.policy.target]) r.censorship = Math.min(r.censorship, 30); // o costume também muda
   setRegime(c, 'República Revolucionária');
   g.EA.loy = g.IR.loy = 0.1;
   g.GC.loy = g.IE.loy = g.SIN.loy = 0.7;

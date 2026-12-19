@@ -13,7 +13,6 @@ Por que este arquivo existe: a Fase 3 foi dividida em 3a (indústria), 3b (socie
 | Câmbio real (REER), prêmio paralelo (PFX), Olivera-Tanzi | 19 variáveis | Fase 6 | NÃO implementado |
 | ARA do FMI, GFN e dívida em moeda estrangeira (αFX) | 19 variáveis; Referência Operacional | Fase 6 | NÃO implementado |
 | Informalidade fiscal (economia que não paga imposto), capital humano cognitivo, capital público (KG), agitação social (RSUI). O setor informal da 3b é outra coisa: gente na cidade sem emprego formal (Todaro) | 19 variáveis | Fase 6 | NÃO implementado |
-| Qualidade institucional (IQ) e corrupção | 19 variáveis | Fase 4 | NÃO implementado |
 | Pipeline de atraso Erlang-2 e histerese assimétrica | Engenharia de Atrasos | Fase 6 | NÃO implementado |
 | Multiplicador fiscal dependente de regime | Matriz de Gastos | Fase 6 | NÃO implementado |
 | Ciclos viciosos 1, 3, 4 e 6 (inflação, renda média, estagflação, informalidade) e Doença Holandesa (parte do 5) | 6 Ciclos Viciosos | Fase 6 | NÃO implementado |
@@ -29,16 +28,21 @@ A 3c trouxe o que as Eras 0 a 2 usam do doc 1: `docs/pesquisa/equacoes/sfc-3c.md
 
 | Item | Seção do doc | Vai para | Situação |
 |---|---|---|---|
-| Valores por coorte (SEC, EVI, fosso geracional) | §5 | Fase 4 | NÃO implementado |
-| Censura. O estado observado da 3b usa só legibilidade e cadastro | §5 | Fase 4 | NÃO implementado |
-| Risco de guerra civil pela polarização étnica. A 3b calcula o RQ, mas ele só aparece na tela | §2 | Fase 4 | NÃO implementado |
-| Secessão e mudança de dono de província. A revolta regional da 3b não mexe no mapa | §2 | Fase 5 | NÃO implementado |
-| Revogar a autonomia regional | §2 | Fase 4 | NÃO implementado |
+| Secessão e mudança de dono de província. A revolta regional da 3b e a guerra civil da 4a não mexem no mapa | §2 | Fase 5 | NÃO implementado |
 | Educação feminina separada na fecundidade | §1 | Fase 6 | NÃO implementado |
-| Polarização afetiva e clivagens cruzadas | §2 | Fase 4 | NÃO implementado |
-| Capital social, criminalidade e histerese de choques | §3 | Fase 4 | NÃO implementado |
 | Migração internacional, diásporas e brain drain. A 3b traz só a migração interna (Todaro) | §4 | Fase 5 | NÃO implementado |
 | Baixa fecundidade, eleitor mediano, moradia, voto populista, mídia digital | §1, §2, §4, §5 | Fase 6 | NÃO implementado |
+| Rever o retorno da confiança na produtividade. A 4a usa 0,004 por ano, valor de design para a Era 0 | §3 | Fase 6 | NÃO implementado |
+
+A 4a trouxe integridade, valores por coorte, coesão, confiança, crime, censura e guerra civil: `docs/pesquisa/equacoes/instituicoes-4a.md`. Os valores (SEC, EVI) ainda não movem partidos nem transições de regime: isso é das fatias 4b e 4c.
+
+## Doc 9 A1 e IA — o que a 4a deixou
+
+| Item | Vai para | Situação |
+|---|---|---|
+| Imposto sobre a terra acima de 5% com arrendamento fiscal. Hoje a trava é só o cadastro | Fase 4c | NÃO implementado |
+| Ritmo da IA no arrendamento. Ela abole quase tudo em 1772; espaçar a abolição passou do teto da crise da Coroa (1,55) | Fase 4c, com a IA ideológica | NÃO implementado |
+| A IA quase nunca abre a imprensa na cascata (6 de 404) nem negocia na guerra civil (23 de 175) | Fase 4c, com a IA ideológica | NÃO implementado |
 
 ## Doc 9 B2 — Industrialização
 
@@ -52,5 +56,5 @@ Em 1850 e 1870, a regra é no máximo **1 indicador fora entre 8**, e não 2 ent
 
 | Isenção | Por quê | Termina em |
 |---|---|---|
-| `democracy` aparece sem contar | nenhum sistema democratiza países | Fase 4 |
+| `democracy` aparece sem contar | nenhum sistema democratiza países | Fase 4b |
 | `colonial` aparece sem contar | nenhum sistema cria ou perde colônias | Fase 5 |

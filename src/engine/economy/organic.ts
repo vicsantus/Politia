@@ -77,7 +77,7 @@ export function initEconomy(c: Country, provinces: Province[], coastal: boolean,
   const agrLabor = Math.min(0.97, Math.max(0.1, 1 - c.demo.urban - s.proto));
   const la = c.pop * agrLabor;
   const hArt = (0.012 * c.gguild * (1 - 0.5 * c.gguild)) / DELTA_H; // estado estacionário
-  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure: 0, enclosing: 'free', companyLoss: 0, ...NO_INDUSTRY };
+  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure: 0, enclosing: 'free', companyLoss: 0, serfdom: false, ...NO_INDUSTRY };
   const yAgr = s.sAgr * Y;
   c.econ.kMerc = Math.min(s.kY * Y, (0.5 * (1 - s.sAgr) * Y) / rMerc(c, coastal));
   const yMan = Y - yAgr - rMerc(c, coastal) * c.econ.kMerc;

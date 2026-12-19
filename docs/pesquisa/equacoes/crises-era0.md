@@ -5,9 +5,9 @@ Os gatilhos vêm do doc onde a fonte dá número. Opções, efeitos, cooldowns e
 ## Regras gerais
 
 - Só soberanos. No máximo uma crise aberta por país.
-- Checagem mensal na fase 5 do tick, depois da 1789 e do líder. Ordem: fiscal da Coroa → bancária → parada súbita → Gresham → juvenil → motim → revolta regional; em janeiro também subsistência → revolta fiscal → agitação ludista → companhia.
+- Checagem mensal na fase 5 do tick, depois da 1789 e do líder. Ordem: fiscal da Coroa → bancária → parada súbita → Gresham → juvenil → cascata → guerra civil → motim → revolta regional; em janeiro também subsistência → revolta fiscal → agitação ludista → companhia → escândalo de corrupção.
 - No país do jogador a crise fica pendente e o jogo pausa (card). Nos demais, a IA escolhe na hora (`ia-minima.md`, regra 7).
-- Cooldown de 24 meses depois da escolha (36 na revolta regional e nas três da 3c). O vácuo e os cards informativos não têm cooldown.
+- Cooldown de 24 meses depois da escolha (36 na revolta regional e nas três da 3c; 48 na cascata e no escândalo e 120 na guerra civil, da 4a). O vácuo e os cards informativos não têm cooldown.
 - Carência de 12 meses no início da partida (e na migração de um save para a versão que traz a crise): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca e não espera.
 - Cada crise guarda `trigger`, os valores que a dispararam. O card mostra esses valores.
 - Opção que equivale a um decreto chama `decree()`; o choque nos grupos vem do `enactDue` e não é repetido.
@@ -159,6 +159,42 @@ Gatilho (mensal): urbanização ≥ 15%, jovens de 15–24 anos ≥ 25% dos adul
 | Obras públicas | dívida +1,5 p.p.; desemprego × 0,85; SIN +0,10, IE +0,05 |
 | Auxílio e pão | liga o subsídio; dívida +1 p.p.; SIN +0,08, IR +0,05 |
 
+### Cascata de protestos — doc 3 §5, Kuran (Fase 4a)
+
+Gatilho (mensal): censura ≥ 70% e Ψ > 0,65. Sob censura, cada um acha que só ele discorda; um protesto desfaz o engano de todos ao mesmo tempo. Cooldown de 48 meses. Toda opção impede o motim por 12 meses.
+
+| Opção | Efeito |
+|---|---|
+| Abrir a imprensa | censura −30 p.p.; Lib e Leg +0,08; Ψ −0,15; IE +0,15, SIN +0,10, EA −0,10 |
+| Reprimir em massa | confiança −0,06; SIN e IE −0,15. Ψ +0,08. Com FA < 0,45: Ψ +0,18 e FA −0,12 |
+| Alívio econômico | liga o subsídio do pão; dívida +2 p.p.; Ψ −0,10; SIN +0,12 |
+
+### Guerra civil — doc 2 §5 e doc 3 §2 (Fase 4a)
+
+Gatilho (mensal), tudo junto: minorias ≥ 15%, $RQ > 0{,}70$, exclusão $HI > 0{,}45$, clivagens cruzadas $CC < 0{,}45$ e lealdade do GER < 0,30, com
+
+$$HI = \text{clip}\big(0{,}55\,\mathbb{I}(\text{GER fora da coalizão})\,(1 - GER) + 0{,}60\,Ineq - 0{,}25\,\mathbb{I}(\text{autonomia})\big)$$
+
+| Opção | Efeito | Trava |
+|---|---|---|
+| Combater | guerra por $24 + 36\,RQ$ meses (`instituicoes-4a.md`); GER −0,15; Ψ +0,08; FA −0,05 se abaixo de 0,45 | — |
+| Pacto de autonomia | `decree('autonomy')`; GER entra na coalizão; EA −0,10, BUR −0,05 | autonomia já concedida ou na fila |
+| Indenizar e anistiar | dívida +3 p.p.; GER +0,20, EA −0,10; $CC$ +0,04 | — |
+
+- **Cooldown de 120 meses.** O prazo conta da abertura, e a guerra dura até 60 meses. Com 60, entre 44% e 55% das guerras recomeçavam em menos de 2 anos.
+- A revolta regional fica bloqueada por 12 meses depois do acordo ou do fim da guerra.
+- Nenhuma província se separa: secessão é da Fase 5.
+
+### Escândalo de corrupção — doc 2 §4 (Fase 4a)
+
+Gatilho (janeiro): $IQ < 0{,}55$, com chance de $0{,}30\,(0{,}55 - IQ)(1 - cens)(0{,}3 + 0{,}7\,Lib)$. Só há escândalo onde a imprensa consegue publicar. Cooldown de 48 meses.
+
+| Opção | Efeito | Trava |
+|---|---|---|
+| Auditoria central | $IQ$ +0,06; confiança +0,03; dívida +0,5 p.p.; BUR e EA −0,10, IE +0,10 | — |
+| Abafar o caso | censura +20 p.p.; $IQ$ e confiança −0,04; Ψ +0,05; IE −0,15, GC −0,05 | censura em 100% |
+| Sacrificar ministros | confiança −0,02; Ψ −0,05; BUR −0,12, GC −0,05 | — |
+
 ### Cards informativos (só no país do jogador)
 
 Revolução tipo 1789 e golpe bonapartista (`regime-b3.md`): uma opção, "Continuar". Pausam o jogo e mostram a causa.
@@ -208,3 +244,15 @@ A crise fiscal segue encostada no teto, e o motim e a revolta juvenil saem um po
 O limiar de 1,7% da crise bancária foi calibrado com a IA usando o emprestador de última instância (`ia-minima.md`, regra 7). Com os 2,3% da primeira versão, só corrigir a IA baixava a crise bancária para 0,84 a 1,24 e a revolta juvenil para ~0,15.
 
 A parada súbita fica perto do piso e é rara sob o Padrão-Ouro (102 em 300 rodadas; a IA suspende o ouro em 56), porque só adota quem tem reserva de sobra. Nos primeiros 50 anos ela quase não aparece (0,03 a 0,05).
+
+**Na 4a** (6 lotes de 50 sementes, com 50 e 100 anos: 1000+, 5000+ e 9000+):
+
+| Medida | Alvo | Resultado |
+|---|---|---|
+| Crise fiscal da Coroa por soberano, nos primeiros 50 anos | 0,3–1,55 | 1,38 / 1,43 / 1,37 |
+| 1789 nas rodadas de 50 anos | ≥ 25%, máximo 3 | 46 / 50 / 40%, máximo 3 |
+| 1789 nas rodadas de 100 anos | — | 52 / 54 / 54%, máximo 4 |
+| Guerra civil por soberano, em 50 anos | rara | 0,08 / 0,06 / 0,06 |
+| Guerras que recomeçam em até 24 meses | 0 | 0 |
+
+A abolição do arrendamento alivia o Tesouro, e a crise da Coroa saiu do teto. Em 100 sementes de 100 anos, por soberano a cada 50 anos: cascata 0,10, escândalo 0,16 e guerra civil 0,04.

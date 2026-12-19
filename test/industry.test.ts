@@ -3,13 +3,14 @@ import { coalAccess, initIndustry, obstacles, quarterIndustry, takeoff, yearIndu
 import { gdp, NO_INDUSTRY, output, quarterEconomy, wageBase } from '../src/engine/economy/organic.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { explain, type Explained } from '../src/engine/explain.ts';
-import { seen, type SeenKey } from '../src/engine/observed.ts';
+import { seen, seenPol, type SeenKey } from '../src/engine/observed.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { migrate, serialize } from '../src/engine/save.ts';
 import { aiYear } from '../src/engine/systems/ai.ts';
 import { checkCrises, optionOk } from '../src/engine/systems/crises.ts';
 import { decree, setLever } from '../src/engine/systems/policy.ts';
-import { quarterFiscal, spending, treasury } from '../src/engine/systems/state.ts';
+import { initCulture } from '../src/engine/systems/society.ts';
+import { initInstitutions, quarterFiscal, spending, treasury } from '../src/engine/systems/state.ts';
 import { mulberry32 } from '../src/engine/rng.ts';
 import { step } from '../src/engine/tick.ts';
 import type { Country, GameEvent, GameState } from '../src/engine/types.ts';
@@ -250,7 +251,7 @@ describe('agitação ludista', () => {
       step(s, []);
     }
     c.pol!.crisis = null;
-    c.pol!.cooldown = { crownFiscal: 1e9, gresham: 1e9, riot: 1e9, subsistence: 1e9, fiscalRevolt: 1e9 };
+    c.pol!.cooldown = { crownFiscal: 1e9, gresham: 1e9, riot: 1e9, subsistence: 1e9, fiscalRevolt: 1e9, corruptionScandal: 1e9, ethnicCivilWar: 1e9, cascade: 1e9 };
     prep(c);
     step(s, []); // janeiro de 1775
     return { s, c };
@@ -306,16 +307,18 @@ describe('"Por quê?" e saves da 3a', () => {
     expect(keys.has('industry')).toBe(true);
   });
 
-  it('migração v5→v8 mantém o produto, ganha a coluna de θ e avança sem NaN', () => {
+  it('migração v5→v9 mantém o produto, ganha a coluna de θ e avança sem NaN', () => {
     const s = newGame1771(12);
     s.playerId = sov(s).id;
-    Object.assign(s, { history: [[0, 1, 2, 3, 4, 5, 6]] });
+    // O save migrado não tem arrendamento fiscal, para a receita não mudar
+    for (const c of s.world.countries) if (c.fiscal.taxFarming) initInstitutions(c, true), initCulture(c);
+    Object.assign(s, { history: [[0, 1, 2, 3, 4, 0.5, 6]] });
     const before = s.world.countries.map((c) => [c.gdpPerCap, c.wageRatio]);
     const m = migrate({ ...stripSociety(stripIndustry(JSON.parse(serialize(s)))), schemaVersion: 5 });
     // Colunas antigas corrigidas pelo desvio da estimativa de hoje; as novas repetem a estimativa de hoje
     const c = s.world.countries[s.playerId], guess = (k: SeenKey) => seen(s.seed, s.year, c, k).value;
-    const row = [0, guess('gdp') / c.gdpPerCap, (2 * guess('wage')) / c.wageRatio, 3, 4, 5, (6 * guess('pop')) / c.pop, 0, guess('urban'), guess('literacy'), guess('tfr'), guess('e0'), guess('unemp'), guess('gini'), c.sfc.credit, c.sfc.res];
-    expect(m.schemaVersion).toBe(8);
+    const row = [0, guess('gdp') / c.gdpPerCap, (2 * guess('wage')) / c.wageRatio, 3, 4, 0.5 + seenPol(s.seed, s.year, c, 'psi').value - c.pol!.psi.v, (6 * guess('pop')) / c.pop, 0, guess('urban'), guess('literacy'), guess('tfr'), guess('e0'), guess('unemp'), guess('gini'), c.sfc.credit, c.sfc.res, guess('iq'), guess('trust'), guess('crime')];
+    expect(m.schemaVersion).toBe(9);
     expect(m.history).toHaveLength(1);
     m.history[0].forEach((v, i) => expect(v).toBeCloseTo(row[i], 9));
     expect(m.world.countries.map((c) => [c.gdpPerCap, c.wageRatio])).toEqual(before);

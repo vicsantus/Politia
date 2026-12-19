@@ -6,7 +6,7 @@ import { output } from '../src/engine/economy/organic.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { explain, SERIES, VALUE } from '../src/engine/explain.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
-import { dataError, seen, type SeenKey } from '../src/engine/observed.ts';
+import { dataError, seen, seenPol, type SeenKey } from '../src/engine/observed.ts';
 import { deserialize, migrate, serialize } from '../src/engine/save.ts';
 import { optionOk, resolveCrisis } from '../src/engine/systems/crises.ts';
 import { GROUPS, target } from '../src/engine/systems/groups.ts';
@@ -210,7 +210,7 @@ describe('povos e GER', () => {
         expect(c.soc.rq).toBeLessThanOrEqual(1);
       }
     expect(divided).toBeGreaterThan(100);
-  });
+  }, 20_000); // gera 30 mundos, com os outros arquivos disputando a CPU
 
   it('terra acima do costume, centralização e escola oficial irritam; autonomia acalma', () => {
     const { s, c } = divided();
@@ -259,7 +259,7 @@ describe('povos e GER', () => {
 });
 
 describe('estado observado', () => {
-  const KEYS: SeenKey[] = ['gdp', 'wage', 'pop', 'urban', 'literacy', 'tfr', 'e0', 'unemp', 'gini'];
+  const KEYS: SeenKey[] = ['gdp', 'wage', 'pop', 'urban', 'literacy', 'tfr', 'e0', 'unemp', 'gini', 'iq', 'trust', 'crime'];
 
   it('a faixa contém o valor real em qualquer semente, até com o desvio no limite, e nada muda no estado', () => {
     const s = newGame1771(16), c = find(s, (c) => c.archetype === 'agrario'), before = serialize(s);
@@ -286,12 +286,13 @@ describe('estado observado', () => {
     expect(dataError(c)).toBeCloseTo(0.01, 12);
   });
 
-  it('o histórico guarda a estimativa da época; Tesouro, dívida e Ψ ficam exatos', () => {
+  it('o histórico guarda a estimativa da época; Tesouro e dívida ficam exatos, e Ψ é o relatório sob censura', () => {
     const s = newGame1771(16), c = find(s, (c) => c.archetype === 'agrario');
     s.playerId = c.id;
     step(s, []);
     const row = s.history[0].slice(1);
-    SERIES.forEach((k, i) => expect(row[i], k).toBe(KEYS.includes(k as SeenKey) ? seen(s.seed, 1771, c, k as SeenKey).value : VALUE[k](c)));
+    expect(c.policy.rates.censorship).toBeGreaterThan(50);
+    SERIES.forEach((k, i) => expect(row[i], k).toBe(k === 'psi' ? seenPol(s.seed, 1771, c, k).value : KEYS.includes(k as SeenKey) ? seen(s.seed, 1771, c, k as SeenKey).value : VALUE[k](c)));
   });
 });
 
@@ -300,6 +301,7 @@ describe('lentes da sociedade', () => {
     const s = newGame1771(17), { provinces: P } = s.world, c = find(s, (c) => c.soc.minority > 0.2);
     const id = paint('identidade', s.world, [], 17, 1771);
     P.forEach((p, i) => p.land && expect(id.fill[i] === id.legend[0].color).toBe(p.people === P[s.world.countries[p.owner].capital].people));
+    c.policy.rates.censorship = 50; // até aqui a lente lê o valor real
     c.pol!.psi.v = 0.2;
     c.pol!.groups.GER.loy = 0.25;
     const heat = paint('agitacao', s.world, [], 17, 1771);
@@ -316,7 +318,7 @@ describe('saves (v7)', () => {
     run(s, 720);
     const old: any = { ...stripSociety(JSON.parse(serialize(s))), schemaVersion: 6 }, v6 = structuredClone(old);
     const m = migrate(v6);
-    expect(m.schemaVersion).toBe(8);
+    expect(m.schemaVersion).toBe(9);
     expect(m.world.countries.some((c) => c.econ.theta > 0.1)).toBe(true);
     m.world.countries.forEach((c, i) => {
       const o = old.world.countries[i];
@@ -328,7 +330,7 @@ describe('saves (v7)', () => {
       if (c.pol) expect(c.pol.cooldown.regional).toBe(m.tickIndex + 12);
       if (c.pol) expect(sum(GROUPS.map((g) => c.pol!.groups[g].w))).toBeCloseTo(1, 9);
     });
-    expect(m.history.every((row) => row.length === 16 && row.slice(8).every((v) => v > 0))).toBe(true);
+    expect(m.history.every((row) => row.length === 1 + SERIES.length && row.slice(8).every((v) => v > 0))).toBe(true);
     run(m, 60);
     expect(finite(m)).toBe(true);
   });

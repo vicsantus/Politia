@@ -1,20 +1,22 @@
-import { dataError, dataQuality, seen } from '../engine/observed.ts';
-import { informal } from '../engine/systems/society.ts';
+import { censored, dataError, dataQuality, seen, seenPol } from '../engine/observed.ts';
+import { affPol, informal, valGap } from '../engine/systems/society.ts';
+import { atWar, inTrap } from '../engine/systems/state.ts';
 import { MINORITY } from '../engine/unlock.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
-import { fmt, n2 } from './text.ts';
+import { band, fmt, n2, tickDate } from './text.ts';
 
 const pct = (v: number) => `${fmt(100 * v)}%`;
 const AGES = ['0–14', '15–24', '25–44', '45–64', '65+'];
 
-/** Como o povo vive: cidades, escola, famílias, regiões e o quanto o governo sabe disso. */
+/** Como o povo vive: cidades, escola, famílias, valores, confiança, regiões e o quanto o governo sabe disso. */
 export function Society({ view }: { view: PlayerView }) {
   const { c, seed, clock } = view, S = c.soc;
   const shares = S.ages.map((p) => p / c.pop), top = Math.max(...shares);
   // A instrução por idade usa a mesma correção da média: senão a tabela entregaria o número exato
-  const guess = seen(seed, clock.year, c, 'literacy').value / c.demo.literacy;
+  const guess = c.demo.literacy > 0 ? seen(seed, clock.year, c, 'literacy').value / c.demo.literacy : 1;
   // Os três somam 100%: o desemprego é a estimativa, e o emprego formal, o resto
   const inf = informal(c), idle = Math.min(1 - inf, seen(seed, clock.year, c, 'unemp').value), divided = S.minority > 0;
+  const blind = censored(c), ger = seenPol(seed, clock.year, c, 'GER');
   return (
     <section className="card" aria-label="Sociedade">
       <p className="muted">Estimativas do governo: a faixa pequena mostra entre que valores o número real está. Com estatística ruim, parte do sobe e desce é erro.</p>
@@ -46,6 +48,47 @@ export function Society({ view }: { view: PlayerView }) {
       <p className="muted">
         * O que a escola de hoje ensina a quem faz 15 anos. Escolas mudam primeiro os jovens; a média dos adultos leva décadas.
       </p>
+
+      <table className="ages values">
+        <caption>Valores por idade (0 a 100)</caption>
+        <thead>
+          <tr>
+            <th scope="col">Idade</th>
+            <th scope="col">Seculares</th>
+            <th scope="col">Autoexpressão</th>
+          </tr>
+        </thead>
+        <tbody>
+          {AGES.map((age, k) => (
+            <tr key={age}>
+              <th scope="row">{age}</th>
+              <td>{fmt(100 * S.sec[k])}</td>
+              <td>{fmt(100 * S.evi[k])}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted">
+        Segurança e escola afastam os jovens da tradição e os levam a querer voz; a censura freia a autoexpressão. Os adultos quase não mudam. Entre quem tem 15–24 e 65+, a distância em autoexpressão é de {fmt(100 * Math.abs(valGap(c)))} pontos.
+      </p>
+
+      <h3>Capital social e coesão</h3>
+      {(['iq', 'trust', 'crime'] as const).map((k) => (
+        <Indicator key={k} k={k} view={view} />
+      ))}
+      {inTrap(c) && <p className="due">Armadilha da corrupção: ninguém confia, então todos burlam, e a integridade quase não se recupera. O pacote anticorrupção, na aba Política, destrava por 10 anos.</p>}
+      {atWar(c) && <p className="due">Guerra civil até {tickDate(S.civilWarUntil)}: produto 4% menor, gasto de 1,5% do PIB ao ano e mais risco de golpe.</p>}
+      <dl>
+        <div>
+          <dt>Clivagens cruzadas</dt>
+          <dd><meter min={0} max={1} value={S.cc} aria-label="Clivagens cruzadas" /> {n2(S.cc)}</dd>
+        </div>
+        <div>
+          <dt>Polarização afetiva</dt>
+          <dd>{blind ? 'a censura esconde' : <><meter min={0} max={1} value={affPol(c)} aria-label="Polarização afetiva" /> {n2(affPol(c))}</>}</dd>
+        </div>
+      </dl>
+      <p className="muted">Clivagens cruzadas são laços que atravessam povo, classe e região: abaixo de 0,45, um país dividido pode cair em guerra civil. A confiança cai rápido em recessão, calote e guerra, e volta devagar.</p>
 
       <h3>Trabalho na cidade</h3>
       <dl>
@@ -82,7 +125,7 @@ export function Society({ view }: { view: PlayerView }) {
             </div>
             <div>
               <dt>Lealdade das regiões</dt>
-              <dd><meter min={0} max={1} low={0.3} high={0.45} optimum={1} value={c.pol!.groups.GER.loy} aria-label="Lealdade das regiões" /> {n2(c.pol!.groups.GER.loy)}</dd>
+              <dd><meter min={0} max={1} low={0.3} high={0.45} optimum={1} value={ger.value} aria-label="Lealdade das regiões" /> {n2(ger.value)}{blind && ` (${band('psi', ger)})`}</dd>
             </div>
             <div>
               <dt>Autonomia</dt>
@@ -111,6 +154,11 @@ export function Society({ view }: { view: PlayerView }) {
         </div>
       </dl>
       <p className="muted">Melhora com o cadastro, a capacidade do Estado e a alfabetização. O levantamento cadastral fica no Tesouro.</p>
+      <p className="muted">
+        {blind
+          ? `Com a censura em ${fmt(c.policy.rates.censorship)}%, o stress político e as lealdades também viram estimativas, sempre para o lado bom. Até 50% elas são exatas.`
+          : `A censura está em ${fmt(c.policy.rates.censorship)}%. Acima de 50%, o stress político e as lealdades também viram estimativas.`}
+      </p>
     </section>
   );
 }

@@ -16,6 +16,8 @@ Parte do doc 3 (§1, §2 e §4; image8 e image13) e do doc 9 (B1, cercamentos). 
 
 ## Coortes (§1, janeiro)
 
+Desde a 4a, cada coorte também leva os seus valores, e o crime acima do de partida baixa $e_0^*$ (`instituicoes-4a.md`).
+
 As 5 coortes são do doc (versão enxuta do CCMPP). As saídas são simultâneas, por envelhecimento e morte, e a tábua de mortalidade é **design**:
 
 $$P_k' = P_k\,(1 - a_k - f\,\mu_k) + a_{k-1}\,P_{k-1}, \qquad P_0' = P_0\,(1 - a_0 - f\,\mu_0) + \frac{0{,}488}{30}\,TFR\,(P_1 + P_2)$$
@@ -45,7 +47,7 @@ Cada coorte leva a sua instrução ao envelhecer. Só quem faz 15 anos traz a es
 
 $$s^* = s_0 + 0{,}3\,Urb + 0{,}35\,G_{\text{escolas}}\,\frac{C_{\text{est}}}{0{,}5}, \qquad \Delta s = 0{,}06\,(s^* - s)$$
 
-$G_{\text{escolas}}$ está em % do PIB. $s_0$ é calibrado para o país nascer parado.
+$G_{\text{escolas}}$ está em % do PIB e, desde a 4a, é multiplicado pela eficiência do gasto (`instituicoes-4a.md`). $s_0$ é calibrado para o país nascer parado.
 
 ## Cidades (§4, Harris–Todaro, image8, trimestral)
 
@@ -53,7 +55,7 @@ O doc dá a condição de equilíbrio: o campo para de mandar gente quando o sal
 
 - Empregos formais por habitante: $J = j_0\,(1 - 0{,}5\,\theta) + 0{,}6\,\theta$.
 - Prêmio urbano: $\pi = \text{clip}_{[1{,}05;\ 3]}\big(1{,}2\sqrt{\rho/\rho_0}\big)$, com $\rho = \frac{(Y_{\text{man}} + Y_{\text{mod}})/L_{\text{não agr}}}{w}$.
-- Meta: $Urb^* = \text{clip}_{[0{,}01;\ 0{,}85]}\big(J\,\frac{\pi - 0{,}4}{0{,}6}\big)$, com ajuste de 15% ao ano.
+- Meta: $Urb^* = \text{clip}_{[0{,}01;\ 0{,}85]}\big(J\,\frac{\pi - 0{,}4}{0{,}6}\big)$, com ajuste de 15% ao ano (7,5% com servidão, desde a 4a).
 - Setor informal: $\max(0;\ 1 - J/Urb - u)$, com $u$ = desemprego aberto (`sfc-3c.md`). Os dois juntos nascem em 25%. Cada emprego novo atrai mais de um migrante: é o paradoxo de Todaro.
 - $j_0 = \max\big(0;\ \frac{0{,}75\,Urb - 0{,}6\,\theta}{1 - 0{,}5\,\theta}\big)$ na partida, para um save com indústria também nascer parado.
 
@@ -84,13 +86,13 @@ O doc diz que proibir rende apoio da elite agrária. Aqui é **neutro** para ela
 ## Povos e regiões (§2)
 
 - **Povos:** ~1 por 12 províncias de terra, em sedes distantes, com rng próprio. Fora do núcleo, 80% da província é do povo local e 20% do povo da capital (design).
-- **Polarização** (image13): $RQ = 4\sum_i \pi_i^2\,(1 - \pi_i)$. Hoje só aparece na tela; o risco de guerra civil que ela mede fica para a Fase 4.
+- **Polarização** (image13): $RQ = 4\sum_i \pi_i^2\,(1 - \pi_i)$. Desde a 4a, pesa na confiança e nas clivagens cruzadas e é um dos gatilhos da guerra civil (`instituicoes-4a.md`).
 - **Desigualdade regional:** renda da província = $(1 - urb) + urb \cdot R$, com $R$ = produto por trabalhador da cidade ÷ do campo, em [1; 4]. Desigualdade = $\max(0;\ 1 - \bar y_{\text{minoria}}/\bar y_{\text{núcleo}})$.
 - **Grupo GER e revolta regional:** `grupos.md` e `crises-era0.md`.
 
 ## Estado observado (§5, design)
 
-O governo só conhece a sociedade por estimativa. PIB, salário, população, urbanização, alfabetização, $TFR$, $e_0$ e, desde a 3c, Gini e desemprego aparecem com uma faixa. Tesouro, dívida, crédito, reservas, Ψ e lealdades são exatos até a censura da Fase 4.
+O governo só conhece a sociedade por estimativa. PIB, salário, população, urbanização, alfabetização, $TFR$, $e_0$ desde a 3c, Gini e desemprego e, desde a 4a, integridade, confiança e crime aparecem com uma faixa. Tesouro, dívida, crédito e reservas são exatos. Ψ e lealdades também, até a censura passar de 50% (`instituicoes-4a.md`).
 
 $$e = 0{,}01 + 0{,}25\,(1 - q)^2, \qquad q = \frac{L_{\text{adm}} + K_{\text{cad}}}{2}$$
 
@@ -111,7 +113,7 @@ $$\text{valor} = \text{real}\cdot e^{\,b\,e}, \qquad \text{faixa} = \text{valor}
 | Proibir cercamentos (imediato) | para $Enc$ e freia a indústria; IR +0,05, SIN +0,05 | ainda não proibidos |
 | Autonomia regional (6 meses) | base da terra × $(1 - 0{,}25\,m)$; GER +0,25, BUR −0,05, EA −0,05 | $m \ge 10\%$ e ainda não concedida |
 
-Promover e proibir se substituem, inclusive na fila.
+Promover e proibir se substituem, inclusive na fila. Conceder e revogar a autonomia (4a) também.
 
 ## Resultado no sim (100 sementes × 100 anos)
 

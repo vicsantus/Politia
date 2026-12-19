@@ -6,6 +6,7 @@ import type { Country, EventKind, GameState, Leader } from '../types.ts';
 import { openCrisis } from './crises.ts';
 import { FA_CRIT, shock } from './groups.ts';
 import { psiShock } from './psi.ts';
+import { atWar } from './state.ts';
 
 /** Linhas da Tabela A6.1 (taxas anuais). A morte natural vem do Gompertz, não da tabela. */
 export type Row = 'primo' | 'eletiva' | 'republica' | 'personal';
@@ -50,7 +51,7 @@ export function hazards(c: Country, t: number): Record<Exit, number> {
   const p = c.pol!, L = p.leader, row = A61[rowOf(c.regime)];
   const fa = p.groups.FA.loy;
   // shortcut: o personalismo alto ainda não reduz o golpe de remodelação (Chin); entra na Fase 4 com "purgar o círculo"
-  const coup = row.coup * (hereditary(c) && L.heir === 1 ? 5 : 1) * (t < p.vacuumUntil ? 3 : 1) * (1 + (4 * Math.max(0, FA_CRIT - fa)) / FA_CRIT);
+  const coup = row.coup * (hereditary(c) && L.heir === 1 ? 5 : 1) * (t < p.vacuumUntil ? 3 : 1) * (atWar(c) ? 1.5 : 1) * (1 + (4 * Math.max(0, FA_CRIT - fa)) / FA_CRIT);
   return {
     death: hNat(L.age, L.health),
     abdication: monthly(row.reg),

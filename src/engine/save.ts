@@ -1,11 +1,12 @@
 import { initIndustry } from './economy/industry.ts';
 import { NO_INDUSTRY } from './economy/organic.ts';
-import { SERIES, VALUE } from './explain.ts';
+import { SERIES, shown, VALUE, type Series } from './explain.ts';
 import { generateGeography } from './gen/geography.ts';
 import { addFinance, addSociety, initPolitics, newGame1771 } from './gen/world1771.ts';
-import { isSeen, seen } from './observed.ts';
+import { isSeen } from './observed.ts';
 import { COALITION, target, weigh } from './systems/groups.ts';
-import { fillHistory } from './systems/state.ts';
+import { initCulture } from './systems/society.ts';
+import { fillHistory, initInstitutions } from './systems/state.ts';
 import { SCHEMA_VERSION, type Country, type GameState, type World } from './types.ts';
 import type { Ctx } from './unlock.ts';
 
@@ -46,8 +47,21 @@ function addSfc(s: Ctx) {
   addFinance(s);
 }
 
-/** Séries que a v7 guardava: a v8 acrescenta as dela no próprio passo. */
-const SERIES_V7 = SERIES.slice(0, 11);
+/**
+ * Integridade, cultura e censura (4a), depois do crédito. Receita, PIB e dívida do save não mudam. Roda uma vez, na primeira
+ * migração que precisa: vazamento, grupos e Ψ leem estes campos.
+ */
+function addInstitutions(w: World) {
+  if (w.countries[0].fiscal.iq !== undefined) return;
+  for (const c of w.countries) {
+    initInstitutions(c, true);
+    if (c.policy.target) c.policy.target.censorship = c.policy.rates.censorship; // a v3 ainda não tem meta
+    initCulture(c);
+  }
+}
+
+/** Séries que cada versão guardava: cada passo acrescenta só as dele. */
+const SERIES_V7 = SERIES.slice(0, 11), SERIES_V8 = SERIES.slice(0, 15);
 
 /** Migrações: chave = versão de origem; cada uma leva à versão seguinte. */
 const migrations: Record<number, (s: any) => any> = {
@@ -61,6 +75,7 @@ const migrations: Record<number, (s: any) => any> = {
     addIndustry(s.world);
     addPeople(s.world, s.seed);
     addSfc(s);
+    addInstitutions(s.world);
     for (const c of s.world.countries) {
       c.fiscal.legalRatio = 15.5;
       fillHistory(c);
@@ -83,6 +98,7 @@ const migrations: Record<number, (s: any) => any> = {
   6: (s) => {
     if (!s.world.countries[0].soc) addPeople(s.world, s.seed); // a v3 já passou por aqui
     addSfc(s); // weigh e target, abaixo, somam o IR à receita: sem ele, NaN
+    addInstitutions(s.world);
     for (const c of s.world.countries as Country[]) {
       if (!c.pol || c.pol.groups.GER) continue;
       c.pol.coalition = COALITION[c.regime];
@@ -92,7 +108,7 @@ const migrations: Record<number, (s: any) => any> = {
       c.pol.cooldown.regional = s.tickIndex + 12;
     }
     const c = s.world.countries[s.playerId];
-    const bias = (k: string) => (isSeen(k) ? seen(s.seed, s.year, c, k).value / VALUE[k](c) : 1);
+    const bias = (k: Series) => (isSeen(k) ? shown(s, c, k) / VALUE[k](c) : 1);
     const history = s.history.map((row: number[]) => [row[0], ...SERIES_V7.map((k, i) => (row[i + 1] ?? VALUE[k](c)) * bias(k))]);
     return { ...s, schemaVersion: 7, history, quarters: [] };
   },
@@ -104,8 +120,21 @@ const migrations: Record<number, (s: any) => any> = {
       for (const id of ['bankingCrisis', 'suddenStop', 'youthRevolt'] as const) c.pol.cooldown[id] = s.tickIndex + 12;
     }
     const c = s.world.countries[s.playerId];
-    const now = c ? SERIES.slice(SERIES_V7.length).map((k) => (isSeen(k) ? seen(s.seed, s.year, c, k).value : VALUE[k](c))) : [];
+    const now = c ? SERIES_V8.slice(SERIES_V7.length).map((k) => shown(s, c, k)) : [];
     return { ...s, schemaVersion: 8, history: s.history.map((row: number[]) => [...row, ...now]), quarters: [] };
+  },
+  // v8 → v9: 3 séries novas como na v7 → v8, e Ψ deslocado pelo desvio da censura de hoje, para a linha não saltar na carga
+  8: (s) => {
+    addInstitutions(s.world);
+    for (const c of s.world.countries as Country[]) {
+      if (!c.pol) continue;
+      for (const id of ['corruptionScandal', 'ethnicCivilWar', 'cascade'] as const) c.pol.cooldown[id] = s.tickIndex + 12;
+    }
+    const c = s.world.countries[s.playerId];
+    const now = c ? SERIES.slice(SERIES_V8.length).map((k) => shown(s, c, k)) : [];
+    const shift = c ? shown(s, c, 'psi') - VALUE.psi(c) : 0, psi = 1 + SERIES.indexOf('psi');
+    const history = s.history.map((row: number[]) => [...row.map((v, i) => (i === psi ? Math.min(1, Math.max(0, v + shift)) : v)), ...now]);
+    return { ...s, schemaVersion: 9, history, quarters: [] };
   },
 };
 

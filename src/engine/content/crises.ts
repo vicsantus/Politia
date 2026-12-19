@@ -1,4 +1,4 @@
-// As 12 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2; doc 3 §1; doc 5). Efeitos de design:
+// As 15 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2, §4 e §5; doc 3; doc 5). Efeitos de design:
 // docs/pesquisa/equacoes/crises-era0.md. Os textos ficam na UI (src/ui/text.ts).
 import { signals } from '../economy/adapter.ts';
 import { FA_CRIT, shock } from '../systems/groups.ts';
@@ -22,6 +22,14 @@ export interface CrisisOption {
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
 const svc = (c: Country) => signals(c).fiscalStress / 100;
+const canGrant = (s: Ctx, c: Country) => available(s, c, 'autonomy').ok && !c.policy.pending.some((p) => p.id === 'autonomy');
+/** Adia outra crise, sem encurtar um prazo maior. */
+const hold = (c: Country, id: CrisisId, until: number) => (c.pol!.cooldown[id] = Math.max(c.pol!.cooldown[id] ?? 0, until));
+/** Integridade e confiança mudam juntas numa opção de crise. */
+const shiftTrust = (c: Country, trust: number, iq = 0) => {
+  c.soc.trustGen = Math.min(0.95, Math.max(0.05, c.soc.trustGen + trust));
+  c.fiscal.iq = Math.min(0.95, Math.max(0.05, c.fiscal.iq + iq));
+};
 const companyReset = (c: Country) => (c.econ.companyLoss = 0);
 /** Quebra de bancos: some uma fração do crédito e sobe o estresse, que trava crédito e demanda por anos. */
 const breakBanks = (c: Country, lost: number, stress: number) => {
@@ -143,7 +151,7 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
           shock(c, { FA: -0.1 });
         },
       },
-      { decree: 'autonomy', ok: (s, c) => available(s, c, 'autonomy').ok && !c.policy.pending.some((p) => p.id === 'autonomy') },
+      { decree: 'autonomy', ok: canGrant },
       { loy: { GER: 0.15 }, ok: (_, c) => c.policy.rates.land >= 2, act: (_, c) => (c.policy.rates.land -= 2) },
     ],
   },
@@ -172,6 +180,69 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
       { loy: { SIN: -0.1, IE: -0.1 }, act: (_, c) => (c.pol!.groups.FA.loy >= FA_CRIT ? psiShock(c, 0.05) : (psiShock(c, 0.12), shock(c, { FA: -0.1 }))) },
       { debt: 1.5, loy: { SIN: 0.1, IE: 0.05 }, act: (_, c) => (c.sfc.u *= 0.85) },
       { debt: 1, loy: { SIN: 0.08, IR: 0.05 }, bread: true },
+    ],
+  },
+  // Doc 2 §4 e doc 3 §5: a imprensa que ainda fala mostra a corrupção
+  corruptionScandal: {
+    cooldown: 48,
+    options: [
+      { debt: 0.5, loy: { BUR: -0.1, EA: -0.1, IE: 0.1 }, act: (_, c) => shiftTrust(c, 0.03, 0.06) },
+      {
+        loy: { IE: -0.15, GC: -0.05 },
+        psi: 0.05,
+        ok: (_, c) => c.policy.rates.censorship < 100,
+        act: (_, c) => ((c.policy.rates.censorship = Math.min(100, c.policy.rates.censorship + 20)), shiftTrust(c, -0.04, -0.04)),
+      },
+      { loy: { BUR: -0.12, GC: -0.05 }, psi: -0.05, act: (_, c) => shiftTrust(c, -0.02) },
+    ],
+  },
+  // Doc 2 §5 e doc 3 §2: região excluída e pobre num país polarizado. O cooldown conta da abertura e a guerra dura até 60 meses:
+  // com 60, metade das guerras recomeçava em menos de 2 anos. Nenhuma opção deixa a revolta regional abrir logo em seguida
+  ethnicCivilWar: {
+    cooldown: 120,
+    options: [
+      {
+        loy: { GER: -0.15 },
+        psi: 0.08,
+        act: (s, c) => {
+          c.soc.civilWarUntil = s.tickIndex + Math.round(24 + 36 * c.soc.rq);
+          hold(c, 'regional', c.soc.civilWarUntil + 12);
+          if (c.pol!.groups.FA.loy < FA_CRIT) shock(c, { FA: -0.05 });
+        },
+      },
+      {
+        loy: { EA: -0.1, BUR: -0.05 },
+        decree: 'autonomy',
+        ok: canGrant,
+        act: (s, c) => {
+          hold(c, 'regional', s.tickIndex + 12);
+          if (!c.pol!.coalition.includes('GER')) c.pol!.coalition = [...c.pol!.coalition, 'GER']; // cópia: a lista é a constante COALITION
+        },
+      },
+      { debt: 3, loy: { GER: 0.2, EA: -0.1 }, act: (s, c) => (hold(c, 'regional', s.tickIndex + 12), (c.soc.cc = Math.min(0.95, c.soc.cc + 0.04))) },
+    ],
+  },
+  // Doc 3 §5 (Kuran): sob censura o descontentamento some da vista até transbordar de uma vez. Sem motim no ano seguinte
+  cascade: {
+    cooldown: 48,
+    options: [
+      {
+        axes: { lib: 0.08, leg: 0.08 },
+        psi: -0.15,
+        loy: { IE: 0.15, SIN: 0.1, EA: -0.1 },
+        act: (s, c) => (hold(c, 'riot', s.tickIndex + 12), (c.policy.rates.censorship = Math.max(0, c.policy.rates.censorship - 30))),
+      },
+      {
+        loy: { SIN: -0.15, IE: -0.15 },
+        act: (s, c) => {
+          hold(c, 'riot', s.tickIndex + 12);
+          shiftTrust(c, -0.06);
+          if (c.pol!.groups.FA.loy >= FA_CRIT) return psiShock(c, 0.08);
+          psiShock(c, 0.18);
+          shock(c, { FA: -0.12 });
+        },
+      },
+      { debt: 2, bread: true, psi: -0.1, loy: { SIN: 0.12 }, act: (s, c) => hold(c, 'riot', s.tickIndex + 12) },
     ],
   },
   // Cards informativos do país do jogador: só "Continuar"

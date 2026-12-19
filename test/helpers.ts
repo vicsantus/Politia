@@ -10,8 +10,24 @@ export function stripIndustry(s: any) {
   return s;
 }
 
-/** Tira de um save os campos da v8 (crédito, IR e Padrão-Ouro). */
+/** Tira de um save os campos da v9 (integridade, cultura, servidão e censura). */
+export function stripInstitutions(s: any) {
+  for (const c of s.world.countries) {
+    for (const k of ['iq', 'iq0', 'taxFarming', 'civilService', 'bigBangUntil']) delete c.fiscal[k];
+    delete c.fiscal.spending.war;
+    delete c.econ.serfdom;
+    if (c.soc) for (const k of ['sec', 'evi', 'ancSec', 'ancEvi', 'trustGen', 'trust0', 'crime', 'crime0', 'cc', 'civilWarUntil']) delete c.soc[k];
+    for (const r of [c.policy.rates, c.policy.target]) if (r) delete r.censorship;
+    c.policy.pending = c.policy.pending.filter((p: any) => !['abolishTaxFarming', 'civilService', 'bigBangReform', 'abolishSerfdom', 'revokeAutonomy'].includes(p.id));
+    for (const k of ['corruptionScandal', 'ethnicCivilWar', 'cascade']) delete c.pol?.cooldown[k];
+  }
+  s.history = (s.history ?? []).map((row: number[]) => row.slice(0, 16));
+  return s;
+}
+
+/** Tira de um save os campos da v8 (crédito, IR e Padrão-Ouro), e os da v9. */
 export function stripSfc(s: any) {
+  stripInstitutions(s);
   for (const c of s.world.countries) {
     delete c.sfc;
     delete c.soc?.g0;
@@ -24,7 +40,7 @@ export function stripSfc(s: any) {
   return s;
 }
 
-/** Tira de um save os campos da v7 (sociedade), e os da v8, e devolve a população das províncias à repartição antiga, pela terra arável. */
+/** Tira de um save os campos da v7 (sociedade), e os da v8 e v9, e devolve a população das províncias à repartição antiga, pela terra arável. */
 export function stripSociety(s: any) {
   stripSfc(s);
   const { countries, provinces } = s.world;

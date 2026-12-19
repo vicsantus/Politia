@@ -69,6 +69,10 @@ export const SUDDEN_STOP = 20;
 /** Queda do produto que, com o crédito 2 p.p. acima da tendência, quebra os bancos (design). */
 const SLUMP = 0.017;
 
+/** Desigualdade horizontal (doc 2 §5, Østby): exclusão política da região, renda abaixo da do núcleo e falta de autonomia. */
+export const exclusion = (c: Country) =>
+  clip((c.pol!.coalition.includes('GER') ? 0 : 0.55 * (1 - c.pol!.groups.GER.loy)) + 0.6 * c.soc.ineq - (c.soc.autonomy ? 0.25 : 0));
+
 /** Mensal (fase 5): no máximo uma crise por país por vez, fora do cooldown. */
 export function checkCrises(s: GameState, c: Country, r: Rng) {
   const p = c.pol!, t = s.tickIndex, m = signals(c), f = c.fiscal;
@@ -92,8 +96,12 @@ export function checkCrises(s: GameState, c: Country, r: Rng) {
   // Doc 3 §1: jovens em 25% dos adultos, sem trabalho e na cidade
   const young = youthShare(c);
   if (ready('youthRevolt') && c.demo.urban >= 0.15 && young >= 0.25 && m.unemployment >= 15) return open('youthRevolt', { young: 100 * young, unemp: m.unemployment });
+  // Antes do motim e da revolta regional, que são a forma branda das duas
+  const S = c.soc, censorship = c.policy.rates.censorship, ger = p.groups.GER.loy, hi = exclusion(c);
+  if (ready('cascade') && censorship >= 70 && p.psi.v > 0.65) return open('cascade', { cens: censorship, psi: p.psi.v });
+  if (ready('ethnicCivilWar') && S.minority >= 0.15 && S.rq > 0.7 && hi > 0.45 && S.cc < 0.45 && ger < SABOTAGE) return open('ethnicCivilWar', { rq: S.rq, hi, cc: S.cc, loy: ger });
   if (ready('riot') && p.psi.v > 0.6) return open('riot', { psi: p.psi.v, mass: p.psi.mass, elite: p.psi.elite, state: p.psi.state });
-  if (ready('regional') && c.soc.minority >= MINORITY && p.groups.GER.loy < SABOTAGE) return open('regional', { minority: 100 * c.soc.minority, loy: p.groups.GER.loy });
+  if (ready('regional') && S.minority >= MINORITY && ger < SABOTAGE) return open('regional', { minority: 100 * S.minority, loy: ger });
   if (s.month !== 1) return;
   const harvest = 0.6 + (0.6 * m.harvest) / 100;
   if (ready('subsistence') && harvest < 0.8 && c.wageRatio < 1) return open('subsistence', { harvest, wr: c.wageRatio });
@@ -102,6 +110,8 @@ export function checkCrises(s: GameState, c: Country, r: Rng) {
   const h = c.econ.hist, dTheta = h[3][0] - h[2][0], dWage = h[3][1] / h[0][1] - 1;
   if (ready('luddite') && dTheta >= LUDDITE && dWage <= 0.03) return open('luddite', { rise: 100 * dTheta, wage: 100 * dWage });
   if (ready('company') && m.company > 60 && c.econ.companyLoss >= 3) return open('company', { comp: m.company / 100, years: c.econ.companyLoss });
+  if (ready('corruptionScandal') && f.iq < 0.55 && r.next() < 0.3 * (0.55 - f.iq) * (1 - censorship / 100) * (0.3 + 0.7 * c.axes.lib))
+    return open('corruptionScandal', { iq: f.iq, cens: censorship });
 }
 
 /** Custo militar colonial (B1) como fração do exército: a parte da população do império que está nas colônias. */

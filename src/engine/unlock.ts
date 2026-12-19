@@ -40,6 +40,7 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       need(f, c.demo.literacy > 0.3, 'alfabetização > 30%');
       break;
     case 'army':
+    case 'censorship':
       break;
     case 'consolidateDebt':
       need(f, !c.fiscal.consolidated, 'dívida ainda não consolidada');
@@ -105,6 +106,28 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       break;
     case 'leaveGold':
       need(f, c.currency === 'GOLD', 'Padrão-Ouro em vigor');
+      break;
+    case 'abolishTaxFarming':
+      need(f, c.fiscal.taxFarming, 'arrendamento fiscal em vigor');
+      need(f, c.cest > 0.25, 'capacidade estatal > 0,25');
+      need(f, c.kcad > 0.25, 'cadastro > 0,25');
+      break;
+    case 'civilService':
+      need(f, !c.fiscal.civilService, 'ainda não criado');
+      need(f, c.cest > 0.35, 'capacidade estatal > 0,35');
+      need(f, c.demo.literacy > 0.2, 'alfabetização > 20%');
+      break;
+    case 'bigBangReform':
+      need(f, c.fiscal.bigBangUntil < 0, 'nenhum pacote em vigor');
+      need(f, c.fiscal.iq < 0.5, 'integridade abaixo de 0,50');
+      need(f, c.cest > 0.3, 'capacidade estatal > 0,30');
+      break;
+    case 'abolishSerfdom':
+      need(f, c.econ.serfdom, 'servidão em vigor');
+      need(f, c.cest > 0.25, 'capacidade estatal > 0,25');
+      break;
+    case 'revokeAutonomy':
+      need(f, c.soc.autonomy, 'autonomia em vigor');
       break;
   }
   return { ok: f.length === 0, falta: f };

@@ -36,9 +36,11 @@ Calibração: no Absolutismo, EA + IR + FA + BUR somam 68–86% do peso em 1771 
 | SIN | +0,15 · $G_{\text{guild}}$; +0,08 com subsídio do pão; −excise efetiva/60; −0,15 com WR < 1; $-0{,}4\max(0;\ u - 0{,}06)$, com $u$ = desemprego urbano (3c) |
 | EA | +0,15 · $Priv_{\text{est}}$; −terra/50 |
 | BUR | $+0{,}15\,\text{clip}_{[-1;1]}(\text{receita}/10 - 1)$; +0,05 com cadastro; −0,20 com calote há < 2 anos |
-| IR | +dízimo efetivo/50; +0,10 · Cler; +0,10 · $Priv_{\text{est}}$ |
-| IE | +0,20 · Lib; −0,15 · $Priv_{\text{est}}$; −0,10 · Cler |
-| GER | $-0{,}20\max(0;\ L_{\text{adm}} - 0{,}30)$, 30% disso com autonomia; $-\text{clip}_{[0;\ 0{,}3]}((\text{terra} - \text{terra de partida})/30)$; −0,20 · desigualdade regional; −0,05 por 1% do PIB em escolas (língua da capital); +0,20 com autonomia |
+| IR | +dízimo efetivo/50; +0,10 · Cler; +0,10 · $Priv_{\text{est}}$; +0,06 · $\Delta cens$ (4a) |
+| IE | +0,20 · Lib; −0,15 · $Priv_{\text{est}}$; −0,10 · Cler; −0,25 · $\Delta cens$; $-0{,}15\max(0;\ IQ_0 - IQ)$ (4a) |
+| GER | $-0{,}20\max(0;\ L_{\text{adm}} - 0{,}30)$, 30% disso com autonomia; $-\text{clip}_{[0;\ 0{,}3]}((\text{terra} - \text{terra de partida})/30)$; −0,20 · desigualdade regional; −0,05 por 1% do PIB em escolas (língua da capital); +0,20 com autonomia; −0,15 na guerra civil (4a) |
+
+$\Delta cens$ é a censura menos o costume do país, e $IQ$ a integridade (`instituicoes-4a.md`).
 
 A terra do GER é medida contra a alíquota de partida do país, e não pelo valor em si: com terra acima de 4% contando como pressão, 39% dos Impérios Continentais com minoria nasceriam em revolta.
 
@@ -67,6 +69,11 @@ O termo de soldos atrasados na FA é o que liga a crise fiscal ao exército desl
 | Emprestador de última instância (3c) | GC +0,10, BUR +0,05 | design |
 | Adotar o Padrão-Ouro (3c) | GC +0,10, SIN −0,05 | design |
 | Suspender o Padrão-Ouro (3c) | GC −0,15, BUR −0,05 | design |
+| Abolir o arrendamento fiscal (4a) | EA −0,15, GC −0,10, BUR +0,15 | design |
+| Serviço civil por mérito (4a) | BUR +0,10, IE +0,10, EA −0,15 | design |
+| Pacote anticorrupção (4a) | EA −0,20, GC −0,15, BUR −0,10, IE +0,15, SIN +0,10 | design |
+| Abolir a servidão (4a) | EA −0,30, SIN +0,15, IE +0,10 | design |
+| Revogar a autonomia (4a) | GER −0,35, BUR +0,05, EA +0,05 | design |
 
 Uma opção de crise que promulga um decreto não repete o choque: ele vem só do `enactDue`.
 
@@ -80,7 +87,7 @@ O limiar de radicalização do doc 2. Cada grupo usa uma "arma de crise":
 | GC | $B_{\text{fin}}$ −0,02/ano; $r_{\text{sov}}$ +1 p.p. (greve de capital) |
 | SIN | MMP +0,10 |
 | EA | vazamento do imposto sobre a terra +0,15 (boicote) |
-| BUR | $L_{\text{adm}}$ −0,05 (corpo mole) |
+| BUR | $L_{\text{adm}}$ −0,05 (corpo mole); $C_{\text{est}}$ −0,008/ano (4a) |
 | IR | SFD +0,10 (deslegitimação) |
 | IE | EMP +0,10 |
 | GER | vazamento do imposto sobre a terra +0,20 · $m$; com $m \ge 10\%$, revolta regional (`crises-era0.md`) |

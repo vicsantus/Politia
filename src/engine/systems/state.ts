@@ -21,12 +21,39 @@ const DEFAULT_SHARE = 0.6; // colônias e fronteiras: serviço > 60% da receita 
 /** Anos de crédito racionado depois do calote (B1: 8–15 anos; igual à trava do calote e da consolidação). */
 export const RATION_YEARS = 10;
 
+const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+
+// Integridade e censura (Fase 4a): docs/pesquisa/equacoes/instituicoes-4a.md
+/** Censura, 0–1. */
+export const cens = (c: Country) => c.policy.rates.censorship / 100;
+/** Censura acima (ou abaixo) do costume do país, −1 a 1: é ela que move os grupos e as massas. */
+export const dCens = (c: Country) => (c.policy.rates.censorship - c.policy.target.censorship) / 100;
+/** Guerra civil em curso. O gerador ainda não tem `soc`. */
+export const atWar = (c: Country) => (c.soc?.civilWarUntil ?? -1) >= 0;
+
+/** Meta da integridade: restrições − oportunidades (doc 2 §4, image6). */
+export function iqTarget(c: Country): number {
+  const f = c.fiscal, a = c.axes;
+  const curbs = 0.45 * a.lib + 0.3 * a.leg + 0.25 * c.cest + 0.12 * +f.civilService - 0.12 * cens(c);
+  const chances = 0.35 * c.privest + 0.25 * c.gguild + 0.2 * c.econ.comp + 0.2 * a.pers + 0.12 * +f.taxFarming;
+  return clip(0.55 + 0.5 * (curbs - chances) + (f.bigBangUntil >= 0 ? 0.15 : 0), 0.05, 0.95);
+}
+/** Armadilha de Rothstein (doc 3 §3): pouca confiança e muita corrupção se sustentam, e só o Big Bang as destrava. */
+export const inTrap = (c: Country) => c.soc.trustGen < 0.22 && c.fiscal.iq < 0.48 && c.fiscal.bigBangUntil < 0;
+/** Quanto do gasto em cadastro, canais e escolas vira obra (1 na integridade de partida). */
+export const efficiency = (c: Country) => clip(1 + 0.5 * (c.fiscal.iq - c.fiscal.iq0), 0.65, 1.35);
+
 /** L_adm (image60). Burocracia sabotando (shirking) tira 0,05 (design). */
 export const lAdm = (c: Country) => Math.max(0, 0.4 * c.cest + 0.35 * c.kcad + 0.25 * c.demo.literacy - (sabot(c, 'BUR') ? 0.05 : 0));
 
-/** Vazamento do tributo (A1). Elite agrária sabotando boicota o imposto sobre a terra: +0,15; regiões, +0,20 × minoria (design). */
+/**
+ * Vazamento do tributo (A1). Elite agrária sabotando boicota o imposto sobre a terra: +0,15; regiões, +0,20 × minoria (design).
+ * A integridade move o vazamento em torno da de partida, e o arrendatário fica com 12 p.p. da terra e da excise.
+ */
 export const leak = (c: Country, k: Tax) =>
-  CHI[k] * (1 - c.fiscal.lAdm) ** GAMMA[k] + (k === 'land' ? (sabot(c, 'EA') ? 0.15 : 0) + (sabot(c, 'GER') ? 0.2 * c.soc.minority : 0) : 0);
+  CHI[k] * (1 - c.fiscal.lAdm) ** GAMMA[k] * clip(1 - 0.5 * (c.fiscal.iq - c.fiscal.iq0), 0.5, 1.5) +
+  (c.fiscal.taxFarming && (k === 'land' || k === 'excise') ? 0.12 : 0) +
+  (k === 'land' ? (sabot(c, 'EA') ? 0.15 : 0) + (sabot(c, 'GER') ? 0.2 * c.soc.minority : 0) : 0);
 
 /** Base do tributo como fração do PIB. */
 function base(c: Country, k: Tax): number {
@@ -55,10 +82,10 @@ export function revenueOf(s: Ctx, c: Country, k: Tax): number {
 export const treasury = (c: Country) => c.fiscal.revenue.land + c.fiscal.revenue.customs + c.fiscal.revenue.excise + c.fiscal.revenue.income;
 export const spending = (c: Country) => Object.values(c.fiscal.spending).reduce((a, b) => a + b, 0);
 
-/** Prêmio de risco soberano (B1, image176) + 2 p.p. para dívida não consolidada + 1 p.p. com o grande capital sabotando (design) − 1,5 p.p. no Padrão-Ouro (A2: −100 a −250 pontos-base). */
+/** Prêmio de risco soberano (B1, image176) + 2 p.p. para dívida não consolidada + 1 p.p. com o grande capital sabotando (design) − 1,5 p.p. no Padrão-Ouro (A2: −100 a −250 pontos-base) − 2 p.p. por ponto de integridade ganho (doc 1). */
 export function rSov(c: Country): number {
   const phi = c.phiCred, d = c.debtPct / 100;
-  return 0.03 + 0.075 * (1 - phi) + 0.04 * Math.max(0, d - 0.8) * (1 - 0.7 * phi) + (c.fiscal.consolidated ? 0 : 0.02) + (sabot(c, 'GC') ? 0.01 : 0) - (c.currency === 'GOLD' ? 0.015 : 0);
+  return 0.03 + 0.075 * (1 - phi) + 0.04 * Math.max(0, d - 0.8) * (1 - 0.7 * phi) + (c.fiscal.consolidated ? 0 : 0.02) + (sabot(c, 'GC') ? 0.01 : 0) - (c.currency === 'GOLD' ? 0.015 : 0) - 0.02 * (c.fiscal.iq - c.fiscal.iq0);
 }
 
 /** Calote parcial: dívida × 0,5 e Φ_cred −0,45 (B1). Opção da crise fiscal da Coroa; automático só fora dos soberanos. */
@@ -66,6 +93,7 @@ export function defaultDebt(s: Ctx, c: Country) {
   c.debtPct *= 0.5;
   c.fiscal.lastDefault = s.year;
   c.phiCred = Math.max(0, c.phiCred - 0.45);
+  if (sovereign(c)) c.soc.trustGen = clip(c.soc.trustGen - 0.05, 0.05, 0.95);
   // O estoque que sobra mantém o cupom contratado; só a dívida nova paga o r_sov do calote (quarterFiscal).
   // Repreçar o estoque anulava o alívio: o serviço voltava ao nível de antes e o calote se repetia (2a: 1.070 calotes)
   collect(s, c);
@@ -90,6 +118,7 @@ function collect(s: Ctx, c: Country) {
   sp.schools = c.policy.rates.schools;
   sp.subsidy = c.policy.subsidy ? 100 * c.demo.urban * S_C * (0.05 + Math.max(0, 1 - c.econ.harvest)) : 0;
   sp.debt = f.coupon * c.debtPct;
+  sp.war = atWar(c) ? 1.5 : 0;
 }
 
 /**
@@ -137,12 +166,12 @@ export function quarterFiscal(s: Ctx, c: Country) {
 
 const taxRates = (c: Country) => Object.fromEntries(TAXES.map((k) => [k, c.policy.rates[k]])) as Record<Tax, number>;
 
-/** Anual: Φ_cred (B1), cadastro (A1), juro médio rumo ao marginal, profundidade bancária e históricos da revolta fiscal. */
+/** Anual: Φ_cred (B1), cadastro (A1), juro médio rumo ao marginal, profundidade bancária, históricos da revolta fiscal, capacidade estatal e integridade. */
 export function yearFiscal(c: Country) {
   const f = c.fiscal, e = c.econ, a = c.axes;
   // Meta em média geométrica (design): o produto puro leva a Grã-Bretanha a ~0,18, contra o invariante 3
   c.phiCred += 0.035 * (Math.cbrt(a.leg * a.lib * e.bFin) - c.phiCred);
-  c.kcad = Math.min(1, Math.max(0, c.kcad + ETA_CAD * (c.policy.rates.cadastre / 100) * c.cest * (0.5 + 0.5 * c.demo.literacy) - DELTA_CAD * c.kcad));
+  c.kcad = Math.min(1, Math.max(0, c.kcad + ETA_CAD * (c.policy.rates.cadastre / 100) * efficiency(c) * c.cest * (0.5 + 0.5 * c.demo.literacy) - DELTA_CAD * c.kcad));
   f.coupon += 0.05 * (f.rSov - f.coupon);
   const kY = e.kMerc / gdp(c);
   // θ na meta: na industrialização kMerc/Y cai, e só com ele os bancos encolheriam nos países industriais
@@ -150,6 +179,28 @@ export function yearFiscal(c: Country) {
   if (sabot(c, 'GC')) e.bFin = Math.max(0, e.bFin - 0.02); // greve de capital (doc 2)
   f.revHist = [...f.revHist.slice(1), treasury(c)];
   f.ratesHist = [...f.ratesHist.slice(1), taxRates(c)];
+  if (!sovereign(c)) return;
+  const goal = clip(0.14 + 0.24 * c.kcad + 0.2 * c.demo.literacy + 0.16 * f.iq + 0.1 * +f.civilService + 0.08 * Math.min(1, treasury(c) / 14) - 0.1 * +f.taxFarming, 0.1, 0.95);
+  // Piso de 0,20 (design): abaixo dele os tributos travam e a receita vai a 0 sem volta
+  c.cest = clip(c.cest + 0.03 * (goal - c.cest) - (atWar(c) ? 0.015 : 0) - (sabot(c, 'BUR') ? 0.008 : 0), 0.2, 0.95);
+  // Histerese (doc 1, image7): corromper é mais de 3 vezes mais rápido que limpar
+  const q = iqTarget(c), pace = q < f.iq ? 0.16 : f.bigBangUntil >= 0 ? 0.1 : 0.045 * (inTrap(c) ? 0.3 : 1);
+  f.iq += pace * (q - f.iq);
+}
+
+/**
+ * Instituições de partida (4a), sem sorteio: o mapa e os países não mudam. A integridade nasce na própria meta. No save
+ * migrado não há arrendamento, para a receita não mudar na carga.
+ */
+export function initInstitutions(c: Country, migrated = false) {
+  const a = c.axes, f = c.fiscal, old = c.archetype === 'continental' || c.archetype === 'agrario';
+  c.policy.rates.censorship = sovereign(c) ? 10 * Math.round(10 * clip(1 - a.lib - 0.15 * a.leg, 0.1, 0.9)) : 0;
+  f.spending.war = 0;
+  f.taxFarming = !migrated && old && c.kcad < 0.45 && c.cest < 0.45;
+  f.civilService = c.archetype === 'cidade' && c.cest >= 0.65;
+  f.bigBangUntil = -1;
+  c.econ.serfdom = old && c.privest >= 0.55 && a.lib < 0.3;
+  f.iq = f.iq0 = iqTarget(c);
 }
 
 /**
@@ -161,7 +212,7 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
   c.fiscal = {
     revenue: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0 },
     // Chefias (fronteira) não têm Tesouro: sem corte, sem déficit
-    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0 },
+    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0 },
     coupon: 0.025 + 0.05 * (1 - c.phiCred), // GB Φ 0,8 → 3,5% (âncora 3,3%); França Φ 0,2 → 6,5% (âncora 6,8%)
     rSov: 0,
     lAdm: lAdm(c),
@@ -170,9 +221,11 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
     legalRatio: 15.5, // BIM: cunhagem livre a 15,5:1 (A2)
     revHist: [],
     ratesHist: [],
+    iq: 0, iq0: 0, taxFarming: false, civilService: false, bigBangUntil: -1, // initInstitutions
   };
   const rates = c.policy.rates;
   Object.assign(rates, DEFAULT_RATES[c.archetype]);
+  initInstitutions(c); // antes da 1ª arrecadação: o vazamento lê a integridade e o arrendamento
   // Tributo travado nasce em 0: sem alíquota fantasma na meta dos grupos nem salto de receita quando destravar.
   // shortcut: saves migrados da v3 mantêm as alíquotas antigas; groups.ts lê só a alíquota efetiva
   for (const t of TAXES) if (!available(s, c, t).ok) rates[t] = 0;

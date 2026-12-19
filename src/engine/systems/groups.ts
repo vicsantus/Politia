@@ -2,7 +2,7 @@
 import { signals } from '../economy/adapter.ts';
 import { available, type Ctx } from '../unlock.ts';
 import type { Country, GroupId, Tax } from '../types.ts';
-import { rationed, treasury } from './state.ts';
+import { atWar, dCens, rationed, treasury } from './state.ts';
 
 export const GROUPS: GroupId[] = ['FA', 'GC', 'SIN', 'EA', 'BUR', 'IR', 'IE', 'GER'];
 /** Grupos que existem no país: sem minorias não há GER. */
@@ -49,7 +49,8 @@ export function weigh(s: Ctx, c: Country) {
 export type TermKey =
   | 'coalition' | 'base' | 'army' | 'default' | 'service' | 'arrears' | 'protection' | 'centralBank' | 'privilege' | 'guilds'
   | 'subsidy' | 'excise' | 'wage' | 'land' | 'revenue' | 'cadastre' | 'tithe' | 'clergy' | 'liberty'
-  | 'centralization' | 'landCustom' | 'regional' | 'schools' | 'autonomy' | 'income' | 'unemployment';
+  | 'centralization' | 'landCustom' | 'regional' | 'schools' | 'autonomy' | 'income' | 'unemployment'
+  | 'censorship' | 'corruption' | 'civilWar';
 
 /** Termos da meta de lealdade: base pela coalizão, movida pelas alavancas. A soma recortada é a meta; a lista é o "Por quê?". */
 export function terms(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
@@ -77,9 +78,10 @@ export function terms(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
     case 'BUR':
       return [base, ['revenue', 0.15 * clip(treasury(c) / 10 - 1, -1, 1)], ['cadastre', r.cadastre > 0 ? 0.05 : 0], ['default', since < 2 ? -0.2 : 0]];
     case 'IR':
-      return [base, ['tithe', effectiveRate(s, c, 'tithe') / 50], ['clergy', 0.1 * a.cler], ['privilege', 0.1 * c.privest]];
+      return [base, ['tithe', effectiveRate(s, c, 'tithe') / 50], ['clergy', 0.1 * a.cler], ['privilege', 0.1 * c.privest], ['censorship', 0.06 * dCens(c)]];
     case 'IE':
-      return [base, ['liberty', 0.2 * a.lib], ['privilege', -0.15 * c.privest], ['clergy', -0.1 * a.cler]];
+      // Censura e corrupção contam a partir do costume do país: pelo nível, a IE nasceria sabotando em 3 de cada 4 soberanos
+      return [base, ['liberty', 0.2 * a.lib], ['privilege', -0.15 * c.privest], ['clergy', -0.1 * a.cler], ['censorship', -0.25 * dCens(c)], ['corruption', -0.15 * Math.max(0, c.fiscal.iq0 - c.fiscal.iq)]];
     case 'GER': // A terra é medida contra o costume: pela alíquota em si, 39% dos Continentais nasceriam em revolta
       return [
         base,
@@ -88,6 +90,7 @@ export function terms(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
         ['regional', -0.2 * c.soc.ineq],
         ['schools', -0.05 * r.schools],
         ['autonomy', c.soc.autonomy ? 0.2 : 0],
+        ['civilWar', atWar(c) ? -0.15 : 0],
       ];
   }
 }

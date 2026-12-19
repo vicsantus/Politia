@@ -1,6 +1,7 @@
 // Fase 3c: contas do mundo e de cada país, hiato, desemprego, Gini, IR, Padrão-Ouro, crises financeiras e save v8.
 import { afterEach, describe, expect, it } from 'vitest';
 import { CRISES } from '../src/engine/content/crises.ts';
+import { DECREE_DEBT } from '../src/engine/content/levers.ts';
 import { signals } from '../src/engine/economy/adapter.ts';
 import { obstacles, takeoff } from '../src/engine/economy/industry.ts';
 import { gdp, output, potentialGdp } from '../src/engine/economy/organic.ts';
@@ -42,12 +43,12 @@ const modern = (c: Country) => {
 
 describe('contas', () => {
   it('o mundo fecha, e cada estoque anda exatamente o que o fluxo manda: 3 sementes × 100 anos, com calotes e crises', () => {
-    const seen = { default: 0, rationed: 0, crisisDebt: 0, overflow: 0 };
+    const seen = { default: 0, rationed: 0, crisisDebt: 0, decreeDebt: 0, war: 0, overflow: 0 };
     let checked = 0, skipped = 0;
     for (const seed of [41, 42, 43]) {
       const s = newGame1771(seed), sov = s.world.countries.filter((c) => c.pol);
-      let crises: GameEvent[] = [];
-      eventHook.on = (e) => e.kind === 'crisis' && crises.push(e);
+      let crises: GameEvent[] = [], decrees: GameEvent[] = [];
+      eventHook.on = (e) => (e.kind === 'crisis' && crises.push(e), e.kind === 'decree' && decrees.push(e));
       const halved = (c: Country) => crises.some((e) => e.c === c.id && e.crisis === 'crownFiscal' && e.option === 0);
       // Quem mais paga juros é do jogador: a escolha dele cai entre dois ticks, então o calote se confere sem a conta do trimestre
       const burden = (c: Country) => c.fiscal.spending.debt / treasury(c);
@@ -65,13 +66,17 @@ describe('contas', () => {
         // Livro-caixa à parte, em valor: dívida menos caixa, e metal menos dívida externa
         const book = sov.map((c) => ({ gov: ((c.debtPct - c.sfc.cash) * gdp(c)) / 100, out: ((c.sfc.res - c.sfc.ext) * gdp(c)) / 100, gap: c.sfc.gap, merc: c.econ.merc + c.econ.comp, tight: rationed(s, c) }));
         crises = [];
+        decrees = [];
         step(s, []);
         sov.forEach((c, i) => {
           const f = c.sfc, Y = gdp(c), b = book[i], at = `${seed} ${c.name} ${s.tickIndex}`, mine = crises.filter((e) => e.c === c.id);
           let gov = b.gov, out = b.out, spent = 0;
+          // O custo do decreto e o fechamento do Tesouro vêm antes de a demanda do trimestre mexer no PIB
+          const Yt = potentialGdp(c) * (1 + b.gap);
+          for (const e of decrees) if (e.c === c.id && DECREE_DEBT[e.decree!]) (gov += (DECREE_DEBT[e.decree!]! / 100) * Yt), seen.decreeDebt++;
+          seen.war += +(c.fiscal.spending.war > 0);
           if (quarter) {
-            // O Tesouro fecha antes de a demanda do trimestre mexer no PIB
-            const deficit = spending(c) - treasury(c), Yt = potentialGdp(c) * (1 + b.gap);
+            const deficit = spending(c) - treasury(c);
             gov += (((deficit > 0 && b.tight ? 0.5 : 1) * deficit) / 400) * Yt;
             if (b.tight) seen.rationed++;
             out += (f.ca / 400) * Y + (f.res * (1 - 1 / 1.0025) * Y) / 100; // conta corrente e metal novo das minas
@@ -482,7 +487,7 @@ describe('crises financeiras', () => {
   });
 });
 
-describe('save v8', () => {
+describe('save v7 → v9', () => {
   it('v7 com indústria: mesma partida, 4 séries novas, carência das crises e nenhum NaN', () => {
     const s = newGame1771(1004);
     s.playerId = find(s, (c) => c.archetype === 'maritimo').id;
@@ -491,7 +496,7 @@ describe('save v8', () => {
       step(s, []);
     }
     const v7: any = { ...stripSfc(JSON.parse(serialize(s))), schemaVersion: 7 }, m = migrate(structuredClone(v7));
-    expect(m.schemaVersion).toBe(8);
+    expect(m.schemaVersion).toBe(9);
     m.world.countries.forEach((c, i) => {
       const o = v7.world.countries[i];
       expect([c.gdpPerCap, c.wageRatio, c.debtPct, c.demo.gini, c.pol?.psi]).toEqual([o.gdpPerCap, o.wageRatio, o.debtPct, o.demo.gini, o.pol?.psi ?? undefined]);

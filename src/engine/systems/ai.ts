@@ -9,7 +9,7 @@ import type { Country, CrisisId, GameState, GroupId, LeverId, Tax } from '../typ
 import { optionLoy, optionOk } from './crises.ts';
 import { FA_CRIT, strongest } from './groups.ts';
 import { decree, setLever } from './policy.ts';
-import { rationed, revenueOf, spending, treasury } from './state.ts';
+import { inTrap, rationed, revenueOf, spending, treasury } from './state.ts';
 
 /** Chance anual, por era, de fundar o banco central quando ele está liberado (design; calibra o BC% do D1). */
 const P_BANK = [0.007, 0.02, 0.02];
@@ -23,7 +23,7 @@ const RELIEF: Partial<Record<GroupId, [LeverId, number]>> = { FA: ['army', 1], I
 /** Teto do gasto com escolas (% do PIB) por era (design; com mais, a alfabetização de 1870 passa da faixa do D1). */
 const SCHOOLS = [0.1, 0.2, 0.6];
 
-/** Regras 1–6 e 8–10, em janeiro, depois da economia. */
+/** Regras 1–6 e 8–11, em janeiro, depois da economia. */
 export function aiYear(s: GameState, c: Country, r: Rng) {
   const rates = c.policy.rates, T = c.policy.target, g = c.pol!.groups;
   const m = signals(c);
@@ -76,6 +76,15 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
   if (available(s, c, 'income').ok && rates.income < 5 && rates.customs > 10 && g.GC.loy > 0.45) move('income', 1), move('customs', -1);
   if (available(s, c, 'lolr').ok && r.next() < P_LOLR) decree(s, c, 'lolr');
   if (available(s, c, 'adoptGold').ok && r.next() < P_GOLD) decree(s, c, 'adoptGold');
+  // 11. Instituições (4a): reforma com o Tesouro folgado, abertura com o país calmo, e censura quando Ψ sobe num regime fechado.
+  // Nunca revoga a autonomia. Espaçar a abolição do arrendamento leva a crise da Coroa acima da faixa (instituicoes-4a.md)
+  if (svc < 0.4) decree(s, c, 'abolishTaxFarming');
+  if (available(s, c, 'civilService').ok && svc < 0.3 && (c.era >= 1 || c.axes.leg >= 0.45) && r.next() < 0.05) decree(s, c, 'civilService');
+  if (available(s, c, 'abolishSerfdom').ok && g.EA.loy >= SABOTAGE && (near || c.era >= 1 || c.axes.lib >= 0.35 || r.next() < 0.015)) decree(s, c, 'abolishSerfdom');
+  if (inTrap(c) && available(s, c, 'bigBangReform').ok && r.next() < 0.03) decree(s, c, 'bigBangReform');
+  const psi = c.pol!.psi.v;
+  if (psi > 0.55 && c.axes.lib < 0.3) move('censorship', 1);
+  else if ((c.axes.lib >= 0.5 && rates.censorship > 20) || (psi < 0.45 && rates.censorship > T.censorship)) move('censorship', -1);
 }
 
 /**

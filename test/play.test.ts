@@ -32,7 +32,7 @@ function run(s: GameState, months: number, queue: Command[] = []) {
 }
 
 describe('ordens do jogador', () => {
-  const rates = { land: 5, tithe: 5, customs: 20, excise: 0, income: 0, army: 3, cadastre: 0, canals: 0, schools: 0 };
+  const rates = { land: 5, tithe: 5, customs: 20, excise: 0, income: 0, army: 3, cadastre: 0, canals: 0, schools: 0, censorship: 0 };
   const customs = (value: number) => ({ kind: 'setLever', lever: 'customs', value }) as const;
 
   it('imposto e subsídio valem no trimestre (inclusive o atual); outros decretos, no mês', () => {
@@ -222,7 +222,7 @@ describe('"Por quê?" e histórico', () => {
     expect(deserialize(serialize(s))).toEqual(s);
   });
 
-  it('migração v4→v8 preserva a partida com o histórico vazio', () => {
+  it('migração v4→v9 preserva a partida com o histórico vazio', () => {
     const { s } = start(11);
     run(s, 30);
     const { history, quarters, ...v4 } = stripSociety(stripIndustry(JSON.parse(serialize(s))));
@@ -236,7 +236,7 @@ describe('"Por quê?" e histórico', () => {
       }
       return x;
     };
-    expect(same(stripSociety(stripIndustry(structuredClone(m))))).toEqual(same({ ...v4, schemaVersion: 8, history: [], quarters: [] }));
+    expect(same(stripSociety(stripIndustry(structuredClone(m))))).toEqual(same({ ...v4, schemaVersion: 9, history: [], quarters: [] }));
     step(m, []);
     expect(m.history).toHaveLength(1);
   });

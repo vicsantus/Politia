@@ -1,7 +1,7 @@
 // Cores das lentes. Paleta categórica e rampa sequencial da skill dataviz (passos para fundo escuro).
 // Lentes categóricas de mapa usam no máximo 3 cores (limite validado para "todos os pares"); o resto vira cinza.
 import { ERA1_THETA, ERA2 } from '../engine/economy/industry.ts';
-import { seen } from '../engine/observed.ts';
+import { seen, seenPol } from '../engine/observed.ts';
 import { minorityShare } from '../engine/systems/society.ts';
 import type { Geometry, World } from '../engine/types.ts';
 
@@ -131,12 +131,13 @@ export function paint(lens: Lens, world: World, political: string[], seed: numbe
     }
     case 'agitacao':
       return {
-        // Nas províncias de minoria vale o pior entre Ψ e as regiões: lealdade abaixo de 0,30 cai na faixa da revolta
+        // Nas províncias de minoria vale o pior entre Ψ e as regiões: lealdade abaixo de 0,30 cai na faixa da revolta. Sob censura, o que os relatórios dizem
         fill: P.map((p) => {
           if (!p.land) return '';
-          const { pol, capital } = C[p.owner];
-          if (!pol) return NEUTRAL;
-          const heat = minorityShare(p, P[capital].people) > 0 ? Math.max(pol.psi.v, 0.9 - pol.groups.GER.loy) : pol.psi.v;
+          const c = C[p.owner];
+          if (!c.pol) return NEUTRAL;
+          const psi = seenPol(seed, year, c, 'psi').value;
+          const heat = minorityShare(p, P[c.capital].people) > 0 ? Math.max(psi, 0.9 - seenPol(seed, year, c, 'GER').value) : psi;
           return SEQ[PSI_BINS.filter((b) => heat >= b).length];
         }),
         legend: [...SEQ.map((color, i) => ({ color, label: PSI_LABELS[i] })), { color: NEUTRAL, label: 'Sem política própria' }],

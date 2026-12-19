@@ -1,8 +1,8 @@
 import { coalAccess } from '../engine/economy/industry.ts';
-import { seen, type SeenKey } from '../engine/observed.ts';
+import { censored, seen, seenPol, type SeenKey } from '../engine/observed.ts';
 import { groupsOf } from '../engine/systems/groups.ts';
 import { RATION_YEARS, rationed, spending, treasury } from '../engine/systems/state.ts';
-import type { World } from '../engine/types.ts';
+import type { GroupId, World } from '../engine/types.ts';
 import { ARCH, band, COLONY, CURRENCY, ERA, fmt, GROUP, HEIR, INDICATOR, TITLE } from './text.ts';
 
 /** `compact`: no painel do jogador, sem o que as outras abas e os indicadores já mostram. */
@@ -12,6 +12,8 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
     const g = seen(seed, year, c, k);
     return `${INDICATOR[k].value(g.value)} (${band(k, g)})`;
   };
+  // Sob censura alta, Ψ e lealdades são os relatórios, com a faixa do valor real
+  const report = (k: 'psi' | GroupId) => seenPol(seed, year, c, k), range = (k: 'psi' | GroupId) => (censored(c) ? ` (${band('psi', report(k))})` : '');
   const provinces = world.provinces.filter((p) => p.owner === id).length;
   const L = c.pol?.leader;
   const rows: [string, string][] = [
@@ -21,6 +23,7 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
     ['Províncias', String(provinces)],
     ['Moeda', CURRENCY[c.currency] + (c.centralBank ? ' + Banco Central' : '') + (c.sfc.lolr ? ' + última instância' : '')],
     ...(compact ? [] : ([['Receita do Tesouro', `${fmt(treasury(c), 1)}% do PIB`], ['Dívida pública', `${fmt(c.debtPct)}% do PIB`]] as [string, string][])),
+    ...(c.pol && !compact ? ([[INDICATOR.iq.label, guess('iq')], ['Censura', `${fmt(c.policy.rates.censorship)}%`]] as [string, string][]) : []),
   ];
   if (!compact && rationed({ year, world }, c)) {
     // Metade do déficit não vira dívida: são soldos e fornecedores atrasados (state.ts), que pesam na FA
@@ -33,7 +36,7 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
   }
   const colonies = world.countries.filter((o) => o.metropole === id);
   if (colonies.length) rows.push(['Colônias', colonies.map((o) => o.name).join(', ')]);
-  const idx: [string, number][] = [
+  const idx: [string, number, string?][] = [
     ['Capacidade estatal', c.cest],
     ['Cadastro', c.kcad],
     ['Carvão acessível', coalAccess(c)],
@@ -41,7 +44,7 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
     ['Força das guildas', c.gguild],
     ['Privilégio estamental', c.privest],
     ['Credibilidade soberana', c.phiCred],
-    ...(c.pol && !compact ? ([['Stress político (Ψ)', c.pol.psi.v]] as [string, number][]) : []),
+    ...(c.pol && !compact ? ([['Stress político (Ψ)', report('psi').value, range('psi')]] as [string, number, string][]) : []),
   ];
   return (
     <section className="card" aria-label={c.name}>
@@ -60,11 +63,11 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
             <dd>{guess('wage')}</dd>
           </div>
         )}
-        {idx.map(([k, v]) => (
+        {idx.map(([k, v, note]) => (
           <div key={k}>
             <dt>{k}</dt>
             <dd>
-              <meter min={0} max={1} value={v} aria-label={k} /> {fmt(v, 2)}
+              <meter min={0} max={1} value={v} aria-label={k} /> {fmt(v, 2)}{note}
             </dd>
           </div>
         ))}
@@ -80,7 +83,7 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
                   {c.pol!.coalition.includes(g) && <span title="Coalizão no poder"> ★</span>}
                 </dt>
                 <dd>
-                  {fmt(100 * c.pol!.groups[g].w)}% · <meter min={0} max={1} low={0.3} high={0.45} optimum={1} value={c.pol!.groups[g].loy} aria-label={`Lealdade: ${GROUP[g]}`} /> {fmt(c.pol!.groups[g].loy, 2)}
+                  {fmt(100 * c.pol!.groups[g].w)}% · <meter min={0} max={1} low={0.3} high={0.45} optimum={1} value={report(g).value} aria-label={`Lealdade: ${GROUP[g]}`} /> {fmt(report(g).value, 2)}{range(g)}
                 </dd>
               </div>
             ))}

@@ -19,9 +19,10 @@ npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politic
 2. Na aba **Tesouro**, use −/+ e os decretos. Impostos e gastos valem no próximo trimestre, e a coluna "Previsto" mostra o efeito antes.
 3. Toque num indicador ou num grupo para ver o porquê: as causas dos últimos 12 meses ou o que forma a lealdade.
 4. Na aba **Indústria**, veja se as máquinas já compensam e o que segura a decolagem. Canais, patentes e indústria nascente ficam no Tesouro.
-5. Na aba **Sociedade**, veja cidades, escola, famílias e regiões. Esses números são estimativas com faixa: melhore o cadastro para estreitá-la. Escolas, cercamentos e autonomia ficam no Tesouro.
-6. No bloco **Moeda e crédito** do Tesouro, vigie o crédito (alerta 2 p.p. acima da tendência) e a pressão cambial (perigo acima de 20): são o aviso da crise bancária e da parada súbita.
-7. Uma crise pausa o jogo até você escolher uma opção.
+5. Na aba **Sociedade**, veja cidades, escola, famílias e regiões. Esses números são estimativas com faixa: melhore o cadastro para estreitá-la. Valores, confiança e integridade também ficam aqui. Escolas e cercamentos ficam no Tesouro.
+6. Na aba **Política**, use a censura e os decretos políticos (serviço civil, anticorrupção, servidão e autonomia). Com a censura acima de 50%, o stress e as lealdades viram estimativas otimistas: você cala a imprensa e perde os olhos.
+7. No bloco **Moeda e crédito** do Tesouro, vigie o crédito (alerta 2 p.p. acima da tendência) e a pressão cambial (perigo acima de 20): são o aviso da crise bancária e da parada súbita.
+8. Uma crise pausa o jogo até você escolher uma opção.
 
 ## Código
 

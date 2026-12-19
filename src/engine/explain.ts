@@ -1,14 +1,14 @@
 // Histórico e "Por quê?" do país do jogador (PLANO5 §2, princípio 7). Só leitura: nada no motor depende daqui.
 import { TAXES } from './content/levers.ts';
 import { output } from './economy/organic.ts';
-import { isSeen, seen } from './observed.ts';
+import { isSeen, seen, seenPol } from './observed.ts';
 import { psiParts } from './systems/psi.ts';
 import { revenueOf, treasury } from './systems/state.ts';
 import type { Country, GameState } from './types.ts';
 import type { Ctx } from './unlock.ts';
 
 /** Colunas de `history`, depois do tick. */
-export const SERIES = ['gdp', 'wage', 'revenue', 'debt', 'psi', 'pop', 'theta', 'urban', 'literacy', 'tfr', 'e0', 'unemp', 'gini', 'credit', 'reserves'] as const; // nova coluna só no fim: o save guarda as linhas
+export const SERIES = ['gdp', 'wage', 'revenue', 'debt', 'psi', 'pop', 'theta', 'urban', 'literacy', 'tfr', 'e0', 'unemp', 'gini', 'credit', 'reserves', 'iq', 'trust', 'crime'] as const; // nova coluna só no fim: o save guarda as linhas
 export type Series = (typeof SERIES)[number];
 export const VALUE: Record<Series, (c: Country) => number> = {
   gdp: (c) => c.gdpPerCap,
@@ -26,14 +26,21 @@ export const VALUE: Record<Series, (c: Country) => number> = {
   gini: (c) => c.demo.gini,
   credit: (c) => c.sfc.credit,
   reserves: (c) => c.sfc.res,
+  iq: (c) => c.fiscal.iq,
+  trust: (c) => c.soc.trustGen,
+  crime: (c) => c.soc.crime,
 };
+
+/** O número que a tela mostra: estimativa do censo, relatório sob censura ou valor exato. */
+export const shown = (s: Pick<GameState, 'seed' | 'year'>, c: Country, k: Series) =>
+  k === 'psi' ? seenPol(s.seed, s.year, c, k).value : isSeen(k) ? seen(s.seed, s.year, c, k).value : VALUE[k](c);
 
 /** No fim do mês, antes de o calendário avançar: guarda o que a tela mostrou, com as estimativas da época. `s.tickIndex` é o tick que acabou de rodar. */
 export function record(s: GameState) {
   const c = s.world.countries[s.playerId], t = s.tickIndex;
   if (!c) return;
   s.history = s.history.filter(([h]) => h % 12 === 0 || h > t - 120);
-  s.history.push([t, ...SERIES.map((k) => (isSeen(k) ? seen(s.seed, s.year, c, k).value : VALUE[k](c)))]);
+  s.history.push([t, ...SERIES.map((k) => shown(s, c, k))]);
   if (t % 3 === 0) s.quarters = [...s.quarters.slice(-4), structuredClone(c)];
 }
 
@@ -43,7 +50,7 @@ export type DriverKey =
   | 'harvest' | 'subsidy' | 'pop' | 'tech' | 'crafts' | 'trade' | 'industry' | 'ghost' | 'urban'
   | 'land' | 'customs' | 'excise' | 'legibility' | 'privilege' | 'structure' | 'boycott' | 'institutions'
   | 'commons' | 'autonomy' | 'cohorts' | 'literacy'
-  | 'cycle' | 'income' | 'gold' | 'finance'
+  | 'cycle' | 'income' | 'gold' | 'finance' | 'integrity' | 'censorship'
   | 'wages' | 'elites' | 'service' | 'trust' | 'shock' | 'other';
 export interface CausalDriver { key: DriverKey; delta: number }
 
@@ -72,6 +79,7 @@ const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: S
       ['institutions', (x, b) => ((x.cest = b.cest), (x.axes = b.axes), (x.era = b.era), (x.demo.literacy = b.demo.literacy))],
       rate('land'), rate('customs'), rate('excise'), rate('income'),
       ['legibility', (x, b) => (x.fiscal.lAdm = b.fiscal.lAdm)],
+      ['integrity', (x, b) => ((x.fiscal.iq = b.fiscal.iq), (x.fiscal.taxFarming = b.fiscal.taxFarming))],
       ['privilege', (x, b) => (x.privest = b.privest)],
       ['structure', (x, b) => (x.econ = b.econ)],
       urban,
@@ -90,6 +98,8 @@ const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: S
       urban,
       ['cohorts', (x, b) => (x.soc = b.soc)],
       ['literacy', (x, b) => (x.demo.literacy = b.demo.literacy)],
+      // Com o costume junto: é a diferença entre os dois que cala as massas, e a 1789 muda ambos
+      ['censorship', (x, b) => ((x.policy.rates.censorship = b.policy.rates.censorship), (x.policy.target.censorship = b.policy.target.censorship))],
       ['elites', (x, b) => ((x.classes = b.classes), (x.cest = b.cest), (x.privest = b.privest))],
       ['service', (x, b) => (x.fiscal = b.fiscal)],
       ['finance', (x, b) => ((x.sfc = b.sfc), (x.currency = b.currency), (x.centralBank = b.centralBank))],

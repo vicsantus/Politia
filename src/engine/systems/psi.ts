@@ -4,6 +4,7 @@ import { sabot } from '../unlock.ts';
 import type { Country } from '../types.ts';
 import { trust } from './groups.ts';
 import { youth } from './society.ts';
+import { dCens } from './state.ts';
 
 const K_MASS = 0.6, K_ELITE = 0.7, K_STATE = 2.75; // calibrados nas âncoras de psi.md (França 1788, Grã-Bretanha, mediana de 1771)
 /** Custo do Estado mesmo sem dívida (design): sem ele, Ψ zerava em quem quitasse a dívida. */
@@ -15,8 +16,8 @@ export function psiParts(c: Country): { mass: number; elite: number; state: numb
   const m = signals(c);
   const wr = 0.5 + (3.5 * m.wage) / 100;
   const bump = (g: 'SIN' | 'IE' | 'IR') => (sabot(c, g) ? 0.1 : 0);
-  // MMP: salário inverso × urbanização × coorte jovem (doc 5)
-  const mass = clip(K_MASS * (1.2 / wr) ** 1.2 * (c.demo.urban / 0.1) * youth(c) + bump('SIN'));
+  // MMP: salário inverso × urbanização × coorte jovem (doc 5). Censura acima do costume cala as massas (design)
+  const mass = clip(K_MASS * (1.2 / wr) ** 1.2 * (c.demo.urban / 0.1) * youth(c) * (1 - 0.3 * dCens(c)) + bump('SIN'));
   // EMP: aspirantes (C4 + alfabetizados urbanos) sobre cargos (C_est sem os reservados pelo privilégio)
   const aspirants = c.classes.pi[3] + c.demo.literacy * c.demo.urban;
   const elite = clip(K_ELITE * (aspirants / Math.max(0.02, c.cest * (1 - c.privest))) ** 2 + bump('IE'));

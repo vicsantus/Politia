@@ -138,6 +138,35 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger) => str
     cause: (t) => `Os jovens são ${pct(t.young)} dos adultos, e o desemprego na cidade chegou a ${pct(t.unemp)}.`,
     options: ['Reprimir (Ψ sobe, e mais ainda se o exército for desleal)', 'Obras públicas (dívida +1,5 p.p., desemprego cai)', 'Auxílio e subsídio do pão (dívida +1 p.p.)'],
   },
+  corruptionScandal: {
+    name: 'Escândalo de corrupção',
+    cause: (t) => `Um jornal prova que ministros vendem cargos e contratos. A integridade do governo é ${n2(t.iq)}, e uma censura de ${pct(t.cens)} não segurou a notícia.`,
+    options: [
+      'Auditoria central (integridade +0,06, confiança +0,03, dívida +0,5 p.p.)',
+      'Abafar o caso (censura +20 p.p., integridade e confiança −0,04, Ψ sobe)',
+      'Sacrificar ministros (Ψ cai, confiança −0,02)',
+    ],
+    locked: { 1: 'a censura já está em 100%' },
+  },
+  ethnicCivilWar: {
+    name: 'Guerra civil',
+    cause: (t) => `Polarização étnica ${n2(t.rq)}, exclusão das regiões ${n2(t.hi)}, poucos laços que atravessem os povos (${n2(t.cc)}) e lealdade regional em ${n2(t.loy)}: as províncias pegam em armas.`,
+    options: [
+      'Combater (4 a 5 anos de guerra: produto −4%, gasto de 1,5% do PIB ao ano, golpe 1,5× mais provável)',
+      'Pacto de autonomia (as regiões entram na coalizão e retêm parte do imposto da terra)',
+      'Indenizar e anistiar (dívida +3 p.p., regiões +0,20)',
+    ],
+    locked: { 1: 'autonomia já concedida ou a caminho' },
+  },
+  cascade: {
+    name: 'Cascata de protestos',
+    cause: (t) => `Com ${pct(t.cens)} de censura, cada um achava que só ele discordava. Um protesto desfez o engano: o stress político real é ${n2(t.psi)}.`,
+    options: [
+      'Abrir a imprensa (censura −30 p.p., +liberdades, +Legislativo, Ψ −0,15)',
+      'Reprimir em massa (Ψ sobe, e mais ainda se o exército for desleal; confiança −0,06)',
+      'Alívio econômico (subsídio do pão, dívida +2 p.p., Ψ −0,10)',
+    ],
+  },
   revolution: {
     name: 'Revolução',
     cause: (t) => `Serviço da dívida em ${pct(t.svc)} da receita, privilégio ${n2(t.priv)}, Ψ ${n2(t.psi)} e exército desleal (${n2(t.fa)}): o Antigo Regime caiu. Privilégios e guildas foram abolidos.`,
@@ -194,6 +223,9 @@ export const INDICATOR: Record<Series, { label: string; value: (v: number) => st
   gini: { label: 'Desigualdade (Gini)', value: n2, digits: 2, unit: '' },
   credit: { label: 'Crédito privado', value: (v) => `${fmt(v)}% do PIB`, digits: 0, unit: 'p.p. do PIB' },
   reserves: { label: 'Reservas em metal', value: (v) => `${fmt(v, 1)}% do PIB`, digits: 1, unit: 'p.p. do PIB' },
+  iq: { label: 'Integridade do governo', value: n2, digits: 2, unit: '' },
+  trust: { label: 'Confiança entre as pessoas', value: n2, digits: 2, unit: '' },
+  crime: { label: 'Criminalidade', value: n2, digits: 2, unit: '' },
 };
 
 /** Faixa de uma estimativa, sem a unidade (que já está no valor ao lado). */
@@ -204,7 +236,7 @@ export const DRIVER: Record<DriverKey, string> = {
   harvest: 'Safra',
   subsidy: 'Subsídio do pão',
   pop: 'População na mesma terra',
-  tech: 'Produtividade (técnica e governante)',
+  tech: 'Produtividade (técnica, governante, confiança e crime)',
   crafts: 'Ofícios e guildas',
   trade: 'Capital mercantil e proteção',
   industry: 'Fábricas no lugar de campo e ofícios',
@@ -230,6 +262,8 @@ export const DRIVER: Record<DriverKey, string> = {
   income: 'Alíquota do IR',
   gold: 'Padrão-Ouro (comércio)',
   finance: 'Pressão cambial e bancos',
+  integrity: 'Corrupção e arrendamento fiscal',
+  censorship: 'Censura',
   shock: 'Choques de crises e revoltas',
   other: 'Outros',
 };
@@ -262,6 +296,9 @@ export const TERM: Record<TermKey, string> = {
   autonomy: 'Autonomia regional',
   income: 'IR sobre lucros e salários',
   unemployment: 'Desemprego acima de 6%',
+  censorship: 'Censura acima ou abaixo do costume',
+  corruption: 'Corrupção acima do costume',
+  civilWar: 'Guerra civil',
 };
 
 export const LEVER_HINT: Record<LeverId, string> = {
@@ -274,6 +311,7 @@ export const LEVER_HINT: Record<LeverId, string> = {
   cadastre: 'Agrada a burocracia e melhora a arrecadação aos poucos. Acima de 0,40 de cadastro, a terra passa de 5%.',
   schools: 'Ensina primeiro os jovens: a média dos adultos leva décadas. Rende mais com capacidade estatal. Irrita um pouco as regiões.',
   canals: 'Deixa o carvão mais acessível aos poucos. Rende 50% mais na Era 2, com as ferrovias.',
+  censorship: 'Anda 10 p.p. por trimestre. Subir acalma as massas e esconde escândalos, mas irrita os intelectuais e favorece a corrupção. Acima de 50% você também deixa de ver o stress e as lealdades reais; a partir de 70%, o descontentamento pode estourar de uma vez.',
 };
 
 export const DECREE_EFFECT: Record<DecreeId, string> = {
@@ -288,10 +326,15 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   infantIndustry: 'Proteção +0,20. Até a indústria chegar a 22%, exige 2 p.p. a menos de retorno das máquinas, mas o salário real cai 5%. O banco de fomento fica: +30% do PIB em capital para investir.',
   promoteEnclosures: 'A terra comum vira propriedade 3× mais rápido: até 15% mais produção no campo e indústria até 20% mais rápida, mas salário 5% menor.',
   banEnclosures: 'Congela a terra cercada. A indústria avança 40% mais devagar.',
-  autonomy: 'Lealdade das regiões sobe, mas elas retêm parte do imposto da terra. Não dá para voltar atrás.',
+  autonomy: 'Lealdade das regiões sobe, mas elas retêm parte do imposto da terra.',
   lolr: 'Na crise bancária, o banco central pode emprestar aos bancos solventes: a saída mais barata.',
   adoptGold: 'Juro 1,5 p.p. menor e comércio 18% maior. Em troca, quando falta metal o juro sobe em dobro.',
   leaveGold: 'Volta à moeda metálica. Credibilidade −0,10.',
+  abolishTaxFarming: 'O Tesouro cobra direto: o vazamento da terra e da excise cai 12 p.p., e a integridade e a capacidade do Estado sobem aos poucos.',
+  civilService: 'Cargos por concurso: capacidade do Estado e integridade sobem ao longo de décadas.',
+  bigBangReform: 'Por 10 anos, a integridade e a confiança se recuperam pelo menos 2× mais rápido e saem da armadilha da corrupção.',
+  abolishSerfdom: 'Privilégio −0,20. As cidades crescem 2× mais rápido, e a indústria avança um terço mais.',
+  revokeAutonomy: 'A capital volta a receber todo o imposto da terra. As regiões se revoltam com facilidade.',
 };
 
 /** Fatores da decolagem (engine/economy/industry.ts) e o que mexe em cada um. */

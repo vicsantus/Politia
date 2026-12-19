@@ -3,7 +3,8 @@
 import type { Archetype, DecreeId, GroupId, LeverId, Tax } from '../types.ts';
 
 export const TAXES: Tax[] = ['land', 'tithe', 'customs', 'excise', 'income'];
-export const LEVERS: LeverId[] = [...TAXES, 'army', 'cadastre', 'canals', 'schools'];
+/** Alavancas do Tesouro. A censura fica na aba Política. */
+export const FISCAL_LEVERS: LeverId[] = [...TAXES, 'army', 'cadastre', 'canals', 'schools'];
 
 export const LEVER: Record<LeverId, { label: string; max: number; step: number }> = {
   land: { label: 'Imposto sobre a terra', max: 20, step: 1 },
@@ -15,6 +16,7 @@ export const LEVER: Record<LeverId, { label: string; max: number; step: number }
   cadastre: { label: 'Levantamento cadastral (% do PIB)', max: 1, step: 0.1 },
   canals: { label: 'Canais, estradas e prospecção (% do PIB)', max: 3, step: 0.5 },
   schools: { label: 'Escolas (% do PIB)', max: 2, step: 0.1 },
+  censorship: { label: 'Censura da imprensa (%)', max: 100, step: 10 }, // anda 1 passo por trimestre (policy.ts)
 };
 
 /** Prazo em meses até o efeito. */
@@ -34,10 +36,20 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
   lolr: { label: 'Emprestador de última instância', delay: 12 },
   adoptGold: { label: 'Adotar o Padrão-Ouro', delay: 12 },
   leaveGold: { label: 'Suspender o Padrão-Ouro', delay: 0 },
+  abolishTaxFarming: { label: 'Abolir o arrendamento fiscal', delay: 12 },
+  civilService: { label: 'Serviço civil por mérito', delay: 24 },
+  bigBangReform: { label: 'Pacote anticorrupção (Big Bang)', delay: 12 },
+  abolishSerfdom: { label: 'Abolir a servidão', delay: 12 },
+  revokeAutonomy: { label: 'Revogar a autonomia regional', delay: 6 },
 };
 
+/** Decretos da aba Política; os outros ficam no Tesouro. */
+export const POLITICAL_DECREES: DecreeId[] = ['civilService', 'bigBangReform', 'abolishSerfdom', 'autonomy', 'revokeAutonomy'];
+/** Custo de um decreto quando entra em vigor, em p.p. do PIB somados à dívida (design). */
+export const DECREE_DEBT: Partial<Record<DecreeId, number>> = { abolishTaxFarming: 2, bigBangReform: 2 };
+
 /** Decretos opostos: ordenar um tira o outro da fila e do prazo. */
-export const RIVAL: Partial<Record<DecreeId, DecreeId>> = { promoteEnclosures: 'banEnclosures', banEnclosures: 'promoteEnclosures', adoptGold: 'leaveGold', leaveGold: 'adoptGold' };
+export const RIVAL: Partial<Record<DecreeId, DecreeId>> = { promoteEnclosures: 'banEnclosures', banEnclosures: 'promoteEnclosures', adoptGold: 'leaveGold', leaveGold: 'adoptGold', autonomy: 'revokeAutonomy', revokeAutonomy: 'autonomy' };
 
 /** Choque imediato na lealdade dos grupos quando o decreto vale (B3: "−35 pontos" = −0,35; o resto é design). */
 export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, number>>>> = {
@@ -55,6 +67,11 @@ export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, numb
   lolr: { GC: 0.1, BUR: 0.05 },
   adoptGold: { GC: 0.1, SIN: -0.05 },
   leaveGold: { GC: -0.15, BUR: -0.05 },
+  abolishTaxFarming: { EA: -0.15, GC: -0.1, BUR: 0.15 },
+  civilService: { BUR: 0.1, IE: 0.1, EA: -0.15 },
+  bigBangReform: { EA: -0.2, GC: -0.15, BUR: -0.1, IE: 0.15, SIN: 0.1 },
+  abolishSerfdom: { EA: -0.3, SIN: 0.15, IE: 0.1 },
+  revokeAutonomy: { GER: -0.35, BUR: 0.05, EA: 0.05 },
 };
 
 /** Alíquotas de partida (p.p.) por arquétipo: o gerador escala os impostos até a receita-alvo. Também é o alvo da IA mínima. */

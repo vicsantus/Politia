@@ -5,7 +5,8 @@
 // v6: decolagem industrial e eras por país (Fase 3a)
 // v7: coortes, escola, cidades, povos e GER (Fase 3b)
 // v8: crédito, desemprego, conta externa, reservas e Padrão-Ouro (Fase 3c)
-export const SCHEMA_VERSION = 8;
+// v9: integridade, valores por coorte, confiança, crime, servidão e censura (Fase 4a)
+export const SCHEMA_VERSION = 9;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
@@ -34,13 +35,14 @@ export interface Province {
 
 /** Instrumentos fiscais das Eras 0 a 2 (A1). O dízimo vai para a Igreja, não para o Tesouro; `income` é o IR cedular. */
 export type Tax = 'land' | 'tithe' | 'customs' | 'excise' | 'income';
-/** Alavancas −/+ (alíquotas e gastos, em p.p. do PIB ou da base). */
-export type LeverId = Tax | 'army' | 'cadastre' | 'canals' | 'schools';
-export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry' | 'promoteEnclosures' | 'banEnclosures' | 'autonomy' | 'lolr' | 'adoptGold' | 'leaveGold';
+/** Alavancas −/+ (alíquotas e gastos, em p.p. do PIB ou da base; a censura vai de 0 a 100%). */
+export type LeverId = Tax | 'army' | 'cadastre' | 'canals' | 'schools' | 'censorship';
+export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry' | 'promoteEnclosures' | 'banEnclosures' | 'autonomy' | 'lolr' | 'adoptGold' | 'leaveGold'
+  | 'abolishTaxFarming' | 'civilService' | 'bigBangReform' | 'abolishSerfdom' | 'revokeAutonomy';
 
 /** 8 grupos de interesse (doc 2 §2, doc 9 B3). O GER (regiões) pesa 0 sem minorias. */
 export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE' | 'GER';
-export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'revolution' | 'bonaparte';
+export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'corruptionScandal' | 'ethnicCivilWar' | 'cascade' | 'revolution' | 'bonaparte';
 
 /** Líder (doc 9 A6). Os outros traços entram quando alguém os ler (Fases 4 e 5). */
 export interface Leader {
@@ -93,6 +95,17 @@ export interface Society {
   ineq: number; // quanto a renda das minorias fica abaixo da do núcleo, 0–1
   autonomy: boolean;
   g0: number; // parte do Gini que não vem de salário, indústria, cercamento, IR nem privilégio
+  // Cultura e coesão (doc 3 §2, §3 e §5): docs/pesquisa/equacoes/instituicoes-4a.md
+  sec: number[]; // valores seculares por coorte, 0–1
+  evi: number[]; // autoexpressão por coorte, 0–1
+  ancSec: number; // âncora cultural de cada um
+  ancEvi: number;
+  trustGen: number; // confiança generalizada, 0–1
+  trust0: number; // a de partida (neutra na PTF)
+  crime: number; // 0–1
+  crime0: number; // o de partida (neutro na PTF e na e0)
+  cc: number; // clivagens cruzadas, 0–1
+  civilWarUntil: number; // tickIndex do fim da guerra civil; −1 = em paz
 }
 
 /** Crédito, demanda e setor externo (doc 1 + A2), em % do PIB. Tudo 0 fora dos soberanos: docs/pesquisa/equacoes/sfc-3c.md. */
@@ -142,12 +155,13 @@ export interface Econ {
   patents: boolean;
   infant: boolean; // indústria nascente e banco de fomento
   hist: [theta: number, wage: number][]; // θ e salário sem safra nos 4 últimos janeiros, do mais antigo ao atual
+  serfdom: boolean; // servidão: prende gente no campo
 }
 
 /** Tesouro (A1 + B1). Valores em % do PIB por ano. */
 export interface Fiscal {
   revenue: Record<Tax, number>;
-  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number };
+  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number };
   coupon: number; // juro médio da dívida existente
   rSov: number; // juro marginal (B1)
   lAdm: number; // legibilidade administrativa (A1)
@@ -156,6 +170,12 @@ export interface Fiscal {
   legalRatio: number; // razão prata/ouro legal (BIM)
   revHist: number[]; // receita do Tesouro (% do PIB) nos 3 últimos janeiros, do mais antigo ao atual
   ratesHist: Record<Tax, number>[]; // alíquotas nos 3 últimos janeiros
+  // Integridade (doc 1, doc 2 §4)
+  iq: number; // controle da corrupção, 0–1
+  iq0: number; // o de partida (neutro no vazamento e na eficiência do gasto)
+  taxFarming: boolean; // arrendamento fiscal
+  civilService: boolean; // serviço civil por mérito
+  bigBangUntil: number; // tickIndex do fim do pacote anticorrupção; −1 = sem pacote
 }
 
 export interface Policy {

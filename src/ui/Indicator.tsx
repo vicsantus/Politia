@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { explain, EXPLAINED, SERIES, VALUE, type Explained, type Series } from '../engine/explain.ts';
-import { isSeen, seen } from '../engine/observed.ts';
+import { censored, isSeen, seen, seenPol } from '../engine/observed.ts';
 import type { Country, World } from '../engine/types.ts';
 import type { Clock, PlayerData } from '../worker/protocol.ts';
 import { band, DRIVER, INDICATOR, signed, tickDate } from './text.ts';
@@ -27,16 +27,17 @@ function Sparkline({ k, history }: { k: Series; history: number[][] }) {
   );
 }
 
-/** Lista de causas com sinal. Some o que arredonda para zero. */
-export function Causes({ items, digits }: { items: [string, number][]; digits: number }) {
+/** Lista de causas com sinal. Some o que arredonda para zero. `blind`: sob censura, só o sentido, da maior causa para a menor. */
+export function Causes({ items, digits, blind }: { items: [string, number][]; digits: number; blind?: boolean }) {
   const shown = items.filter(([, v]) => Math.abs(v) >= 0.5 * 10 ** -digits);
+  if (blind) shown.sort(([, a], [, b]) => Math.abs(b) - Math.abs(a));
   if (!shown.length) return <p className="muted">Sem mudança relevante.</p>;
   return (
     <ul className="causes">
       {shown.map(([label, v]) => (
         <li key={label}>
           <span>{label}</span>
-          <strong>{signed(v, digits)}</strong>
+          {blind ? <strong role="img" aria-label={v > 0 ? 'faz subir' : 'faz cair'}>{v > 0 ? '▲' : '▼'}</strong> : <strong>{signed(v, digits)}</strong>}
         </li>
       ))}
     </ul>
@@ -48,7 +49,8 @@ const explained = (k: Series): k is Explained => (EXPLAINED as readonly string[]
 /** Valor (ou estimativa com a faixa), histórico e, onde o motor sabe explicar, o "Por quê?" dos últimos 12 meses. */
 export function Indicator({ k, view, children }: { k: Series; view: PlayerView; children?: ReactNode }) {
   const { world, clock, c, data } = view, I = INDICATOR[k], real = VALUE[k](c);
-  const guess = isSeen(k) ? seen(view.seed, clock.year, c, k) : null;
+  const blind = k === 'psi' && censored(c);
+  const guess = blind ? seenPol(view.seed, clock.year, c, 'psi') : isSeen(k) ? seen(view.seed, clock.year, c, k) : null;
   const head = (
     <>
       <span className="ind-label">{I.label}</span>
@@ -61,7 +63,7 @@ export function Indicator({ k, view, children }: { k: Series; view: PlayerView; 
   );
   if (!explained(k)) return <div className="ind">{head}</div>;
   const why = explain(k, { year: clock.year, world }, data.quarters, c);
-  const scale = guess ? guess.value / real : 1; // as causas fecham com o número estimado
+  const scale = guess && real > 0 ? guess.value / real : 1; // as causas fecham com o número estimado
   // O último fechamento é o último múltiplo de 3 já executado
   const since = Math.floor((clock.tickIndex - 1) / 3) * 3 - 3 * (data.quarters.length - 1);
   return (
@@ -71,9 +73,9 @@ export function Indicator({ k, view, children }: { k: Series; view: PlayerView; 
       {why ? (
         <>
           <p className="muted">
-            Por quê? Desde {tickDate(since)}: {signed(scale * why.total, I.digits)} {I.unit}
+            Por quê? Desde {tickDate(since)}{blind ? ', sem valores: com esta censura, ninguém os conta ao governo.' : `: ${signed(scale * why.total, I.digits)} ${I.unit}`}
           </p>
-          <Causes digits={I.digits} items={why.drivers.map((d) => [DRIVER[d.key], scale * d.delta])} />
+          <Causes digits={I.digits} blind={blind} items={why.drivers.map((d) => [DRIVER[d.key], scale * d.delta])} />
         </>
       ) : (
         <p className="muted">A explicação aparece depois do primeiro trimestre completo.</p>

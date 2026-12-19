@@ -44,6 +44,7 @@ export function Industry({ view }: { view: PlayerView }) {
           ? 'As máquinas compensam: as fábricas tiram gente do campo e dos ofícios.'
           : `As máquinas ainda dão prejuízo: faltam ${fmt(100 * (t.hurdle - t.irr), 1)} p.p. de retorno.`}
         {c.econ.enclosing === 'banned' && ' Com os cercamentos proibidos, o ritmo cai 40%.'}
+        {c.econ.serfdom && ' A servidão prende gente no campo: o ritmo cai 25%. Aboli-la fica na aba Política.'}
         {pays && t.funding < 1 && ` Falta capital: o ritmo está em ${fmt(100 * t.funding)}% do possível.`}
       </p>
 

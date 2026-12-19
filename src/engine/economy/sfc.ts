@@ -2,7 +2,7 @@
 // Parcial de propósito: inflação, câmbio real, Phillips e o resto do doc 1 são da Fase 6 (docs/specs/adiado.md).
 // Equações e design: docs/pesquisa/equacoes/sfc-3c.md. Tudo em % do PIB; fluxos por ano.
 import { normCdf, normInv } from '../systems/classes.ts';
-import { quarterFiscal, rationed, S_C, spending, treasury } from '../systems/state.ts';
+import { atWar, quarterFiscal, rationed, S_C, spending, treasury } from '../systems/state.ts';
 import { sovereign, type Ctx } from '../unlock.ts';
 import type { Country, GameState } from '../types.ts';
 import { gdp, output, potentialGdp, THETA2 } from './organic.ts';
@@ -86,7 +86,8 @@ export function quarterSfc(s: GameState) {
     const gap = clip((D - f.norm) / 100 / (1 - slope), -0.12, 0.08); // faixa do doc 1
     // A demanda é medida contra a própria média recente: contra 1771, os industriais ficavam presos no teto
     f.norm += TREND * (D - f.norm);
-    output(c, s.world.provinces[c.capital].coastal, weight(c) * gap + 0); // + 0: o JSON do save não guarda −0
+    // A guerra civil tira 4% do produto. + 0: o JSON do save não guarda −0
+    output(c, s.world.provinces[c.capital].coastal, clip(weight(c) * gap - (atWar(c) ? 0.04 : 0), -0.12, 0.08) + 0);
     f.credit = Math.max(0, f.credit + dCredit / 4);
     // shortcut: média móvel no lugar do filtro HP do doc 1; trocar se o histórico de crédito por país passar a existir
     f.trend += TREND * (f.credit - f.trend);

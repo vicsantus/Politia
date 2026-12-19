@@ -59,9 +59,12 @@ Os limiares dos pré-requisitos estão **cortados nas próprias imagens**: image
 | Emprestador de última instância (3c) | — | — | — | Era 2, banco central, $B_{\text{fin}} > 0{,}50$ |
 | Adotar o Padrão-Ouro (3c) | — | — | alfândega × 1,18 | Era 1, banco central, reservas ≥ 8% do PIB, ≥ 10 anos sem calote |
 | Suspender o Padrão-Ouro (3c) | — | — | — | estar no Padrão-Ouro |
+| Abolir o arrendamento fiscal (4a, `instituicoes-4a.md`) | −0,12 na terra e na excise | — | — | arrendamento em vigor, $C_{\text{est}} > 0{,}25$, $K_{\text{cad}} > 0{,}25$ |
 | Tributar nobreza e clero | — | — | — | $Priv_{\text{est}} > 0$ |
 | Subsídio do pão | — | — | — | nenhum (A3, alavanca sem linha no Anexo 1) |
 
+- **Integridade (4a):** o vazamento de todos os tributos muda com a integridade do governo, em torno da de partida, e o arrendamento fiscal soma 0,12 na terra e na excise. Ela também move $r_{\text{sov}}$ e a eficiência do gasto em cadastro (`instituicoes-4a.md`).
+- **Dívida de decreto (4a):** abolir o arrendamento e o pacote anticorrupção somam 2 p.p. do PIB à dívida quando entram em vigor (`DECREE_DEBT`).
 - **Dízimo vai para a Igreja**, não para o Tesouro: design (Politia). Baixá-lo agrada C1/C2 e desagrada IR (2b).
 - **Privilégio:** $0{,}6$ é a fração da terra nas mãos de EA e IR (design). "Tributar nobreza e clero" reduz $Priv_{\text{est}}$ em 0,40, como a Carta outorgada da B3.
 - **Atos de Navegação:** $Merc$ +0,30 e $Comp_{\text{priv}}$ +0,20 (design; B1 dá +1%–2% do PIB em alfândega).
@@ -124,6 +127,7 @@ A 40% ainda sobra uma vantagem de 14% de receita sobre a IA. Duas mudanças acom
 | Canais, estradas e prospecção (3a) | alavanca de 0 a 3% do PIB, nasce em 0 (ver `industria-b2.md`) |
 | Escolas (3b) | alavanca de 0 a 2% do PIB, nasce em 0 (ver `sociedade-3b.md`) |
 | Subsídio do pão | $\text{urb}\cdot s_C\cdot Y\cdot(0{,}05 + \max(0, 1 - h))$ |
+| Guerra civil (4a) | 1,5% do PIB enquanto durar (ver `crises-era0.md`) |
 
 A receita-alvo do gerador por arquétipo é design: Marítimo 10–13%, Cidade-Estado 10–14%, Continental 6–9%, Agrário 5–8%, Colônia 3–5% e Fronteira 0%. Âncora: Tabela D1.1, avançados 1771 = 8–12% [6–15%]. Países endividados nascem com receita maior: alvo $= \max(\text{faixa},\ \min(14\%,\ \text{serviço}/0{,}5))$. Se nem assim o serviço couber, a dívida inicial é cortada até o serviço ficar ≤ 50% da receita-alvo, abaixo do calote automático (60%). Na 2b, depois de escalar as alíquotas, a dívida é cortada de novo até o serviço ficar ≤ 40% da receita **real** (45% na 2b): os tetos (terra a 5% sem cadastro, excise travada) deixavam países nascendo com serviço de 80–100% e crise fiscal no primeiro mês. As Fronteiras não têm Tesouro nem gasto de corte.
 

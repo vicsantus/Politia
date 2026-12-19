@@ -15,7 +15,7 @@ $$\Psi = \text{clip}_{[0,1]}\Big((\text{MMP}\cdot\text{EMP}\cdot\text{SFD})^{1/3
 
 | Componente | Fórmula | Leitura |
 |---|---|---|
-| MMP | $\text{clip}\big(0{,}6 \cdot (1{,}2 / WR)^{1{,}2} \cdot (\text{Urb}/0{,}10) \cdot A_{20\text{–}29}\big)$ | salário inverso × urbanização × coorte jovem |
+| MMP | $\text{clip}\big(0{,}6 \cdot (1{,}2 / WR)^{1{,}2} \cdot (\text{Urb}/0{,}10) \cdot A_{20\text{–}29} \cdot (1 - 0{,}3\,\Delta cens)\big)$ | salário inverso × urbanização × coorte jovem × censura |
 | EMP | $\text{clip}\big(0{,}7 \cdot (\text{asp} / \max(0{,}02;\ C_{\text{est}}(1 - Priv_{\text{est}})))^2\big)$, com asp $= \pi_4 + \text{Lit}\cdot\text{Urb}$ | aspirantes (classe alta + alfabetizados urbanos) sobre os cargos que o privilégio não reserva |
 | SFD | $\text{clip}\big(2{,}75\,(\max(0{,}035;\ \text{serviço/receita}) + 0{,}08\,(PC + \min(1;\ S))) \cdot D\big)$, com $D = \text{clip}((0{,}75 - \text{confiança})/0{,}5)$ | estresse fiscal, custo do Estado e crise financeira × desconfiança |
 
@@ -23,6 +23,7 @@ $$\Psi = \text{clip}_{[0,1]}\Big((\text{MMP}\cdot\text{EMP}\cdot\text{SFD})^{1/3
 - $PC$ é a pressão cambial (o $EMP$ do doc 9, outro nome aqui para não confundir com o EMP das elites) e $S$ o estresse bancário. Vêm de `MacroSignals` desde a 3c (`sfc-3c.md`).
 - Confiança = lealdade média dos 8 grupos, ponderada pelo peso (`grupos.md`). $D = 0$ com confiança 0,75 (grupos satisfeitos) e $D = 1$ com 0,25.
 - Sabotagem (lealdade < 0,30, `grupos.md`): SIN soma 0,10 ao MMP, IE ao EMP e IR ao SFD.
+- $\Delta cens$ é a censura menos o costume do país (4a, `instituicoes-4a.md`): 0 na partida, então as âncoras abaixo não mudam. Com a censura acima de 50%, a tela mostra um Ψ estimado; o motor e os gatilhos usam sempre o real.
 - O choque vem de opções de crise e de revoltas. Soma na hora e decai 10% por trimestre.
 - $A_{20\text{–}29} = \text{clip}_{[0{,}7;\ 1{,}4]}(\text{parte de 15–24 anos nos adultos} / 0{,}28)$ desde a 3b (`sociedade-3b.md`): 1 é a coorte de referência das âncoras abaixo.
 
@@ -53,6 +54,7 @@ As duas primeiras estão em `test/politics.test.ts`; a terceira também (10 seme
 | Uso | Limiar | Origem |
 |---|---|---|
 | Revolução tipo 1789 | Ψ > 0,72 | doc 9, image218 |
+| Cascata de protestos (4a) | Ψ > 0,65 com censura ≥ 70% | design (`crises-era0.md`) |
 | Motim (crise) | Ψ > 0,60 | design: o aviso antes da 1789 |
 | Revolta contra o líder | risco × $(1 + 4\max(0;\ \Psi - 0{,}5)/0{,}5)$ | design (`lideres-a6.md`) |
 | Janela bonapartista | $\sqrt{\text{MMP}\cdot\text{SFD}} > 0{,}75$ aos 36 meses | design (`regime-b3.md`) |

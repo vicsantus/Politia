@@ -12,7 +12,7 @@ import { monthLeader, tfpEffect, yearLeader } from './systems/leaders.ts';
 import { decree, enactDue, setLever } from './systems/policy.ts';
 import { updatePsi } from './systems/psi.ts';
 import { checkRegime } from './systems/regime.ts';
-import { quarterCities, yearRegions, yearSociety } from './systems/society.ts';
+import { quarterCities, socialTfp, yearRegions, yearSociety } from './systems/society.ts';
 import { yearFiscal } from './systems/state.ts';
 import type { GameState } from './types.ts';
 
@@ -44,6 +44,11 @@ export function step(s: GameState, cmds: Command[]) {
   const coastal = (c: (typeof countries)[number]) => provinces[c.capital].coastal;
   const sov = countries.filter((c) => c.pol);
   const jan = s.month === 1, quarter = s.tickIndex % 3 === 0;
+  // Prazos que vencem neste mês: quem os lê testa só >= 0
+  for (const { fiscal, soc } of sov) {
+    if (s.tickIndex >= fiscal.bigBangUntil) fiscal.bigBangUntil = -1;
+    if (s.tickIndex >= soc.civilWarUntil) soc.civilWarUntil = -1;
+  }
   // 0. Jogador: a escolha de crise vem antes, como o Worker faz entre dois ticks (replay = partida ao vivo). As ordens
   // valem antes da economia para o custo e o salário do subsídio do pão mudarem no mesmo trimestre
   for (const cmd of cmds) if (cmd.kind === 'crisisChoice') resolveCrisis(s, cmd.option);
@@ -52,7 +57,7 @@ export function step(s: GameState, cmds: Command[]) {
   g.globalMetallicRatio += 0.01 * (15.5 - g.globalMetallicRatio) + 0.05 * normal(r); // ρ_mkt (economia-era0.md)
   if (jan)
     for (const c of countries) {
-      if (c.pol) applyTfp(c, tfpEffect(c)); // competência do líder (A6) antes de recalcular o produto
+      if (c.pol) applyTfp(c, tfpEffect(c) + socialTfp(c)); // competência do líder (A6) e capital social (4a) antes de recalcular o produto
       yearSociety(c, provinces, yearEconomy(c, coastal(c), r));
       output(c, coastal(c)); // a mão de obra mudou
     }

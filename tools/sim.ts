@@ -1,5 +1,6 @@
-// Monte Carlo sem UI: N sementes × M anos. Falha com NaN/Infinity, replay não-determinístico, D1 reprovado ou contas externas que não fecham.
-// Uso: node tools/sim.ts --seeds 20 --years 50 [--d1] [--replay 5] [--verbose]
+// Monte Carlo sem UI: N sementes × M anos. Falha com NaN/Infinity, replay não-determinístico, D1 reprovado, contas externas que não
+// fecham ou soberano com receita 0.
+// Uso: node tools/sim.ts --seeds 20 --years 50 [--from 1000] [--d1] [--replay 5] [--verbose]
 import { takeDue, type Command } from '../src/engine/commands.ts';
 import { D1_BANDS, indicators, outOfBand, passes, type Indicator } from '../src/engine/d1.ts';
 import { gdp } from '../src/engine/economy/organic.ts';
@@ -7,7 +8,8 @@ import { eventHook } from '../src/engine/events.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { GROUPS } from '../src/engine/systems/groups.ts';
 import { rowOf } from '../src/engine/systems/leaders.ts';
-import { informal } from '../src/engine/systems/society.ts';
+import { affPol, informal } from '../src/engine/systems/society.ts';
+import { inTrap, treasury } from '../src/engine/systems/state.ts';
 import { MINORITY } from '../src/engine/unlock.ts';
 import { serialize } from '../src/engine/save.ts';
 import { step } from '../src/engine/tick.ts';
@@ -20,16 +22,18 @@ const arg = (name: string, def: number) => {
 const flag = (name: string) => process.argv.includes(`--${name}`);
 const seeds = arg('seeds', 5);
 const years = arg('years', 50);
+const from = arg('from', 1000); // 1ª semente
 const replay = arg('replay', seeds); // replay de determinismo só nas primeiras N sementes
 const d1 = flag('d1');
 const MARKS = Object.keys(D1_BANDS).map(Number);
 
-function run(seed: number, onYear?: (s: GameState) => void) {
+function run(seed: number, onYear?: (s: GameState) => void, onMonth?: (s: GameState) => void) {
   const s = newGame1771(seed);
   const queue: Command[] = [];
   onYear?.(s);
   for (let m = 0; m < years * 12; m++) {
     step(s, takeDue(queue, s.tickIndex));
+    onMonth?.(s);
     if (s.month === 1) onYear?.(s);
   }
   return s;
@@ -47,6 +51,8 @@ const ind = { era2: [] as number[][], pioneers: {} as Record<string, number>, be
 const soc = { rows: {} as Record<string, { tfr: number[]; e0: number[]; literacy: number[]; informal: number[] }>, divided: 0, bornLow: 0 };
 // Crédito e setor externo (3c): retratos por ano-marco, fechamento do mundo e exposição da Era 2 às crises financeiras
 const fin = { marks: {} as Record<number, Record<string, number[]>>, world: 0, years2: 0, crises2: {} as Record<string, number>, gini: { industrial: [] as number[], agrarian: [] as number[] } };
+// Instituições (4a): retratos por ano-marco, guerras civis e meses de soberano com receita 0
+const inst = { marks: {} as Record<number, Record<string, number[]>>, wars: 0, chained: 0, warEnd: new Map<number, number>(), noRevenue: 0 };
 let counting = false;
 eventHook.on = (e, s) => {
   if (!counting) return;
@@ -59,6 +65,11 @@ eventHook.on = (e, s) => {
     inc(pol.crises, e.crisis!);
     if (s.world.countries[e.c].era >= 2) inc(fin.crises2, e.crisis!);
     inc(pol.options, `${e.crisis}#${e.option}`);
+    if (e.crisis === 'ethnicCivilWar' && e.option === 0) {
+      inst.wars++;
+      if (e.t - (inst.warEnd.get(e.c) ?? -Infinity) <= 24) inst.chained++;
+      inst.warEnd.set(e.c, s.world.countries[e.c].soc.civilWarUntil);
+    }
   } else if (e.kind === 'revolution') pol.rev[pol.rev.length - 1]++;
   else if (e.kind === 'bonaparte') pol.bonaparte++;
   else if (e.reign !== undefined) {
@@ -73,11 +84,12 @@ const results = [];
 const marks: Record<number, { pass: number; runs: number; out: Partial<Record<Indicator, number>>; values: Record<string, number[]> }> = {};
 let failed = false;
 for (let k = 0; k < seeds; k++) {
-  const seed = 1000 + k;
+  const seed = from + k;
   const t = performance.now();
   counting = true;
   pol.rev.push(0);
   ind.era2.push([]);
+  inst.warEnd.clear();
   const gini: number[] = [];
   const a = run(seed, (s) => {
     const sov = s.world.countries.filter((c) => c.pol), Y = sov.map(gdp), total = Y.reduce((x, y) => x + y, 0);
@@ -94,6 +106,14 @@ for (let k = 0; k < seeds; k++) {
         add('goldPct', c.currency === 'GOLD' ? 100 : 0), add('incomeTaxPct', c.policy.rates.income > 0 ? 100 : 0), add('lolrPct', c.sfc.lolr ? 100 : 0);
       }
     }
+    if (MARKS.includes(s.year)) {
+      const row = (inst.marks[s.year] ??= {}), add = (k: string, v: number) => (row[k] ??= []).push(100 * v);
+      for (const c of sov) {
+        add('iq', c.fiscal.iq), add('trust', c.soc.trustGen), add('crime', c.soc.crime), add('cc', c.soc.cc), add('affPol', affPol(c)), add('cest', c.cest);
+        add('sec', c.soc.sec[2]), add('evi', c.soc.evi[2]), add('censorship', c.policy.rates.censorship / 100);
+        add('trapPct', +inTrap(c)), add('farmingPct', +c.fiscal.taxFarming), add('serfdomPct', +c.econ.serfdom), add('civilServicePct', +c.fiscal.civilService);
+      }
+    }
     if (MARKS.includes(s.year)) for (const c of s.world.countries) if (c.pol) (pol.psi[s.year] ??= []).push(c.pol.psi.v);
     if (s.year === 1771)
       for (const c of s.world.countries) {
@@ -107,7 +127,7 @@ for (let k = 0; k < seeds; k++) {
     if (passes(s.year, out)) m.pass++;
     for (const i of out) m.out[i] = (m.out[i] ?? 0) + 1;
     for (const [i, v] of Object.entries(indicators(s.world))) (m.values[i] ??= []).push(v);
-  });
+  }, (s) => (inst.noRevenue += s.world.countries.filter((c) => c.pol && treasury(c) <= 0).length));
   const msPerTick = (performance.now() - t) / (years * 12);
   counting = false;
   const sov = a.world.countries.filter((c) => c.pol);
@@ -134,7 +154,7 @@ const fmt = (xs: number[]) => {
   const q = (p: number) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
   return `${q(0).toFixed(1)} / ${q(0.5).toFixed(1)} / ${q(1).toFixed(1)}`;
 };
-if (fin.world > 1e-6) failed = true;
+if (fin.world > 1e-6 || inst.noRevenue) failed = true;
 const report = Object.entries(marks).map(([year, m]) => {
   const rate = m.pass / m.runs;
   if (rate < 0.8) failed = true;
@@ -188,5 +208,12 @@ const finance = {
   // Pct = fração dos soberanos; o resto é mínimo / mediana / máximo
   marks: Object.fromEntries(Object.entries(fin.marks).map(([y, row]) => [y, Object.fromEntries(Object.entries(row).map(([k, xs]) => [k, k.endsWith('Pct') ? mean(xs) : fmt(xs)]))])),
 };
-console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
+const institutions = {
+  noRevenueMonths: inst.noRevenue,
+  civilWars: inst.wars,
+  civilWarsWithin24m: inst.chained, // recomeçaram até 24 meses depois do fim da anterior
+  // × 100; sec e evi são da coorte de 25 a 44 anos
+  marks: Object.fromEntries(Object.entries(inst.marks).map(([y, row]) => [y, Object.fromEntries(Object.entries(row).map(([k, xs]) => [k, k.endsWith('Pct') ? mean(xs) : fmt(xs)]))])),
+};
+console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
 process.exit(failed ? 1 : 0);
