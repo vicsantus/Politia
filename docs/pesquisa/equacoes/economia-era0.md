@@ -63,11 +63,11 @@ Desde a 3b, o ajuste malthusiano não é mais aplicado como fórmula: a populaç
 | image381 | $M_{\text{aut}} =$ … (número cortado; o texto diz "sem autonomia monetária" → 0) |
 | image373 | $\rho_\pi = 0{,}15$, persistência da inflação sob âncora metálica |
 
-Juro doméstico sob o trilema (image364). Só transcrição: na Era 0 não há hegemon nem mobilidade de capital.
+Juro doméstico sob o trilema (image364). Só transcrição: a 3c usa outra regra de juro, porque esta devolveria sempre $r_{\text{sov}}$ (`sfc-3c.md`).
 
 $$i_t = \beta_{\text{tri}}\,(i^*_t + \sigma_{\text{risco},t}) + (1 - \beta_{\text{tri}})\,i^{\text{dom}}_t - \phi_{\text{FR}}\,FR_t, \qquad \beta_{\text{tri}} = \text{clip}_{[0,1]}(E_{\text{fix},t} \cdot K_{\text{open},t})$$
 
-Pressão de ataque especulativo (image363). Só transcrição.
+Pressão de ataque especulativo (image363). Vale desde a 3c, com o déficit externo no lugar da sobrevalorização (`sfc-3c.md`).
 
 $$EMP_t = 0{,}45\max(0, \text{Overval}_t) + 0{,}35\max\!\left(0, \frac{R_{\min} - R_{\text{fx},t}}{R_{\min}}\right) + 0{,}20\max(0, \text{Def}_{\text{fisc},t} - 0{,}05)\,(1 + K_{\text{open},t})$$
 
@@ -77,6 +77,8 @@ $$EMP_t = 0{,}45\max(0, \text{Overval}_t) + 0{,}35\max\!\left(0, \frac{R_{\min} 
 
 | Item | Valor | Por quê |
 |---|---|---|
+| Produto efetivo (3c) | $Y = Y^*(1 + \text{hiato})$, com $Y^*$ = soma dos setores | As parcelas setoriais usam $Y^*$ e somam 100%. O hiato vem da demanda (`sfc-3c.md`) e é 0 fora dos soberanos |
+| Meta de $B_{\text{fin}}$ (3c) | $\min(0{,}9;\ 0{,}5\,K_{\text{merc}}/Y + 0{,}5\,\theta + 0{,}2\,\mathbb{I}_{\text{BC}})$ | Sem $\theta$, a profundidade bancária caía na industrialização, porque $K_{\text{merc}}/Y$ cai |
 | $w_s$ do malthusiano (desde a 3b, só na TFR de partida) | $WR_{\text{bb}} = 0{,}85 + Lit$ | Com $w_s = 1{,}0$, as Fronteiras perderiam ~77% da população até o equilíbrio. Somar a alfabetização segura o crescimento dos países ricos (Marítimo e Cidade-Estado cresciam ~1,75%/ano com 0,85 fixo e deslocavam a composição mundial do D1). O mundo cresce ~0,5%/ano, perto do histórico de 1750–1820. |
 | $w_t$ | $WR_t = \kappa\,(1-\alpha)\,Y_{\text{agr}}/L_{\text{agr}}/730$ | Salário = produto marginal agrário. $\kappa$ é calibrado no gerador para $WR_0$ da B5.1. |
 | $g_A^{\text{base}}$ (manufatura) | 0,2%/ano | Crafts–Harley: PTF ~0,1%/ano em 1760–1800 com guildas fortes. Com 0,6%, o PIB/cap das colônias subia 12–20% até 1820 e estourava a faixa do D1. |

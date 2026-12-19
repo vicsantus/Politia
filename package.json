@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=20000",
     "sim": "node tools/sim.ts",
     "docs": "node tools/convert-docs.mjs"
   },

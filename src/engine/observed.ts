@@ -12,7 +12,9 @@ const REAL = {
   literacy: (c: Country) => c.demo.literacy,
   tfr: (c: Country) => c.demo.tfr,
   e0: (c: Country) => c.demo.e0,
-};
+  unemp: (c: Country) => c.sfc.u,
+  gini: (c: Country) => c.demo.gini,
+}; // chave nova só no fim: a posição entra no sorteio do desvio
 export type SeenKey = keyof typeof REAL;
 export const isSeen = (k: string): k is SeenKey => k in REAL;
 
@@ -32,6 +34,6 @@ function bias(seed: number, year: number, id: number, k: SeenKey): number {
 /** Estimativa e faixa de um número. Erro e faixa multiplicam pelo mesmo exp(e): o valor real está sempre dentro. */
 export function seen(seed: number, year: number, c: Country, k: SeenKey): { value: number; lo: number; hi: number } {
   const e = dataError(c), v = REAL[k](c) * Math.exp(bias(seed, year, c.id, k) * e);
-  const cap = k === 'urban' || k === 'literacy' ? 1 : Infinity;
+  const cap = ['urban', 'literacy', 'unemp', 'gini'].includes(k) ? 1 : Infinity;
   return { value: Math.min(cap, v), lo: v * Math.exp(-e), hi: Math.min(cap, v * Math.exp(e)) };
 }

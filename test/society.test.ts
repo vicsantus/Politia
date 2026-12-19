@@ -84,7 +84,7 @@ describe('coortes (doc 3 §1)', () => {
       expect(c.demo.urban, c.name).toBeCloseTo(d.urban, 9);
       expect(c.demo.tfr, c.name).toBeCloseTo(d.tfr, 9);
       expect(c.demo.e0, c.name).toBeCloseTo(d.e0, 9);
-      expect(informal(c)).toBeCloseTo(0.25, 9);
+      expect(informal(c) + c.sfc.u).toBeCloseTo(0.25, 9); // sem emprego formal
     }
   });
 });
@@ -126,15 +126,16 @@ describe('cidades (Harris–Todaro)', () => {
   });
 
   it('províncias somam a população sempre e os urbanos em janeiro, com a cidade crescendo ou encolhendo', () => {
-    for (const urban of [0.6, 0.04]) {
+    for (const urban of [0.85, 0.6, 0.04]) {
       const s = newGame1771(7);
       for (const c of s.world.countries) {
         c.demo.urban = urban;
+        s.world.provinces[c.capital].urb = 0.95; // save de antes do teto estrito
         yearRegions(c, s.world.provinces);
         const mine = own(s, c);
         expect(sum(mine.map((p) => p.pop)) / c.pop, c.name).toBeCloseTo(1, 9);
         expect(sum(mine.map((p) => p.pop * p.urb)) / c.pop, c.name).toBeCloseTo(urban, 9);
-        expect(mine.every((p) => p.pop > 0 && p.urb >= 0 && p.urb <= 1), c.name).toBe(true);
+        expect(mine.every((p) => p.pop > 0 && p.urb >= 0 && p.urb <= 0.9 + 1e-9), c.name).toBe(true);
       }
     }
   });
@@ -149,7 +150,7 @@ describe('cidades (Harris–Todaro)', () => {
         expect(sum(c.soc.ages) / c.pop, c.name).toBeCloseTo(1, 9);
       }
     }
-    expect(s.world.provinces.every((p) => !p.land || (p.pop > 0 && p.urb >= 0 && p.urb <= 1))).toBe(true);
+    expect(s.world.provinces.every((p) => !p.land || (p.pop > 0 && p.urb >= 0 && p.urb <= 0.9 + 1e-9))).toBe(true);
     expect(finite(s)).toBe(true);
   });
 });
@@ -258,7 +259,7 @@ describe('povos e GER', () => {
 });
 
 describe('estado observado', () => {
-  const KEYS: SeenKey[] = ['gdp', 'wage', 'pop', 'urban', 'literacy', 'tfr', 'e0'];
+  const KEYS: SeenKey[] = ['gdp', 'wage', 'pop', 'urban', 'literacy', 'tfr', 'e0', 'unemp', 'gini'];
 
   it('a faixa contém o valor real em qualquer semente, até com o desvio no limite, e nada muda no estado', () => {
     const s = newGame1771(16), c = find(s, (c) => c.archetype === 'agrario'), before = serialize(s);
@@ -315,7 +316,7 @@ describe('saves (v7)', () => {
     run(s, 720);
     const old: any = { ...stripSociety(JSON.parse(serialize(s))), schemaVersion: 6 }, v6 = structuredClone(old);
     const m = migrate(v6);
-    expect(m.schemaVersion).toBe(7);
+    expect(m.schemaVersion).toBe(8);
     expect(m.world.countries.some((c) => c.econ.theta > 0.1)).toBe(true);
     m.world.countries.forEach((c, i) => {
       const o = old.world.countries[i];
@@ -327,7 +328,7 @@ describe('saves (v7)', () => {
       if (c.pol) expect(c.pol.cooldown.regional).toBe(m.tickIndex + 12);
       if (c.pol) expect(sum(GROUPS.map((g) => c.pol!.groups[g].w))).toBeCloseTo(1, 9);
     });
-    expect(m.history.every((row) => row.length === 12 && row.slice(8).every((v) => v > 0))).toBe(true);
+    expect(m.history.every((row) => row.length === 16 && row.slice(8).every((v) => v > 0))).toBe(true);
     run(m, 60);
     expect(finite(m)).toBe(true);
   });

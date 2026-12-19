@@ -21,7 +21,7 @@ export function decree(s: GameState, c: Country, id: DecreeId): boolean {
     c.policy.subsidy = !c.policy.subsidy;
     return true;
   }
-  // Promover e proibir cercamentos se substituem, inclusive na fila
+  // Decretos opostos (cercamentos, ouro) se substituem, inclusive na fila
   c.policy.pending = c.policy.pending.filter((p) => p.id !== RIVAL[id]);
   c.policy.pending.push({ id, due: s.tickIndex + DECREE[id].delay });
   if (DECREE[id].delay === 0) enactDue(s, c);
@@ -77,6 +77,16 @@ export function enactDue(s: GameState, c: Country) {
         break;
       case 'autonomy':
         c.soc.autonomy = true;
+        break;
+      case 'lolr':
+        c.sfc.lolr = true;
+        break;
+      case 'adoptGold': // A2: juro, comércio e aperto em state.ts e sfc.ts
+        c.currency = 'GOLD';
+        break;
+      case 'leaveGold':
+        c.currency = 'MET';
+        c.phiCred = clip(c.phiCred - 0.1);
         break;
     }
   }

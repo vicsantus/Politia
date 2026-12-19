@@ -1,4 +1,4 @@
-// As 9 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 2 §2; doc 5). Efeitos de design:
+// As 12 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2; doc 3 §1; doc 5). Efeitos de design:
 // docs/pesquisa/equacoes/crises-era0.md. Os textos ficam na UI (src/ui/text.ts).
 import { signals } from '../economy/adapter.ts';
 import { FA_CRIT, shock } from '../systems/groups.ts';
@@ -6,7 +6,7 @@ import { psiShock } from '../systems/psi.ts';
 import { defaultDebt } from '../systems/state.ts';
 import { available, type Ctx } from '../unlock.ts';
 import type { Axes, Country, CrisisId, DecreeId, GameState, GroupId } from '../types.ts';
-import { TAXES } from './levers.ts';
+import { LEVER, TAXES } from './levers.ts';
 
 export interface CrisisOption {
   loy?: Partial<Record<GroupId, number>>; // choque de lealdade
@@ -23,6 +23,11 @@ export interface CrisisOption {
 const clip = (v: number) => Math.min(1, Math.max(0, v));
 const svc = (c: Country) => signals(c).fiscalStress / 100;
 const companyReset = (c: Country) => (c.econ.companyLoss = 0);
+/** Quebra de bancos: some uma fração do crédito e sobe o estresse, que trava crédito e demanda por anos. */
+const breakBanks = (c: Country, lost: number, stress: number) => {
+  c.sfc.credit *= 1 - lost;
+  c.sfc.stress += stress;
+};
 
 export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[] }> = {
   // A1 (image320): receita +2,5 p.p. em 2 anos com L_adm < 0,40 e sem consentimento legislativo
@@ -140,6 +145,33 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
       },
       { decree: 'autonomy', ok: (s, c) => available(s, c, 'autonomy').ok && !c.policy.pending.some((p) => p.id === 'autonomy') },
       { loy: { GER: 0.15 }, ok: (_, c) => c.policy.rates.land >= 2, act: (_, c) => (c.policy.rates.land -= 2) },
+    ],
+  },
+  // Doc 1 (hiato de crédito) e A2 (gêmeas sob o ouro). Bagehot: emprestar sem limite, contra garantia boa
+  bankingCrisis: {
+    cooldown: 36,
+    options: [
+      { ok: (_, c) => c.sfc.lolr, debt: 2, loy: { GC: 0.05 }, act: (_, c) => breakBanks(c, 0.08, 0.2) },
+      { debt: 5, loy: { GC: 0.1, SIN: -0.1 }, act: (_, c) => breakBanks(c, 0.15, 0.35) },
+      { loy: { GC: -0.2 }, act: (_, c) => ((c.econ.bFin = clip(c.econ.bFin - 0.05)), breakBanks(c, 0.2, 0.5)) },
+    ],
+  },
+  // A2 (image384) e doc 1, ciclo 5: o crédito externo seca e o metal foge
+  suddenStop: {
+    cooldown: 36,
+    options: [
+      { loy: { SIN: -0.15, GC: 0.05 }, act: (_, c) => breakBanks(c, 0.1, 0.4) },
+      { decree: 'leaveGold', ok: (s, c) => available(s, c, 'leaveGold').ok },
+      { loy: { GC: -0.1 }, ok: (_, c) => c.policy.rates.customs < 38, act: (_, c) => ((c.policy.rates.customs = Math.min(LEVER.customs.max, c.policy.rates.customs + 3)), breakBanks(c, 0, 0.2)) },
+    ],
+  },
+  // Doc 3 §1: coorte jovem grande e sem trabalho na cidade
+  youthRevolt: {
+    cooldown: 36,
+    options: [
+      { loy: { SIN: -0.1, IE: -0.1 }, act: (_, c) => (c.pol!.groups.FA.loy >= FA_CRIT ? psiShock(c, 0.05) : (psiShock(c, 0.12), shock(c, { FA: -0.1 }))) },
+      { debt: 1.5, loy: { SIN: 0.1, IE: 0.05 }, act: (_, c) => (c.sfc.u *= 0.85) },
+      { debt: 1, loy: { SIN: 0.08, IR: 0.05 }, bread: true },
     ],
   },
   // Cards informativos do país do jogador: só "Continuar"

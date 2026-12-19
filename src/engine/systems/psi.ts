@@ -5,7 +5,9 @@ import type { Country } from '../types.ts';
 import { trust } from './groups.ts';
 import { youth } from './society.ts';
 
-const K_MASS = 0.6, K_ELITE = 0.7, K_STATE = 3; // calibrados nas âncoras de psi.md (França 1788, Grã-Bretanha, mediana de 1771)
+const K_MASS = 0.6, K_ELITE = 0.7, K_STATE = 2.75; // calibrados nas âncoras de psi.md (França 1788, Grã-Bretanha, mediana de 1771)
+/** Custo do Estado mesmo sem dívida (design): sem ele, Ψ zerava em quem quitasse a dívida. */
+const K_BURDEN = 0.035;
 const clip = (v: number) => Math.min(1, Math.max(0, v));
 
 /** Componentes de Ψ (MMP, EMP, SFD), sem mudar o país. */
@@ -18,10 +20,11 @@ export function psiParts(c: Country): { mass: number; elite: number; state: numb
   // EMP: aspirantes (C4 + alfabetizados urbanos) sobre cargos (C_est sem os reservados pelo privilégio)
   const aspirants = c.classes.pi[3] + c.demo.literacy * c.demo.urban;
   const elite = clip(K_ELITE * (aspirants / Math.max(0.02, c.cest * (1 - c.privest))) ** 2 + bump('IE'));
-  // SFD: serviço da dívida / receita × desconfiança (design: o doc 5 usa dívida/PIB). Desconfiança 0 com confiança
+  // SFD: serviço da dívida / receita, custo do Estado e crise financeira × desconfiança (design: o doc 5 usa dívida/PIB). Desconfiança 0 com confiança
   // 0,75 (grupos satisfeitos) e 1 com 0,25 (todos radicalizados)
   const distrust = clip((0.75 - trust(c)) / 0.5);
-  const state = clip(K_STATE * (m.fiscalStress / 100) * distrust + bump('IR'));
+  const strain = Math.max(K_BURDEN, m.fiscalStress / 100) + (0.08 * (m.pressure + m.panic)) / 100;
+  const state = clip(K_STATE * strain * distrust + bump('IR'));
   return { mass, elite, state };
 }
 

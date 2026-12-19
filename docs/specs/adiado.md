@@ -20,8 +20,10 @@ Por que este arquivo existe: a Fase 3 foi dividida em 3a (indústria), 3b (socie
 | Tributos: IR progressivo, IVA, imposto corporativo, LVT, grandes fortunas | Matriz de Tributos | Fase 6 | NÃO implementado |
 | Gastos: transferências (Gtrans), consumo público (Gcons), saúde (Ghealth), seguro-desemprego, subsídios a indústria e energia | Matriz de Gastos | Fase 6 | NÃO implementado |
 | Regulação: salário mínimo, EPL, encargos, sindicatos, juros de política, controles de capital, fiscalização digital | Matriz de Regulações | Fase 6 | NÃO implementado |
+| SFC das colônias e fronteiras: crédito, hiato, desemprego, reservas e conta externa. A 3c deixa tudo em 0 fora dos soberanos, e o comércio mundial só soma eles | 19 variáveis | Fase 5, com a relação com a metrópole | NÃO implementado |
+| Filtro HP do hiato de crédito. A 3c usa média móvel (`sfc.ts`, `shortcut:`) | Hiato de crédito | quando houver histórico de crédito por país | NÃO implementado |
 
-Ficam na **3c**: crédito, desemprego aberto (com ele, a revolta de jovens sem trabalho), Gini dinâmico, conta externa, reservas, IR cedular, emprestador de última instância, padrão-ouro, crise bancária e parada súbita (resto do ciclo 5).
+A 3c trouxe o que as Eras 0 a 2 usam do doc 1: `docs/pesquisa/equacoes/sfc-3c.md`.
 
 ## Doc 3 — Sociedade
 
@@ -38,18 +40,11 @@ Ficam na **3c**: crédito, desemprego aberto (com ele, a revolta de jovens sem t
 | Migração internacional, diásporas e brain drain. A 3b traz só a migração interna (Todaro) | §4 | Fase 5 | NÃO implementado |
 | Baixa fecundidade, eleitor mediano, moradia, voto populista, mídia digital | §1, §2, §4, §5 | Fase 6 | NÃO implementado |
 
-## Doc 5 — Stress político Ψ
-
-| Item | Vai para | Situação |
-|---|---|---|
-| Ψ zera sem dívida. O componente do Estado (SFD) é serviço da dívida ÷ receita × desconfiança, e Ψ é a média geométrica dos três (`docs/pesquisa/equacoes/psi.md`). Quem quita a dívida fica quase imune a motim e revolução, mesmo com salário baixo e grupos desleais. Medido na 3b, em 30 sementes: 38% dos soberanos com Ψ = 0 em 1850 e 36% em 1870, quase todos com dívida zero. Já era assim na 3a. Corrigir junto com crédito e dívida, e recalibrar motim e 1789, que já subiram na 3b | Fase 3c | NÃO corrigido |
-
 ## Doc 9 B2 — Industrialização
 
 | Item | Vai para | Situação |
 |---|---|---|
 | Fechar portos, atraso militar de quem não se industrializa, retaliação a tarifas | Fase 5 | NÃO implementado |
-| Crédito e capital próprio da indústria. Na 3a, θ cresce só pelo retorno das máquinas | Fase 3c | NÃO implementado |
 
 ## Isenções transitórias do D1
 

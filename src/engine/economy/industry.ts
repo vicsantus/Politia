@@ -1,12 +1,15 @@
 // Decolagem industrial e grande divergência (doc 9 B2). Equações e design: docs/pesquisa/equacoes/industria-b2.md.
 import { logEvent } from '../events.ts';
 import type { Country, GameState, World } from '../types.ts';
-import type { Ctx } from '../unlock.ts';
+import { sovereign, type Ctx } from '../unlock.ts';
 import { nascent, THETA2, wageBase } from './organic.ts';
+import { capital, interest } from './sfc.ts';
 
 /** Ritmo da indústria por ano. O doc dá 0,05 (design); com ele o pioneiro chega à Era 2 em 1794, cedo demais. */
 const PSI = 0.035;
 const THETA_MAX = 0.55;
+/** Capital, em anos de PIB, que a indústria pede para crescer no ritmo cheio (design). */
+const NEED = 0.8;
 /** Gatilho da Era 2 (B2, image194/199/195); a Era 1 é design. */
 export const ERA1_THETA = 0.05;
 export const ERA2 = { theta: THETA2, coal: 0.5, know: 0.55 };
@@ -22,6 +25,7 @@ export interface Takeoff {
   dTech: number; // difusão tecnológica internacional
   irr: number; // retorno da mecanização
   hurdle: number; // retorno mínimo exigido
+  funding: number; // parte do ritmo que o capital disponível sustenta, 0–1
   dTheta: number; // Δθ por ano
 }
 
@@ -32,11 +36,13 @@ export function takeoff(s: Ctx, c: Country): Takeoff {
   const prot = (a.leg + a.lib + c.cest) / 3;
   const dTech = s.world.global.mach * (0.5 * Math.min(1, 2 * e.open) + 0.5 * c.uknow);
   const irr = 0.06 * omega ** 0.75 * (0.4 + 0.6 * 0.8 * c.wageRatio) * (1 - 0.45 * c.gguild) * (0.5 + 0.5 * prot) + 0.08 * dTech;
-  const hurdle = c.fiscal.rSov + 0.1 - (nascent(c) ? 0.02 : 0);
+  const hurdle = interest(c) + 0.1 - (nascent(c) ? 0.02 : 0);
   // Terra cercada libera braços para a fábrica; proibir cercamentos os prende no campo (doc 9: bloqueia a decolagem)
   const hands = e.enclosing === 'banned' ? 0.6 : 1 + 0.2 * e.enclosure;
-  const dTheta = clip(PSI * hands * Math.max(0, irr - hurdle) * c.uknow ** 0.6 * (1 + 0.35 * e.ga) * (1 - e.theta), -0.005, 0.025);
-  return { omega, prot, dTech, irr, hurdle, dTheta };
+  // Limita o ritmo e não o retorno: quem decola já tem capital de sobra, e na barreira ele nunca pesava
+  const funding = sovereign(c) ? Math.min(1, capital(c) / NEED) : 1; // sem SFC, o capital das colônias não é medido
+  const dTheta = clip(PSI * hands * funding * Math.max(0, irr - hurdle) * c.uknow ** 0.6 * (1 + 0.35 * e.ga) * (1 - e.theta), -0.005, 0.025);
+  return { omega, prot, dTech, irr, hurdle, funding, dTheta };
 }
 
 /** Acres fantasmas: terra das colônias que abastece a metrópole + carvão que poupa floresta. */
@@ -90,12 +96,12 @@ export function yearIndustry(w: World) {
 }
 
 /** Nível de cada fator num pioneiro de 1771 (a invariante industrial do gerador; propriedade e juros são design). */
-const PIONEER = { wage: 3, coal: 0.75, guilds: 0.3, prot: 0.5, rate: 0.045, know: 0.55 };
+const PIONEER = { wage: 3, coal: 0.75, guilds: 0.3, prot: 0.5, rate: 0.045, know: 0.55, capital: NEED };
 export type Factor = keyof typeof PIONEER;
 
 /**
  * O que segura a decolagem: quanto o retorno líquido das máquinas (IRR − barreira) subiria se só aquele fator chegasse
- * ao nível do pioneiro; 0 se já chegou. Em `know` o ganho é no ritmo (fração de Δθ), porque ele não entra no retorno.
+ * ao nível do pioneiro; 0 se já chegou. Em `know` e `capital` o ganho é no ritmo (fração de Δθ), porque eles não entram no retorno.
  * Do maior ganho ao menor.
  */
 export function obstacles(s: Ctx, c: Country): { key: Factor; now: number; pioneer: number; gain: number }[] {
@@ -107,7 +113,11 @@ export function obstacles(s: Ctx, c: Country): { key: Factor; now: number; pione
     row('coal', coalAccess(c), { ...c, coal: P.coal, econ: { ...c.econ, canals: 0 } }),
     row('guilds', c.gguild, { ...c, gguild: P.guilds }),
     row('prot', prot, { ...c, cest: P.prot, axes: { ...c.axes, leg: P.prot, lib: P.prot } }),
-    row('rate', c.fiscal.rSov, { ...c, fiscal: { ...c.fiscal, rSov: P.rate } }),
+    row('rate', interest(c), { ...c, sfc: { ...c.sfc, stress: 0, res: Infinity }, fiscal: { ...c.fiscal, rSov: P.rate } }),
   ].sort((a, b) => b.gain - a.gain);
-  return [...rows, { key: 'know', now: c.uknow, pioneer: P.know, gain: Math.max(0, (P.know / Math.max(0.01, c.uknow)) ** 0.6 - 1) }];
+  return [
+    ...rows,
+    { key: 'know', now: c.uknow, pioneer: P.know, gain: Math.max(0, (P.know / Math.max(0.01, c.uknow)) ** 0.6 - 1) },
+    { key: 'capital', now: capital(c), pioneer: P.capital, gain: Math.max(0, P.capital / Math.max(0.01, capital(c)) - 1) },
+  ];
 }

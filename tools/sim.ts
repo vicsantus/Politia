@@ -1,7 +1,8 @@
-// Monte Carlo sem UI: N sementes × M anos. Falha com NaN/Infinity, replay não-determinístico ou D1 reprovado.
+// Monte Carlo sem UI: N sementes × M anos. Falha com NaN/Infinity, replay não-determinístico, D1 reprovado ou contas externas que não fecham.
 // Uso: node tools/sim.ts --seeds 20 --years 50 [--d1] [--replay 5] [--verbose]
 import { takeDue, type Command } from '../src/engine/commands.ts';
 import { D1_BANDS, indicators, outOfBand, passes, type Indicator } from '../src/engine/d1.ts';
+import { gdp } from '../src/engine/economy/organic.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { GROUPS } from '../src/engine/systems/groups.ts';
@@ -44,6 +45,8 @@ const pol: Pol = { crises: {}, options: {}, exits: {}, exposure: {}, ends: {}, r
 const ind = { era2: [] as number[][], pioneers: {} as Record<string, number>, behind: [] as number[], industrial: 0 };
 // Sociedade (3b): retrato final por arquétipo e soberanos que tinham minoria em 1771
 const soc = { rows: {} as Record<string, { tfr: number[]; e0: number[]; literacy: number[]; informal: number[] }>, divided: 0, bornLow: 0 };
+// Crédito e setor externo (3c): retratos por ano-marco, fechamento do mundo e exposição da Era 2 às crises financeiras
+const fin = { marks: {} as Record<number, Record<string, number[]>>, world: 0, years2: 0, crises2: {} as Record<string, number>, gini: { industrial: [] as number[], agrarian: [] as number[] } };
 let counting = false;
 eventHook.on = (e, s) => {
   if (!counting) return;
@@ -54,6 +57,7 @@ eventHook.on = (e, s) => {
     if (e.first) inc(ind.pioneers, s.world.countries[e.c].archetype);
   } else if (e.kind === 'crisis') {
     inc(pol.crises, e.crisis!);
+    if (s.world.countries[e.c].era >= 2) inc(fin.crises2, e.crisis!);
     inc(pol.options, `${e.crisis}#${e.option}`);
   } else if (e.kind === 'revolution') pol.rev[pol.rev.length - 1]++;
   else if (e.kind === 'bonaparte') pol.bonaparte++;
@@ -74,7 +78,22 @@ for (let k = 0; k < seeds; k++) {
   counting = true;
   pol.rev.push(0);
   ind.era2.push([]);
+  const gini: number[] = [];
   const a = run(seed, (s) => {
+    const sov = s.world.countries.filter((c) => c.pol), Y = sov.map(gdp), total = Y.reduce((x, y) => x + y, 0);
+    if (s.year === 1771) gini.push(...s.world.countries.map((c) => c.demo.gini));
+    for (const k of ['ca', 'ext'] as const) fin.world = Math.max(fin.world, Math.abs(sov.reduce((x, c, i) => x + c.sfc[k] * Y[i], 0) / total));
+    fin.years2 += sov.filter((c) => c.era >= 2).length;
+    if (MARKS.includes(s.year)) {
+      const row = (fin.marks[s.year] ??= {}), add = (k: string, v: number) => (row[k] ??= []).push(v);
+      for (const c of sov) {
+        add('psiZeroPct', c.pol!.psi.v < 0.01 ? 100 : 0);
+        if (c.era >= 1) add('gapIndustrial', 100 * c.sfc.gap);
+        if (c.era >= 2) add('unemploymentEra2', 100 * c.sfc.u);
+        add('creditGap', c.sfc.credit - c.sfc.trend), add('cash', c.sfc.cash), add('reserves', c.sfc.res), add('externalDebt', c.sfc.ext);
+        add('goldPct', c.currency === 'GOLD' ? 100 : 0), add('incomeTaxPct', c.policy.rates.income > 0 ? 100 : 0), add('lolrPct', c.sfc.lolr ? 100 : 0);
+      }
+    }
     if (MARKS.includes(s.year)) for (const c of s.world.countries) if (c.pol) (pol.psi[s.year] ??= []).push(c.pol.psi.v);
     if (s.year === 1771)
       for (const c of s.world.countries) {
@@ -92,6 +111,7 @@ for (let k = 0; k < seeds; k++) {
   const msPerTick = (performance.now() - t) / (years * 12);
   counting = false;
   const sov = a.world.countries.filter((c) => c.pol);
+  for (const c of sov) fin.gini[c.era >= 1 ? 'industrial' : 'agrarian'].push(c.demo.gini - gini[c.id]);
   ind.behind.push(sov.filter((c) => c.econ.theta < 0.1).length / sov.length);
   ind.industrial += sov.filter((c) => c.era >= 1).length;
   for (const c of a.world.countries) {
@@ -114,6 +134,7 @@ const fmt = (xs: number[]) => {
   const q = (p: number) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
   return `${q(0).toFixed(1)} / ${q(0.5).toFixed(1)} / ${q(1).toFixed(1)}`;
 };
+if (fin.world > 1e-6) failed = true;
 const report = Object.entries(marks).map(([year, m]) => {
   const rate = m.pass / m.runs;
   if (rate < 0.8) failed = true;
@@ -159,5 +180,13 @@ const society = {
   bornBelow030: soc.bornLow,
   atEnd: Object.fromEntries(Object.entries(soc.rows).map(([a, row]) => [a, Object.fromEntries(Object.entries(row).map(([k, xs]) => [k, fmt(xs)]))])),
 };
-console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
+const mean = (xs: number[]) => +(xs.reduce((x, y) => x + y, 0) / Math.max(1, xs.length)).toFixed(3);
+const finance = {
+  worldImbalance: fin.world,
+  perEra2Country50y: Object.fromEntries(['bankingCrisis', 'suddenStop', 'youthRevolt'].map((k) => [k, +((50 * (fin.crises2[k] ?? 0)) / Math.max(1, fin.years2)).toFixed(2)])),
+  giniChange: { industrial: mean(fin.gini.industrial), agrarian: mean(fin.gini.agrarian) },
+  // Pct = fração dos soberanos; o resto é mínimo / mediana / máximo
+  marks: Object.fromEntries(Object.entries(fin.marks).map(([y, row]) => [y, Object.fromEntries(Object.entries(row).map(([k, xs]) => [k, k.endsWith('Pct') ? mean(xs) : fmt(xs)]))])),
+};
+console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
 process.exit(failed ? 1 : 0);

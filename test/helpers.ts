@@ -10,8 +10,23 @@ export function stripIndustry(s: any) {
   return s;
 }
 
-/** Tira de um save os campos da v7 (sociedade) e devolve a população das províncias à repartição antiga, pela terra arável. */
+/** Tira de um save os campos da v8 (crédito, IR e Padrão-Ouro). */
+export function stripSfc(s: any) {
+  for (const c of s.world.countries) {
+    delete c.sfc;
+    delete c.soc?.g0;
+    for (const r of [c.policy.rates, c.policy.target, c.fiscal.revenue, ...(c.fiscal.ratesHist ?? [])]) if (r) delete r.income;
+    c.policy.pending = c.policy.pending.filter((p: any) => !['lolr', 'adoptGold', 'leaveGold'].includes(p.id));
+    if (c.currency === 'GOLD') c.currency = 'MET';
+    for (const k of ['bankingCrisis', 'suddenStop', 'youthRevolt']) delete c.pol?.cooldown[k];
+  }
+  s.history = (s.history ?? []).map((row: number[]) => row.slice(0, 12));
+  return s;
+}
+
+/** Tira de um save os campos da v7 (sociedade), e os da v8, e devolve a população das províncias à repartição antiga, pela terra arável. */
 export function stripSociety(s: any) {
+  stripSfc(s);
   const { countries, provinces } = s.world;
   for (const c of countries) {
     delete c.soc;

@@ -54,14 +54,14 @@ O doc dá a condição de equilíbrio: o campo para de mandar gente quando o sal
 - Empregos formais por habitante: $J = j_0\,(1 - 0{,}5\,\theta) + 0{,}6\,\theta$.
 - Prêmio urbano: $\pi = \text{clip}_{[1{,}05;\ 3]}\big(1{,}2\sqrt{\rho/\rho_0}\big)$, com $\rho = \frac{(Y_{\text{man}} + Y_{\text{mod}})/L_{\text{não agr}}}{w}$.
 - Meta: $Urb^* = \text{clip}_{[0{,}01;\ 0{,}85]}\big(J\,\frac{\pi - 0{,}4}{0{,}6}\big)$, com ajuste de 15% ao ano.
-- Setor informal: $\max(0;\ 1 - J/Urb)$. Nasce em 25%. Cada emprego novo atrai mais de um migrante: é o paradoxo de Todaro.
+- Setor informal: $\max(0;\ 1 - J/Urb - u)$, com $u$ = desemprego aberto (`sfc-3c.md`). Os dois juntos nascem em 25%. Cada emprego novo atrai mais de um migrante: é o paradoxo de Todaro.
 - $j_0 = \max\big(0;\ \frac{0{,}75\,Urb - 0{,}6\,\theta}{1 - 0{,}5\,\theta}\big)$ na partida, para um save com indústria também nascer parado.
 
 O comércio ficou fora de $\rho$: com ele, a urbanização de 1870 derrubava a aprovação no D1 de 100% para 80% no protótipo.
 
-`shortcut:` quem não tem emprego formal está no informal. O desemprego aberto chega com o SFC da 3c.
+Formal + informal + desemprego = 100% da cidade. Até a 3b, quem não tinha emprego formal contava todo como informal. O desemprego aberto vem do ciclo, dos bancos e da folga de Todaro (`sfc-3c.md`). $J$ é o emprego formal estrutural: numa crise aguda (menos de 0,02% dos trimestres), $J/Urb + u$ passa de 1, o informal zera e a tela mostra o formal já descontado.
 
-**No mapa (janeiro).** Cada província guarda a sua fração urbana. O ganho vai por peso $P_i\,(1 + 7\,\mathbb{I}_{\text{capital}} + 3\,\mathbb{I}_{\text{litoral}} + 2\,rio + 6\,carvão\,\min(1;\ \theta/0{,}22))$, com teto de 90% por província. O campo encolhe por igual. Se a cidade encolhe, o povo volta para o campo na mesma proporção.
+**No mapa (janeiro).** Cada província guarda a sua fração urbana. O ganho vai por peso $P_i\,(1 + 7\,\mathbb{I}_{\text{capital}} + 3\,\mathbb{I}_{\text{litoral}} + 2\,rio + 6\,carvão\,\min(1;\ \theta/0{,}22))$, com teto de 90% por província; o que passa dele vai para as outras. O campo encolhe por igual. Se a cidade encolhe, o povo volta para o campo na mesma proporção.
 
 ## Cercamentos (doc 9 B1, design nos números)
 
@@ -90,7 +90,7 @@ O doc diz que proibir rende apoio da elite agrária. Aqui é **neutro** para ela
 
 ## Estado observado (§5, design)
 
-O governo só conhece a sociedade por estimativa. PIB, salário, população, urbanização, alfabetização, $TFR$ e $e_0$ aparecem com uma faixa. Tesouro, dívida, Ψ e lealdades são exatos até a censura da Fase 4.
+O governo só conhece a sociedade por estimativa. PIB, salário, população, urbanização, alfabetização, $TFR$, $e_0$ e, desde a 3c, Gini e desemprego aparecem com uma faixa. Tesouro, dívida, crédito, reservas, Ψ e lealdades são exatos até a censura da Fase 4.
 
 $$e = 0{,}01 + 0{,}25\,(1 - q)^2, \qquad q = \frac{L_{\text{adm}} + K_{\text{cad}}}{2}$$
 

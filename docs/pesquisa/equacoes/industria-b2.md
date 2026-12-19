@@ -62,6 +62,8 @@ A image337 ($\Omega_{wE} = \dots$) está cortada. O texto dá as âncoras: 1,0 n
 | $X_{\text{eff}}$ | $X_{\text{dom}}\,\dfrac{1+GA}{1+GA_0}$ | $GA_0$ é o valor de 1771: as colônias já estão no PIB inicial |
 | $Y_{\text{mod}}$ por trabalhador | nasce 4.500; +0,6%/ano; recebe a competência do líder (A6) | |
 | Urbanização | empregos formais de $\theta$ e migração esperada (`sociedade-3b.md`) | na 3a era $+0{,}6\,\Delta\theta$ |
+| Barreira (3c) | $r_{\text{hurdle}} = r + 0{,}10$, com $r$ = juro doméstico | o juro soma a $r_{\text{sov}}$ o aperto por falta de reservas e o estresse bancário (`sfc-3c.md`) |
+| Capital (3c) | ritmo de $\theta$ × $\min\big(1;\ \frac{K}{0{,}8}\big)$, com $K = \frac{CR}{100} + \frac{K_{\text{merc}}}{Y} + 0{,}3\,\mathbb{I}_{\text{fomento}}$ | o banco de fomento vem com o decreto da indústria nascente e fica depois de $\theta = 0{,}22$; quem não tem crédito nem riqueza mercantil investe devagar; o banco de fomento compensa parte. Só soberanos: colônias não têm SFC |
 | Cercamentos (3b) | ritmo de $\theta$ × $(1 + 0{,}2\,Enc)$; × 0,6 com a proibição | a terra cercada libera braços |
 | Desindustrialização | exposição $E = open\,(1 - 0{,}7\,merc)(\theta_{\text{líder}} - \theta)$; $K_{\text{merc}}$ −12%·E, $A_{\text{man}}$ −3%·E | armadilha (c) do doc |
 | Era 1 | $\theta \ge 0{,}05$ | o doc só dá o gatilho da Era 2 |
@@ -72,7 +74,7 @@ Notas:
 - **Com $\theta = 0$ e $GA = GA_0$ a conta é idêntica à da Era 0**, até a última casa decimal. Por isso o código escreve `(pop - la0) * (1 - θ)` e `x * ((1 + ga) / (1 + ga0))`: outra ordem de parênteses muda o arredondamento.
 - **Pausa de Engels.** Não tem fator próprio. O salário segue o produto marginal no campo, que quase não sobe enquanto a população cresce.
 - **Piso de −0,005.** Fica inativo: nada na 3a derruba $\theta$, porque o termo com $\max(0, \cdot)$ nunca é negativo.
-- **shortcut:** a indústria não depende de crédito nem de capital próprio até o SFC da 3c.
+- **Capital limita o ritmo, e não o retorno (3c).** Somado à barreira, ele não mudava nada: quem decola já tem capital de 0,9 a 1,6 do PIB. Com 1,0 no lugar de 0,8, o protótipo tinha agitação ludista de menos e uma rodada com 5 revoluções de 1789.
 
 ## Alavancas
 
@@ -80,11 +82,13 @@ Notas:
 |---|---|---|
 | Canais, estradas e prospecção (gasto, 0–3% do PIB) | enche a malha de canais | $C_{\text{est}} > 0{,}15$ |
 | Lei de patentes (decreto, 12 meses) | conhecimento; SIN −0,05, GC +0,05, IE +0,10 | Lib ≥ 0,20 (doc), alfabetização > 15% (design) |
-| Indústria nascente e banco de fomento (decreto, 6 meses) | $Merc$ +0,20; até $\theta = 0{,}22$, barreira −2 p.p. e salário real −5%; SIN −0,05, GC +0,10 | $\theta < 0{,}22$, $B_{\text{fin}} > 0{,}30$ e outro país à frente com $\theta \ge 0{,}10$ |
+| Indústria nascente e banco de fomento (decreto, 6 meses) | $Merc$ +0,20; até $\theta = 0{,}22$, barreira −2 p.p. e salário real −5%; capital +0,3 do PIB, sem prazo; SIN −0,05, GC +0,10 | $\theta < 0{,}22$, $B_{\text{fin}} > 0{,}30$ e outro país à frente com $\theta \ge 0{,}10$ |
 
 Bloquear: proteger guildas (B1) e proibir cercamentos (`sociedade-3b.md`). Fechar portos está em `docs/specs/adiado.md`.
 
 ## Resultado no sim da 3a (100 sementes × 100 anos)
+
+Com o crédito e o comércio da 3c: pioneiro em 1802 / 1811 / 1825 (97% das sementes), segundo país na mediana de 1843, agitação ludista em 0,58 por país industrializado e D1 de 1870 em 97%.
 
 Com a sociedade da 3b: pioneiro em 1803 / 1810 / 1823 (95% das sementes), segundo país na mediana de 1846, agitação ludista em 0,93 por país industrializado e D1 de 1870 em 91%.
 

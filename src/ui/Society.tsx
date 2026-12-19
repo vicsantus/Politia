@@ -13,11 +13,12 @@ export function Society({ view }: { view: PlayerView }) {
   const shares = S.ages.map((p) => p / c.pop), top = Math.max(...shares);
   // A instrução por idade usa a mesma correção da média: senão a tabela entregaria o número exato
   const guess = seen(seed, clock.year, c, 'literacy').value / c.demo.literacy;
-  const inf = informal(c), divided = S.minority > 0;
+  // Os três somam 100%: o desemprego é a estimativa, e o emprego formal, o resto
+  const inf = informal(c), idle = Math.min(1 - inf, seen(seed, clock.year, c, 'unemp').value), divided = S.minority > 0;
   return (
     <section className="card" aria-label="Sociedade">
       <p className="muted">Estimativas do governo: a faixa pequena mostra entre que valores o número real está. Com estatística ruim, parte do sobe e desce é erro.</p>
-      {(['urban', 'literacy', 'tfr', 'e0'] as const).map((k) => (
+      {(['urban', 'unemp', 'gini', 'literacy', 'tfr', 'e0'] as const).map((k) => (
         <Indicator key={k} k={k} view={view} />
       ))}
 
@@ -50,14 +51,18 @@ export function Society({ view }: { view: PlayerView }) {
       <dl>
         <div>
           <dt>Emprego formal</dt>
-          <dd><meter min={0} max={1} value={1 - inf} aria-label="Emprego formal" /> {pct(1 - inf)}</dd>
+          <dd><meter min={0} max={1} value={1 - inf - idle} aria-label="Emprego formal" /> {pct(1 - inf - idle)}</dd>
         </div>
         <div>
           <dt>Setor informal</dt>
           <dd><meter min={0} max={1} value={inf} aria-label="Setor informal" /> {pct(inf)}</dd>
         </div>
+        <div>
+          <dt>Desemprego</dt>
+          <dd><meter min={0} max={1} value={idle} aria-label="Desemprego" /> {pct(idle)}</dd>
+        </div>
       </dl>
-      <p className="muted">Cada emprego novo atrai mais de um migrante: a cidade que cresce com a indústria também ganha informais.</p>
+      <p className="muted">Cada emprego novo atrai mais de um migrante: a cidade que cresce com a indústria também ganha informais. Com 15% ou mais de desemprego e muitos jovens, há risco de revolta.</p>
 
       <h3>Povos e regiões</h3>
       {divided ? (

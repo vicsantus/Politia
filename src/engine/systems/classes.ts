@@ -1,4 +1,5 @@
 // Classes híbridas e Markov anual (doc 9 A3). Equações e design: docs/pesquisa/equacoes/classes-a3.md.
+import { wageBase } from '../economy/organic.ts';
 import type { Country } from '../types.ts';
 import { S_C } from './state.ts';
 
@@ -28,6 +29,9 @@ export function normInv(p: number): number {
 /** Teto de Gini pela IPF (image29), com piso 0,20 da faixa do A3. */
 export const giniCap = (y: number) => Math.max(0.2, 0.96 * (1 - 580 / y));
 
+/** Recorta o Gini pela IPF. Trimestral: o teto desce no meio do ano quando o PIB cai. */
+export const capGini = (c: Country) => (c.demo.gini = Math.min(c.demo.gini, giniCap(c.gdpPerCap)));
+
 /** Limiares híbridos e metas log-normais (image34, 27, 41, 39, 26, 31, 35–38). */
 export function classTargets(y: number, gini: number, yFront: number) {
   const af = Math.min(1, Math.max(0, (Math.log(yFront) - Math.log(3500)) / (Math.log(75000) - Math.log(3500))));
@@ -54,15 +58,28 @@ export function markov(pi: number[], target: number[], lambda: number): number[]
   return M;
 }
 
-/** Anual: recorta o Gini pela IPF e anda a Markov rumo às metas. */
+/** PIB por pessoa sem a safra do ano nem o hiato: a mesma base de `wageBase`. */
+const incomeBase = ({ econ: e, pop }: Country) => (e.yAgr / e.harvest + e.yMan + e.yMerc + e.yInd) / pop;
+
+/**
+ * O que move o Gini (design): salário que fica atrás do PIB, indústria, cercamento, privilégio e desemprego concentram; o IR espalha.
+ * Dá a curva de Kuznets na industrialização.
+ */
+const giniPull = (c: Country) =>
+  -0.08 * Math.log(wageBase(c) / incomeBase(c)) + 0.08 * c.sfc.u + 0.04 * c.econ.theta + 0.04 * c.econ.enclosure - 0.004 * c.policy.rates.income + 0.05 * c.privest;
+
+/** Calibra `g0` para o país nascer na própria meta, como `kappa`. */
+export const initGini = (c: Country) => (c.soc.g0 = c.demo.gini - giniPull(c));
+
+/** Anual: o Gini anda 8% rumo à meta, dentro da IPF, e a Markov anda rumo às dela. */
 export function yearClasses(c: Country, yFront: number) {
-  c.demo.gini = Math.min(c.demo.gini, giniCap(c.gdpPerCap));
+  c.demo.gini = Math.min(giniCap(c.gdpPerCap), c.demo.gini + 0.08 * (Math.max(0.22, c.soc.g0 + giniPull(c)) - c.demo.gini));
   const t = classTargets(c.gdpPerCap, c.demo.gini, yFront);
   const M = markov(c.classes.pi, t.pi, 0.08 + 0.1 * c.demo.urban * c.demo.literacy);
   c.classes = { z: t.z, pi: c.classes.pi.map((_, j) => c.classes.pi.reduce((s, p, i) => s + p * M[i][j], 0)) };
 }
 
 export function initClasses(c: Country, yFront: number) {
-  c.demo.gini = Math.min(c.demo.gini, giniCap(c.gdpPerCap));
+  capGini(c);
   c.classes = classTargets(c.gdpPerCap, c.demo.gini, yFront);
 }

@@ -1,7 +1,8 @@
 // EconomicAdapter (PLANO5 §2, princípio 4): política, sociedade e crises leem só estes sinais 0–100,
-// nunca as variáveis internas de organic.ts (Era 0) ou, depois, de sfc.ts / planned.ts.
+// nunca as variáveis internas de organic.ts, sfc.ts ou, depois, de planned.ts.
 import { spending, treasury } from '../systems/state.ts';
-import { gdp } from './organic.ts';
+import { potentialGdp } from './organic.ts';
+import { pressure } from './sfc.ts';
 import type { Country } from '../types.ts';
 
 export interface MacroSignals {
@@ -18,6 +19,9 @@ export interface MacroSignals {
   ind: number; // parcela industrial (fábricas) do PIB, %
   company: number; // monopólio de companhias privilegiadas, 0–100
   protection: number; // índice mercantilista (Atos de Navegação), 0–100
+  unemployment: number; // desemprego aberto na cidade, %
+  pressure: number; // pressão cambial EMP, 0–100
+  panic: number; // estresse bancário, 0–100
 }
 
 const clip = (v: number) => Math.min(100, Math.max(0, v));
@@ -25,7 +29,7 @@ const lin = (v: number, lo: number, hi: number) => clip((100 * (v - lo)) / (hi -
 
 export function signals(c: Country): MacroSignals {
   const rev = treasury(c);
-  const e = c.econ, y = gdp(c);
+  const e = c.econ, y = potentialGdp(c);
   return {
     income: lin(Math.log(c.gdpPerCap), Math.log(500), Math.log(50000)),
     wage: lin(c.wageRatio, 0.5, 4),
@@ -40,5 +44,8 @@ export function signals(c: Country): MacroSignals {
     ind: (100 * e.yInd) / y,
     company: clip(100 * e.comp),
     protection: clip(100 * e.merc),
+    unemployment: 100 * c.sfc.u,
+    pressure: 100 * pressure(c),
+    panic: clip(100 * c.sfc.stress),
   };
 }

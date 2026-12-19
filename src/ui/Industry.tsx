@@ -4,7 +4,7 @@ import { Indicator, type PlayerView } from './Indicator.tsx';
 import { ERA, FACTOR, fmt, n2, signed } from './text.ts';
 
 const pct = (v: number) => `${fmt(100 * v, 1)}%`;
-const VALUE: Record<Factor, (v: number) => string> = { wage: (v) => `${fmt(v, 1)}×`, coal: n2, guilds: n2, prot: n2, rate: pct, know: n2 };
+const VALUE: Record<Factor, (v: number) => string> = { wage: (v) => `${fmt(v, 1)}×`, coal: n2, guilds: n2, prot: n2, rate: pct, know: n2, capital: (v) => `${fmt(100 * v)}% do PIB` };
 
 /** A decolagem do país: em que era está, se as máquinas compensam e o que as segura. */
 export function Industry({ view }: { view: PlayerView }) {
@@ -44,6 +44,7 @@ export function Industry({ view }: { view: PlayerView }) {
           ? 'As máquinas compensam: as fábricas tiram gente do campo e dos ofícios.'
           : `As máquinas ainda dão prejuízo: faltam ${fmt(100 * (t.hurdle - t.irr), 1)} p.p. de retorno.`}
         {c.econ.enclosing === 'banned' && ' Com os cercamentos proibidos, o ritmo cai 40%.'}
+        {pays && t.funding < 1 && ` Falta capital: o ritmo está em ${fmt(100 * t.funding)}% do possível.`}
       </p>
 
       {needs.length > 0 && (
@@ -67,7 +68,7 @@ export function Industry({ view }: { view: PlayerView }) {
           <li key={key}>
             <div className="lever decree">
               <span>{FACTOR[key].label}</span>
-              <strong>{gain < 0.0005 ? 'já no nível' : key === 'know' ? `ritmo ${signed(100 * gain)}%` : `${signed(100 * gain, 1)} p.p.`}</strong>
+              <strong>{gain < 0.0005 ? 'já no nível' : key === 'know' || key === 'capital' ? `ritmo ${signed(100 * gain)}%` : `${signed(100 * gain, 1)} p.p.`}</strong>
             </div>
             <p className="muted">
               Hoje {known(key, now)}, pioneiro {VALUE[key](pioneer)}. {FACTOR[key].hint}

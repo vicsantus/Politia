@@ -32,8 +32,8 @@ Calibração: no Absolutismo, EA + IR + FA + BUR somam 68–86% do peso em 1771 
 | Grupo | Termos |
 |---|---|
 | FA | $+0{,}5\,\text{clip}_{[-1;\ 0{,}3]}(\text{exército}/\text{alvo} - 1)$; −0,20 com calote há < 2 anos; $-0{,}8\max(0;\ \text{serviço/receita} - 0{,}45)$ (soldos atrasados); $-0{,}35\min(1;\ \text{atrasos}/\max(0{,}5;\ \text{exército}))$ sob crédito racionado |
-| GC | +0,15 · protecionismo; +0,05 com banco central; −0,25 com calote há < 10 anos; −0,15 · $Priv_{\text{est}}$ |
-| SIN | +0,15 · $G_{\text{guild}}$; +0,08 com subsídio do pão; −excise efetiva/60; −0,15 com WR < 1 |
+| GC | +0,15 · protecionismo; +0,05 com banco central; −0,25 com calote há < 10 anos; −0,15 · $Priv_{\text{est}}$; −IR/40 (3c) |
+| SIN | +0,15 · $G_{\text{guild}}$; +0,08 com subsídio do pão; −excise efetiva/60; −0,15 com WR < 1; $-0{,}4\max(0;\ u - 0{,}06)$, com $u$ = desemprego urbano (3c) |
 | EA | +0,15 · $Priv_{\text{est}}$; −terra/50 |
 | BUR | $+0{,}15\,\text{clip}_{[-1;1]}(\text{receita}/10 - 1)$; +0,05 com cadastro; −0,20 com calote há < 2 anos |
 | IR | +dízimo efetivo/50; +0,10 · Cler; +0,10 · $Priv_{\text{est}}$ |
@@ -64,6 +64,9 @@ O termo de soldos atrasados na FA é o que liga a crise fiscal ao exército desl
 | Promover cercamentos | EA +0,10, SIN −0,10, IR −0,05 | design (`sociedade-3b.md`) |
 | Proibir cercamentos | IR +0,05, SIN +0,05 | design; o doc dá apoio da EA, aqui ela fica neutra |
 | Autonomia regional | GER +0,25, BUR −0,05, EA −0,05 | design |
+| Emprestador de última instância (3c) | GC +0,10, BUR +0,05 | design |
+| Adotar o Padrão-Ouro (3c) | GC +0,10, SIN −0,05 | design |
+| Suspender o Padrão-Ouro (3c) | GC −0,15, BUR −0,05 | design |
 
 Uma opção de crise que promulga um decreto não repete o choque: ele vem só do `enactDue`.
 

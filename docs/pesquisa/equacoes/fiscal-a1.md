@@ -47,6 +47,7 @@ Os limiares dos pré-requisitos estão **cortados nas próprias imagens**: image
 | Dízimo | 0,30 | 1,0 | $Y_{\text{agr}}$ | $Cler \ge 0{,}25$ (doc) |
 | Alfândega | 0,25 | 0,8 | $\text{open}\cdot Y\cdot(1 + 0{,}5\,Merc)$ | $C_{\text{est}} > 0{,}15$ e litoral ou fronteira terrestre |
 | Excise | 0,35 | 1,2 | $\text{urb}\cdot s_C\cdot Y$ | $C_{\text{est}} > 0{,}15$, urbanização ≥ 10% (doc), $L_{\text{adm}} \ge 0{,}35$ (burocracia assalariada) |
+| IR cedular (3c) | 0,65 | 1,8 | $(Y_{\text{ind}} + Y_{\text{merc}} + 0{,}5\,Y_{\text{man}})/Y^*$ | Era 1, $C_{\text{est}} > 0{,}45$, alfabetização > 30%; teto de 15% |
 | Dívida consolidada | — | — | — | $B_{\text{fin}} > 0{,}30$, $C_{\text{est}} > 0{,}15$, ≥ 10 anos sem calote (doc) |
 | Banco central | — | — | — | $B_{\text{fin}} > 0{,}40$, $C_{\text{est}} > 0{,}15$, dívida consolidada |
 | Abolir / proteger guildas | — | — | — | $G_{\text{guild}} > 0$ / $G_{\text{guild}} < 1$ |
@@ -55,6 +56,9 @@ Os limiares dos pré-requisitos estão **cortados nas próprias imagens**: image
 | Canais, estradas e prospecção (3a, `industria-b2.md`) | — | — | — | $C_{\text{est}} > 0{,}15$ |
 | Escolas (3b, `sociedade-3b.md`) | — | — | — | $C_{\text{est}} > 0{,}15$ |
 | Autonomia regional (3b) | — | — | reduz a base da terra em $0{,}25\,m$, com $m$ = fatia das minorias | $m \ge 10\%$ |
+| Emprestador de última instância (3c) | — | — | — | Era 2, banco central, $B_{\text{fin}} > 0{,}50$ |
+| Adotar o Padrão-Ouro (3c) | — | — | alfândega × 1,18 | Era 1, banco central, reservas ≥ 8% do PIB, ≥ 10 anos sem calote |
+| Suspender o Padrão-Ouro (3c) | — | — | — | estar no Padrão-Ouro |
 | Tributar nobreza e clero | — | — | — | $Priv_{\text{est}} > 0$ |
 | Subsídio do pão | — | — | — | nenhum (A3, alavanca sem linha no Anexo 1) |
 
@@ -64,6 +68,8 @@ Os limiares dos pré-requisitos estão **cortados nas próprias imagens**: image
 - **Guildas:** abolir dá $G_{\text{guild}}$ −0,50 (doc B1); proteger dá +0,20 (design).
 - **Consolidar dívida:** Leg +0,20 (doc B1: ConfLeg +0,20).
 - **Banco central:** $B_{\text{fin}}$ +0,10 (design).
+- **IR cedular:** o único tributo que baixa o Gini (`classes-a3.md`). Pesa na lealdade do GC (`grupos.md`).
+- **Padrão-Ouro:** $r_{\text{sov}}$ −1,5 p.p. (doc A2: −100 a −250 pontos-base). Suspender custa $\Phi_{\text{cred}}$ −0,10 (design).
 
 ## Gatilhos do A1 (para a 2b)
 
@@ -84,6 +90,10 @@ Sem isso, impérios continentais e reinos agrários caíam numa armadilha: terra
 
 - shortcut: colônias e fronteiras seguem com o calote automático, sem racionamento, até decidirem (Fase 5).
 - shortcut: sob racionamento, cadastro e subsídio do pão entregam 100% do efeito, e a BUR não sente os atrasos além do termo de 2 anos pós-calote. Validado na 2c: não é exploit. Um jogador com cadastro e pão sempre no máximo, dando calote sempre que pode, tem 9,7 crises fiscais em 50 anos (a IA tem 1,5) e sofre a 1789 em 20% das partidas.
+
+### Caixa do Tesouro (3c, design)
+
+O superávit abate a dívida e depois enche o caixa, até 20% do PIB. O que passa disso no fechamento volta ao setor privado. O déficit, e a dívida que uma crise cria, gastam o caixa antes de virar dívida (`adjustDebt`). Colônias e fronteiras não têm caixa. Em 1870, a mediana dos soberanos está com o caixa cheio: sem guerra até a Fase 5, falta onde gastar.
 
 ### Contrabando (2c, design)
 

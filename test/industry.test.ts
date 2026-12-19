@@ -306,7 +306,7 @@ describe('"Por quê?" e saves da 3a', () => {
     expect(keys.has('industry')).toBe(true);
   });
 
-  it('migração v5→v7 mantém o produto, ganha a coluna de θ e avança sem NaN', () => {
+  it('migração v5→v8 mantém o produto, ganha a coluna de θ e avança sem NaN', () => {
     const s = newGame1771(12);
     s.playerId = sov(s).id;
     Object.assign(s, { history: [[0, 1, 2, 3, 4, 5, 6]] });
@@ -314,8 +314,8 @@ describe('"Por quê?" e saves da 3a', () => {
     const m = migrate({ ...stripSociety(stripIndustry(JSON.parse(serialize(s)))), schemaVersion: 5 });
     // Colunas antigas corrigidas pelo desvio da estimativa de hoje; as novas repetem a estimativa de hoje
     const c = s.world.countries[s.playerId], guess = (k: SeenKey) => seen(s.seed, s.year, c, k).value;
-    const row = [0, guess('gdp') / c.gdpPerCap, (2 * guess('wage')) / c.wageRatio, 3, 4, 5, (6 * guess('pop')) / c.pop, 0, guess('urban'), guess('literacy'), guess('tfr'), guess('e0')];
-    expect(m.schemaVersion).toBe(7);
+    const row = [0, guess('gdp') / c.gdpPerCap, (2 * guess('wage')) / c.wageRatio, 3, 4, 5, (6 * guess('pop')) / c.pop, 0, guess('urban'), guess('literacy'), guess('tfr'), guess('e0'), guess('unemp'), guess('gini'), c.sfc.credit, c.sfc.res];
+    expect(m.schemaVersion).toBe(8);
     expect(m.history).toHaveLength(1);
     m.history[0].forEach((v, i) => expect(v).toBeCloseTo(row[i], 9));
     expect(m.world.countries.map((c) => [c.gdpPerCap, c.wageRatio])).toEqual(before);

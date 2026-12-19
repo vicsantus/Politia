@@ -1,4 +1,4 @@
-# Mini-spec — IA mínima dos países (Fases 2, 3a e 3b)
+# Mini-spec — IA mínima dos países (Fases 2 e 3)
 
 PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Esta é a versão mínima, antes da Fase 2. A completa (alianças, guerra, colônias, blocos) vem antes da Fase 5.
 
@@ -27,12 +27,13 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
 5. **Pressão dos grupos.** O grupo mais insatisfeito abaixo do limiar de radicalização tem sua alavanca de maior peso aliviada em 1 p.p.: dízimo para IR, exército para FA, imposto sobre a terra para EA, excise para SIN. A FA tem prioridade quando sua lealdade fica abaixo de 0,45, por causa do gatilho da 1789.
 6. **Decretos.** Promulga um decreto só se o pré-requisito estiver cumprido e:
    - consolidar a dívida, se o serviço passar de 30% da receita;
-   - banco central, com dívida consolidada e $B_{\text{fin}} > 0{,}40$, com chance de 0,7% por ano (design: calibra o indicador de bancos centrais do D1 em 1800 e 1820);
+   - banco central, com dívida consolidada e $B_{\text{fin}} > 0{,}40$, com chance de 0,7% por ano na Era 0 e 2% da Era 1 em diante (design: calibra o indicador de bancos centrais do D1);
    - cadastro: sobe $I_{\text{cad}}$ até 0,3% do PIB se $K_{\text{cad}} < 0{,}40$ e houver superávit. Com a terra no teto de 5% sem cadastro, sobe até 0,6% mesmo com déficit: é a reforma que destrava o imposto sobre a terra (A1).
    - Nunca tributa nobreza e clero por conta própria. Isso fica para a IA ideológica da Fase 4. Só abole guildas no caso da regra 8.
 7. **Crises.** Entre as opções destravadas, escolhe a de menor custo de lealdade para o grupo de maior peso da coalizão dominante (B3.1). O custo inclui o choque do decreto que a opção promulga. Desempata pelo `rng`.
    - Na crise fiscal da Coroa, a nota soma o alívio do serviço (calote +0,5; tributar os privilegiados +0,2; antecipações −0,1).
    - Na revolta regional (3b), todas as opções empatam e o `rng` escolhe: pela coalizão, quase ninguém daria autonomia (EA −0,05) e a revolta voltaria a cada 3 anos. Com serviço ≥ 35% da receita, baixar o imposto da terra sai da lista.
+   - Nas crises financeiras (3c), a lealdade esconde o custo da saída. Na bancária, quem tem emprestador de última instância sempre empresta: é a opção que menos derruba o crédito, e pede menos dívida que o resgate. Na parada súbita, quem está no Padrão-Ouro suspende a conversão com pressão cambial de 22 ou mais (design; a crise abre acima de 20). Pela coalizão, a IA usava o emprestador em 13% das crises e nunca saía do ouro.
    - Com serviço > 55%, as antecipações saem da lista: sem isso, um Absolutismo com a elite agrária dominante fugiria sempre do custo dela e cairia numa espiral de cupom.
 8. **Indústria (3a, `industria-b2.md`).** Em janeiro, depois das regras 1 a 6. Só aposta quem já tem IRR acima da metade da barreira:
    - promulga a lei de patentes assim que ela destrava;
@@ -46,6 +47,11 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
    - corta as escolas 1 passo por ano com serviço > 35%, déficit > 2% do PIB ou crédito racionado, e só depois que os canais chegam a 0;
    - promove os cercamentos se já tem metade do retorno industrial exigido. Nunca os proíbe.
    - Só concede autonomia como resposta à revolta regional.
+
+10. **Moeda e crédito (3c, `sfc-3c.md`).** Em janeiro, depois da regra 9:
+   - com o IR destravado, abaixo de 5%, alfândega acima de 10% e GC acima de 0,45, troca 1 p.p. de alfândega por 1 p.p. de IR por ano. O IR também entra na escolha de tributo da regra 3;
+   - cria o emprestador de última instância com chance de 30% por ano, e adota o Padrão-Ouro com 15%, quando destravam. Só suspende o ouro como resposta à parada súbita;
+   - não corta imposto quando o caixa do Tesouro enche. Testado: o D1 de 1870 caía para 57–63%.
 
 ## Fora do escopo
 

@@ -1,12 +1,12 @@
 // Tesouro e capacidade fiscal (doc 9 A1 + B1). Equações e design: docs/pesquisa/equacoes/fiscal-a1.md e economia-era0.md.
-import { gdp } from '../economy/organic.ts';
+import { gdp, potentialGdp } from '../economy/organic.ts';
 import { FISCAL_START, LEVER, DEFAULT_RATES, TAXES } from '../content/levers.ts';
 import { range, type Rng } from '../rng.ts';
 import { available, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
 import type { Country, LeverId, Policy, Tax } from '../types.ts';
 
-const CHI: Record<Tax, number> = { land: 0.55, tithe: 0.3, customs: 0.25, excise: 0.35 };
-const GAMMA: Record<Tax, number> = { land: 1.5, tithe: 1.0, customs: 0.8, excise: 1.2 };
+const CHI: Record<Tax, number> = { land: 0.55, tithe: 0.3, customs: 0.25, excise: 0.35, income: 0.65 };
+const GAMMA: Record<Tax, number> = { land: 1.5, tithe: 1.0, customs: 0.8, excise: 1.2, income: 1.8 };
 export const S_C = 0.8; // consumo/PIB em 1771 (A3; valor cortado na imagem, design)
 const ETA_CAD = 25; // design: η = 2,5 do doc dá ~250 anos, contra os 20–40 do texto
 const DELTA_CAD = 0.005;
@@ -15,6 +15,8 @@ const DELTA_CAD = 0.005;
  * Receita máxima em K/2 = 40%, o teto da alavanca. Sem isso, 40% rendia +47% sem custo nenhum para o jogador.
  */
 const K_SMUGGLE = 80;
+/** Teto do caixa do Tesouro, % do PIB (design): o que passa volta ao setor privado. Sem ele, o caixa ia a mais de 500%. */
+export const CASH_MAX = 20;
 const DEFAULT_SHARE = 0.6; // colônias e fronteiras: serviço > 60% da receita → calote automático
 /** Anos de crédito racionado depois do calote (B1: 8–15 anos; igual à trava do calote e da consolidação). */
 export const RATION_YEARS = 10;
@@ -29,15 +31,17 @@ export const leak = (c: Country, k: Tax) =>
 /** Base do tributo como fração do PIB. */
 function base(c: Country, k: Tax): number {
   const e = c.econ;
-  const agr = e.yAgr / gdp(c);
+  const Y = potentialGdp(c), agr = e.yAgr / Y;
   switch (k) {
     case 'land': return agr * (1 - 0.6 * c.privest) * (c.soc?.autonomy ? 1 - 0.25 * c.soc.minority : 1); // região autônoma retém parte
     case 'tithe': return agr;
     case 'customs': {
       const r = c.policy.rates.customs, r0 = c.policy.target?.customs ?? r; // sem meta = gerador ainda calibrando: neutro
-      return (e.open * (1 + 0.5 * e.merc) * (1 - r / K_SMUGGLE)) / (1 - r0 / K_SMUGGLE);
+      const trade = e.open * (c.currency === 'GOLD' ? 1.18 : 1); // A2: o Padrão-Ouro aumenta o comércio em 15% a 20%
+      return (trade * (1 + 0.5 * e.merc) * (1 - r / K_SMUGGLE)) / (1 - r0 / K_SMUGGLE);
     }
     case 'excise': return c.demo.urban * S_C;
+    case 'income': return (e.yInd + e.yMerc + 0.5 * e.yMan) / Y; // lucros, aluguéis e salários fora do campo
   }
 }
 
@@ -48,13 +52,13 @@ export function revenueOf(s: Ctx, c: Country, k: Tax): number {
 }
 
 /** Receita do Tesouro (sem o dízimo, que vai para a Igreja). */
-export const treasury = (c: Country) => c.fiscal.revenue.land + c.fiscal.revenue.customs + c.fiscal.revenue.excise;
+export const treasury = (c: Country) => c.fiscal.revenue.land + c.fiscal.revenue.customs + c.fiscal.revenue.excise + c.fiscal.revenue.income;
 export const spending = (c: Country) => Object.values(c.fiscal.spending).reduce((a, b) => a + b, 0);
 
-/** Prêmio de risco soberano (B1, image176) + 2 p.p. para dívida não consolidada + 1 p.p. com o grande capital sabotando (design). */
+/** Prêmio de risco soberano (B1, image176) + 2 p.p. para dívida não consolidada + 1 p.p. com o grande capital sabotando (design) − 1,5 p.p. no Padrão-Ouro (A2: −100 a −250 pontos-base). */
 export function rSov(c: Country): number {
   const phi = c.phiCred, d = c.debtPct / 100;
-  return 0.03 + 0.075 * (1 - phi) + 0.04 * Math.max(0, d - 0.8) * (1 - 0.7 * phi) + (c.fiscal.consolidated ? 0 : 0.02) + (sabot(c, 'GC') ? 0.01 : 0);
+  return 0.03 + 0.075 * (1 - phi) + 0.04 * Math.max(0, d - 0.8) * (1 - 0.7 * phi) + (c.fiscal.consolidated ? 0 : 0.02) + (sabot(c, 'GC') ? 0.01 : 0) - (c.currency === 'GOLD' ? 0.015 : 0);
 }
 
 /** Calote parcial: dívida × 0,5 e Φ_cred −0,45 (B1). Opção da crise fiscal da Coroa; automático só fora dos soberanos. */
@@ -100,6 +104,16 @@ export function forecast(s: Ctx, c: Country, rates: Partial<Policy['rates']>, su
   return x;
 }
 
+/** Soma `d` p.p. do PIB à dívida. O caixa do Tesouro paga primeiro. */
+export function adjustDebt(c: Country, d: number) {
+  const paid = Math.min(c.sfc.cash, Math.max(0, d));
+  c.sfc.cash -= paid;
+  c.debtPct = Math.max(0, c.debtPct + d - paid);
+}
+
+/** O que o Estado poupa por ano (% do PIB): só o que cabe entre a dívida e o teto do caixa; o resto do superávit volta ao setor privado. */
+export const saving = (c: Country) => Math.min(treasury(c) - spending(c), 4 * Math.max(0, c.debtPct + CASH_MAX - c.sfc.cash));
+
 /** Trimestral: arrecada, paga e financia o déficit. Nos soberanos o calote é opção da crise fiscal da Coroa (2b). */
 export function quarterFiscal(s: Ctx, c: Country) {
   collect(s, c);
@@ -108,11 +122,20 @@ export function quarterFiscal(s: Ctx, c: Country) {
   const quarter = deficit / 4;
   // shortcut: sob racionamento, cadastro e subsídio do pão seguem com 100% do efeito; só a FA sente os atrasos (groups.ts)
   const add = quarter > 0 && rationed(s, c) ? quarter * 0.5 : quarter;
-  if (add > 0 && c.debtPct + add > 0) f.coupon = (f.coupon * c.debtPct + f.rSov * add) / (c.debtPct + add);
-  c.debtPct = Math.max(0, c.debtPct + add);
+  if (add > 0) {
+    const loan = Math.max(0, add - c.sfc.cash);
+    if (loan > 0) f.coupon = (f.coupon * c.debtPct + f.rSov * loan) / (c.debtPct + loan);
+  } else if (sovereign(c)) {
+    c.sfc.cash += Math.max(0, -add - c.debtPct); // o que sobra depois de quitar a dívida
+  }
+  adjustDebt(c, add);
+  // shortcut: o que passa do teto volta aos contribuintes sem entrar na demanda (sfc.ts); rever na Fase 5, quando a guerra gastar o caixa
+  c.sfc.cash = Math.min(CASH_MAX, c.sfc.cash);
   // shortcut: colônias e fronteiras não decidem até a Fase 5, então o calote delas segue automático
   if (!sovereign(c) && treasury(c) > 0 && f.spending.debt > DEFAULT_SHARE * treasury(c)) defaultDebt(s, c);
 }
+
+const taxRates = (c: Country) => Object.fromEntries(TAXES.map((k) => [k, c.policy.rates[k]])) as Record<Tax, number>;
 
 /** Anual: Φ_cred (B1), cadastro (A1), juro médio rumo ao marginal, profundidade bancária e históricos da revolta fiscal. */
 export function yearFiscal(c: Country) {
@@ -122,10 +145,11 @@ export function yearFiscal(c: Country) {
   c.kcad = Math.min(1, Math.max(0, c.kcad + ETA_CAD * (c.policy.rates.cadastre / 100) * c.cest * (0.5 + 0.5 * c.demo.literacy) - DELTA_CAD * c.kcad));
   f.coupon += 0.05 * (f.rSov - f.coupon);
   const kY = e.kMerc / gdp(c);
-  e.bFin += 0.02 * (Math.min(0.9, 0.5 * kY + (c.centralBank ? 0.2 : 0)) - e.bFin);
+  // θ na meta: na industrialização kMerc/Y cai, e só com ele os bancos encolheriam nos países industriais
+  e.bFin += 0.02 * (Math.min(0.9, 0.5 * kY + 0.5 * e.theta + (c.centralBank ? 0.2 : 0)) - e.bFin);
   if (sabot(c, 'GC')) e.bFin = Math.max(0, e.bFin - 0.02); // greve de capital (doc 2)
   f.revHist = [...f.revHist.slice(1), treasury(c)];
-  f.ratesHist = [...f.ratesHist.slice(1), { land: c.policy.rates.land, tithe: c.policy.rates.tithe, customs: c.policy.rates.customs, excise: c.policy.rates.excise }];
+  f.ratesHist = [...f.ratesHist.slice(1), taxRates(c)];
 }
 
 /**
@@ -135,7 +159,7 @@ export function yearFiscal(c: Country) {
 export function initFiscal(s: Ctx, c: Country, r: Rng) {
   const start = FISCAL_START[c.archetype];
   c.fiscal = {
-    revenue: { land: 0, tithe: 0, customs: 0, excise: 0 },
+    revenue: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0 },
     // Chefias (fronteira) não têm Tesouro: sem corte, sem déficit
     spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0 },
     coupon: 0.025 + 0.05 * (1 - c.phiCred), // GB Φ 0,8 → 3,5% (âncora 3,3%); França Φ 0,2 → 6,5% (âncora 6,8%)
@@ -175,7 +199,6 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
 
 /** Históricos da revolta fiscal com 3 cópias do estado atual: sem revolta falsa nos 2 primeiros anos (nem após a migração). */
 export function fillHistory(c: Country) {
-  const { land, tithe, customs, excise } = c.policy.rates;
   c.fiscal.revHist = [0, 1, 2].map(() => treasury(c));
-  c.fiscal.ratesHist = [0, 1, 2].map(() => ({ land, tithe, customs, excise }));
+  c.fiscal.ratesHist = [0, 1, 2].map(() => taxRates(c));
 }

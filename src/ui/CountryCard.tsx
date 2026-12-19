@@ -19,7 +19,7 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
     ...(L && !compact ? ([[TITLE[c.regime] ?? 'Governante', `${L.name}, ${Math.floor(L.age)} anos, ${HEIR[L.heir]}`]] as [string, string][]) : []),
     ...(compact ? [] : ([['População', guess('pop')], ['PIB per capita, PPC 2021', guess('gdp')], ['Indústria', `${fmt(100 * c.econ.theta, 1)}% · ${ERA[c.era]}`]] as [string, string][])),
     ['Províncias', String(provinces)],
-    ['Moeda', CURRENCY[c.currency] + (c.centralBank ? ' + Banco Central' : '')],
+    ['Moeda', CURRENCY[c.currency] + (c.centralBank ? ' + Banco Central' : '') + (c.sfc.lolr ? ' + última instância' : '')],
     ...(compact ? [] : ([['Receita do Tesouro', `${fmt(treasury(c), 1)}% do PIB`], ['Dívida pública', `${fmt(c.debtPct)}% do PIB`]] as [string, string][])),
   ];
   if (!compact && rationed({ year, world }, c)) {

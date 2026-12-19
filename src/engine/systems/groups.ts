@@ -49,7 +49,7 @@ export function weigh(s: Ctx, c: Country) {
 export type TermKey =
   | 'coalition' | 'base' | 'army' | 'default' | 'service' | 'arrears' | 'protection' | 'centralBank' | 'privilege' | 'guilds'
   | 'subsidy' | 'excise' | 'wage' | 'land' | 'revenue' | 'cadastre' | 'tithe' | 'clergy' | 'liberty'
-  | 'centralization' | 'landCustom' | 'regional' | 'schools' | 'autonomy';
+  | 'centralization' | 'landCustom' | 'regional' | 'schools' | 'autonomy' | 'income' | 'unemployment';
 
 /** Termos da meta de lealdade: base pela coalizão, movida pelas alavancas. A soma recortada é a meta; a lista é o "Por quê?". */
 export function terms(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
@@ -69,9 +69,9 @@ export function terms(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
       ];
     }
     case 'GC':
-      return [base, ['protection', 0.15 * (m.protection / 100)], ['centralBank', c.centralBank ? 0.05 : 0], ['default', since < 10 ? -0.25 : 0], ['privilege', -0.15 * c.privest]];
+      return [base, ['protection', 0.15 * (m.protection / 100)], ['centralBank', c.centralBank ? 0.05 : 0], ['default', since < 10 ? -0.25 : 0], ['privilege', -0.15 * c.privest], ['income', -effectiveRate(s, c, 'income') / 40]];
     case 'SIN':
-      return [base, ['guilds', 0.15 * c.gguild], ['subsidy', c.policy.subsidy ? 0.08 : 0], ['excise', -effectiveRate(s, c, 'excise') / 60], ['wage', c.wageRatio < 1 ? -0.15 : 0]];
+      return [base, ['guilds', 0.15 * c.gguild], ['subsidy', c.policy.subsidy ? 0.08 : 0], ['excise', -effectiveRate(s, c, 'excise') / 60], ['wage', c.wageRatio < 1 ? -0.15 : 0], ['unemployment', -0.4 * Math.max(0, m.unemployment / 100 - 0.06)]];
     case 'EA':
       return [base, ['privilege', 0.15 * c.privest], ['land', -r.land / 50]];
     case 'BUR':

@@ -2,11 +2,12 @@ import { initIndustry } from './economy/industry.ts';
 import { NO_INDUSTRY } from './economy/organic.ts';
 import { SERIES, VALUE } from './explain.ts';
 import { generateGeography } from './gen/geography.ts';
-import { addSociety, initPolitics, newGame1771 } from './gen/world1771.ts';
+import { addFinance, addSociety, initPolitics, newGame1771 } from './gen/world1771.ts';
 import { isSeen, seen } from './observed.ts';
 import { COALITION, target, weigh } from './systems/groups.ts';
 import { fillHistory } from './systems/state.ts';
 import { SCHEMA_VERSION, type Country, type GameState, type World } from './types.ts';
+import type { Ctx } from './unlock.ts';
 
 /** Campos da decolagem (3a), todos em zero: o produto do save não muda. */
 function addIndustry(w: World) {
@@ -33,6 +34,21 @@ function addPeople(w: World, seed: number) {
   addSociety(w, generateGeography(seed).geometry.centroids, seed);
 }
 
+/**
+ * Crédito, setor externo e IR (3c), depois da sociedade. PIB, salário e dívida do save não mudam. Roda uma vez, na primeira
+ * migração que precisa: receita, grupos e Ψ leem estes campos.
+ */
+function addSfc(s: Ctx) {
+  if (s.world.countries[0].sfc) return;
+  for (const c of s.world.countries) {
+    for (const r of [c.policy.rates, c.policy.target, c.fiscal.revenue, ...(c.fiscal.ratesHist ?? [])]) if (r) r.income = 0; // a v3 não tem meta nem histórico
+  }
+  addFinance(s);
+}
+
+/** Séries que a v7 guardava: a v8 acrescenta as dela no próprio passo. */
+const SERIES_V7 = SERIES.slice(0, 11);
+
 /** Migrações: chave = versão de origem; cada uma leva à versão seguinte. */
 const migrations: Record<number, (s: any) => any> = {
   // v1/v2 não tinham dinâmica: regenera pela semente em 1771-01. O gerador v3 sorteia em outra ordem,
@@ -41,9 +57,10 @@ const migrations: Record<number, (s: any) => any> = {
   2: (s) => newGame1771(s.seed),
   // v3 → v4: mantém a partida e acrescenta a política da 2b (mesmo rng do gerador)
   3: (s) => {
-    // initPolitics lê a indústria e a sociedade: sem os campos, pesos e Ψ viram NaN
+    // initPolitics lê a indústria, a sociedade e o crédito: sem os campos, pesos e Ψ viram NaN
     addIndustry(s.world);
     addPeople(s.world, s.seed);
+    addSfc(s);
     for (const c of s.world.countries) {
       c.fiscal.legalRatio = 15.5;
       fillHistory(c);
@@ -65,6 +82,7 @@ const migrations: Record<number, (s: any) => any> = {
   // estimativa são corrigidas pelo desvio de hoje, para a linha não dar um salto na carga
   6: (s) => {
     if (!s.world.countries[0].soc) addPeople(s.world, s.seed); // a v3 já passou por aqui
+    addSfc(s); // weigh e target, abaixo, somam o IR à receita: sem ele, NaN
     for (const c of s.world.countries as Country[]) {
       if (!c.pol || c.pol.groups.GER) continue;
       c.pol.coalition = COALITION[c.regime];
@@ -75,8 +93,19 @@ const migrations: Record<number, (s: any) => any> = {
     }
     const c = s.world.countries[s.playerId];
     const bias = (k: string) => (isSeen(k) ? seen(s.seed, s.year, c, k).value / VALUE[k](c) : 1);
-    const history = s.history.map((row: number[]) => [row[0], ...SERIES.map((k, i) => (row[i + 1] ?? VALUE[k](c)) * bias(k))]);
+    const history = s.history.map((row: number[]) => [row[0], ...SERIES_V7.map((k, i) => (row[i + 1] ?? VALUE[k](c)) * bias(k))]);
     return { ...s, schemaVersion: 7, history, quarters: [] };
+  },
+  // v7 → v8: as 4 séries novas repetem o valor de hoje; as crises novas ganham a carência do começo da partida
+  7: (s) => {
+    addSfc(s);
+    for (const c of s.world.countries as Country[]) {
+      if (!c.pol) continue;
+      for (const id of ['bankingCrisis', 'suddenStop', 'youthRevolt'] as const) c.pol.cooldown[id] = s.tickIndex + 12;
+    }
+    const c = s.world.countries[s.playerId];
+    const now = c ? SERIES.slice(SERIES_V7.length).map((k) => (isSeen(k) ? seen(s.seed, s.year, c, k).value : VALUE[k](c))) : [];
+    return { ...s, schemaVersion: 8, history: s.history.map((row: number[]) => [...row, ...now]), quarters: [] };
   },
 };
 

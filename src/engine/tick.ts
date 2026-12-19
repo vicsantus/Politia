@@ -1,10 +1,11 @@
 import type { Command } from './commands.ts';
 import { quarterIndustry, yearIndustry } from './economy/industry.ts';
 import { applyTfp, output, quarterEconomy, yearEconomy } from './economy/organic.ts';
+import { quarterSfc } from './economy/sfc.ts';
 import { record } from './explain.ts';
 import { mulberry32, normal } from './rng.ts';
 import { aiYear } from './systems/ai.ts';
-import { yearClasses } from './systems/classes.ts';
+import { capGini, yearClasses } from './systems/classes.ts';
 import { checkCrises, resolveCrisis, yearCompany } from './systems/crises.ts';
 import { monthGroups, weigh } from './systems/groups.ts';
 import { monthLeader, tfpEffect, yearLeader } from './systems/leaders.ts';
@@ -12,7 +13,7 @@ import { decree, enactDue, setLever } from './systems/policy.ts';
 import { updatePsi } from './systems/psi.ts';
 import { checkRegime } from './systems/regime.ts';
 import { quarterCities, yearRegions, yearSociety } from './systems/society.ts';
-import { quarterFiscal, yearFiscal } from './systems/state.ts';
+import { yearFiscal } from './systems/state.ts';
 import type { GameState } from './types.ts';
 
 function apply(s: GameState, cmd: Command) {
@@ -33,7 +34,7 @@ function apply(s: GameState, cmd: Command) {
 
 /**
  * Avança 1 mês. Os comandos são os do tickIndex atual. Muta o estado.
- * Relógio multi-escala (PLANO5 §2): trimestral = indústria, economia, Tesouro e Ψ; anual (janeiro) = safra, população,
+ * Relógio multi-escala (PLANO5 §2): trimestral = indústria, economia, Tesouro, crédito, comércio e Ψ; anual (janeiro) = safra, população,
  * classes, cadastro, Φ_cred, pesos dos grupos e IA de alavancas. Fases na ordem do doc 2 §6.
  * Países em ordem fixa de id, com o rng do estado: determinístico.
  */
@@ -67,7 +68,10 @@ export function step(s: GameState, cmds: Command[]) {
   if (jan) for (const c of sov) if (c.id !== s.playerId) aiYear(s, c, r);
   // 3. Execução estatal
   for (const c of countries) enactDue(s, c);
-  if (quarter) for (const c of countries) quarterFiscal(s, c);
+  if (quarter) {
+    quarterSfc(s);
+    for (const c of countries) capGini(c);
+  }
   if (jan) {
     yearIndustry(s.world);
     for (const c of countries) {

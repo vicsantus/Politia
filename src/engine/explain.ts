@@ -8,7 +8,7 @@ import type { Country, GameState } from './types.ts';
 import type { Ctx } from './unlock.ts';
 
 /** Colunas de `history`, depois do tick. */
-export const SERIES = ['gdp', 'wage', 'revenue', 'debt', 'psi', 'pop', 'theta', 'urban', 'literacy', 'tfr', 'e0'] as const; // nova coluna só no fim: o save guarda as linhas
+export const SERIES = ['gdp', 'wage', 'revenue', 'debt', 'psi', 'pop', 'theta', 'urban', 'literacy', 'tfr', 'e0', 'unemp', 'gini', 'credit', 'reserves'] as const; // nova coluna só no fim: o save guarda as linhas
 export type Series = (typeof SERIES)[number];
 export const VALUE: Record<Series, (c: Country) => number> = {
   gdp: (c) => c.gdpPerCap,
@@ -22,6 +22,10 @@ export const VALUE: Record<Series, (c: Country) => number> = {
   literacy: (c) => c.demo.literacy,
   tfr: (c) => c.demo.tfr,
   e0: (c) => c.demo.e0,
+  unemp: (c) => c.sfc.u,
+  gini: (c) => c.demo.gini,
+  credit: (c) => c.sfc.credit,
+  reserves: (c) => c.sfc.res,
 };
 
 /** No fim do mês, antes de o calendário avançar: guarda o que a tela mostrou, com as estimativas da época. `s.tickIndex` é o tick que acabou de rodar. */
@@ -39,13 +43,14 @@ export type DriverKey =
   | 'harvest' | 'subsidy' | 'pop' | 'tech' | 'crafts' | 'trade' | 'industry' | 'ghost' | 'urban'
   | 'land' | 'customs' | 'excise' | 'legibility' | 'privilege' | 'structure' | 'boycott' | 'institutions'
   | 'commons' | 'autonomy' | 'cohorts' | 'literacy'
+  | 'cycle' | 'income' | 'gold' | 'finance'
   | 'wages' | 'elites' | 'service' | 'trust' | 'shock' | 'other';
 export interface CausalDriver { key: DriverKey; delta: number }
 
 /** Troca, no país `x`, um grupo de fatores pelos valores de `b`. */
 type Swap = [DriverKey, (x: Country, b: Country) => void];
 const econ = (...ks: (keyof Country['econ'])[]) => (x: Country, b: Country) => ks.forEach((k) => Object.assign(x.econ, { [k]: b.econ[k] }));
-const rate = (k: 'land' | 'customs' | 'excise'): Swap => [k, (x, b) => (x.policy.rates[k] = b.policy.rates[k])];
+const rate = (k: 'land' | 'customs' | 'excise' | 'income'): Swap => [k, (x, b) => (x.policy.rates[k] = b.policy.rates[k])];
 const groups = (x: Country, b: Country) => (x.pol = b.pol);
 const urban: Swap = ['urban', (x, b) => (x.demo.urban = b.demo.urban)];
 const commons: Swap = ['commons', econ('enclosure')];
@@ -54,7 +59,7 @@ const recompute = (s: Ctx, x: Country) => output(x, s.world.provinces[x.capital]
 const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: Swap[] }> = {
   gdp: {
     value: (s, x) => (recompute(s, x), x.gdpPerCap),
-    swaps: [['harvest', econ('harvest')], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr', 'aMan', 'aInd')], ['crafts', econ('hArt')], ['trade', econ('kMerc', 'merc')], ['industry', econ('theta')], ['ghost', econ('ga')], commons],
+    swaps: [['harvest', econ('harvest')], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr', 'aMan', 'aInd')], ['crafts', econ('hArt')], ['trade', econ('kMerc', 'merc')], ['industry', econ('theta')], ['ghost', econ('ga')], commons, ['cycle', (x, b) => (x.sfc.gap = b.sfc.gap)]],
   },
   wage: {
     value: (s, x) => (recompute(s, x), x.wageRatio),
@@ -63,14 +68,16 @@ const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: S
   revenue: {
     value: (s, x) => TAXES.reduce((t, k) => (k === 'tithe' ? t : t + revenueOf(s, x, k)), 0),
     swaps: [
-      rate('land'), rate('customs'), rate('excise'),
+      // Antes das alíquotas: a era e a alfabetização destravam o IR, e o imposto subido no mesmo ano é da alíquota
+      ['institutions', (x, b) => ((x.cest = b.cest), (x.axes = b.axes), (x.era = b.era), (x.demo.literacy = b.demo.literacy))],
+      rate('land'), rate('customs'), rate('excise'), rate('income'),
       ['legibility', (x, b) => (x.fiscal.lAdm = b.fiscal.lAdm)],
       ['privilege', (x, b) => (x.privest = b.privest)],
       ['structure', (x, b) => (x.econ = b.econ)],
       urban,
       ['autonomy', (x, b) => (x.soc = b.soc)],
       ['boycott', groups],
-      ['institutions', (x, b) => ((x.cest = b.cest), (x.axes = b.axes))],
+      ['gold', (x, b) => (x.currency = b.currency)],
     ],
   },
   psi: {
@@ -85,6 +92,7 @@ const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: S
       ['literacy', (x, b) => (x.demo.literacy = b.demo.literacy)],
       ['elites', (x, b) => ((x.classes = b.classes), (x.cest = b.cest), (x.privest = b.privest))],
       ['service', (x, b) => (x.fiscal = b.fiscal)],
+      ['finance', (x, b) => ((x.sfc = b.sfc), (x.currency = b.currency), (x.centralBank = b.centralBank))],
       ['trust', groups],
     ],
   },

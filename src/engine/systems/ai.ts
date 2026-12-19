@@ -11,15 +11,19 @@ import { FA_CRIT, strongest } from './groups.ts';
 import { decree, setLever } from './policy.ts';
 import { rationed, revenueOf, spending, treasury } from './state.ts';
 
-/** Chance anual de fundar o banco central quando ele está liberado (design; calibra o BC% do D1). */
-const P_BANK = 0.007;
+/** Chance anual, por era, de fundar o banco central quando ele está liberado (design; calibra o BC% do D1). */
+const P_BANK = [0.007, 0.02, 0.02];
+/** Chance anual de criar o emprestador de última instância e de adotar o ouro quando liberados (design). */
+const P_LOLR = 0.3, P_GOLD = 0.15;
+/** Pressão cambial acima da qual a IA larga o ouro em vez de defendê-lo (design); a parada súbita abre em 20. */
+const P_LEAVE = 22;
 /** Grupo pressionado → alavanca aliviada (regra 5). */
 const RELIEF: Partial<Record<GroupId, [LeverId, number]>> = { FA: ['army', 1], IR: ['tithe', -1], EA: ['land', -1], SIN: ['excise', -1] };
 
 /** Teto do gasto com escolas (% do PIB) por era (design; com mais, a alfabetização de 1870 passa da faixa do D1). */
 const SCHOOLS = [0.1, 0.2, 0.6];
 
-/** Regras 1–6, 8 e 9, em janeiro, depois da economia. */
+/** Regras 1–6 e 8–10, em janeiro, depois da economia. */
 export function aiYear(s: GameState, c: Country, r: Rng) {
   const rates = c.policy.rates, T = c.policy.target, g = c.pol!.groups;
   const m = signals(c);
@@ -30,7 +34,7 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
   const gain = (k: Tax) => revenueOf(s, { ...c, policy: { ...c.policy, rates: { ...rates, [k]: rates[k] + 1 } } }, k) - revenueOf(s, c, k);
   // 3. Correção fiscal: o tributo que mais rende ainda abaixo do teto; senão, corta o exército
   if (svc > 0.35 || deficit > 2) {
-    const room = (['land', 'customs', 'excise'] as Tax[]).filter((k) => available(s, c, k).ok && rates[k] + 1 <= rateCap(c, k, LEVER[k].max));
+    const room = (['land', 'customs', 'excise', 'income'] as Tax[]).filter((k) => available(s, c, k).ok && rates[k] + 1 <= rateCap(c, k, LEVER[k].max));
     if (room.length) move(room.reduce((a, b) => (gain(b) > gain(a) ? b : a)), 1);
     else if (g.FA.loy >= FA_CRIT && rates.army > FISCAL_START[c.archetype].army[0]) move('army', -1);
   } else {
@@ -49,7 +53,7 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
   if (pressed) move(...RELIEF[pressed]!);
   // 6. Decretos e cadastro
   if (svc > 0.3 && available(s, c, 'consolidateDebt').ok) decree(s, c, 'consolidateDebt');
-  if (available(s, c, 'centralBank').ok && r.next() < P_BANK) decree(s, c, 'centralBank');
+  if (available(s, c, 'centralBank').ok && r.next() < P_BANK[c.era]) decree(s, c, 'centralBank');
   // Cadastro: com folga, ou quando a terra bate no teto de 5% sem cadastro (A1: a reforma que destrava a terra)
   const landCapped = rates.land >= rateCap(c, 'land', LEVER.land.max);
   if (c.kcad < 0.4 && (deficit < 0 || landCapped) && rates.cadastre < (landCapped ? 0.6 : 0.3)) move('cadastre', 1);
@@ -68,13 +72,20 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
   if (rates.schools > 0 && rates.canals === 0 && (svc > 0.35 || deficit > 2 || rationed(s, c))) move('schools', -1);
   else if (rates.schools < SCHOOLS[c.era] && svc < 0.2 && deficit <= -0.5 && !rationed(s, c)) move('schools', 1);
   if (near && c.econ.enclosure < 1 && c.econ.enclosing === 'free') decree(s, c, 'promoteEnclosures');
+  // 10. Moeda e IR: troca alfândega por IR, como Peel em 1842, se o grande capital aguenta. Sair do ouro, só na parada súbita
+  if (available(s, c, 'income').ok && rates.income < 5 && rates.customs > 10 && g.GC.loy > 0.45) move('income', 1), move('customs', -1);
+  if (available(s, c, 'lolr').ok && r.next() < P_LOLR) decree(s, c, 'lolr');
+  if (available(s, c, 'adoptGold').ok && r.next() < P_GOLD) decree(s, c, 'adoptGold');
 }
 
 /**
- * Regra 7, quando a crise abre: menor custo para o grupo mais forte da coalizão; na crise fiscal da Coroa soma o alívio. Empate pelo rng. Na revolta
+ * Regra 7, quando a crise abre: menor custo para o grupo mais forte da coalizão; na crise fiscal da Coroa soma o alívio. Empate pelo rng. Nas crises
+ * financeiras a lealdade esconde o custo: com emprestador de última instância usa-o, e sob muita pressão suspende o ouro. Na revolta
  * regional todas empatam: pela coalizão, quase ninguém daria autonomia (EA −0,05) e a revolta voltaria a cada 3 anos (design).
  */
 export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng): number {
+  if (id === 'bankingCrisis' && optionOk(s, c, id, 0)) return 0;
+  if (id === 'suddenStop' && optionOk(s, c, id, 1) && signals(c).pressure >= P_LEAVE) return 1;
   const g = strongest(c), svc = signals(c).fiscalStress / 100;
   let best: number[] = [], top = -Infinity;
   CRISES[id].options.forEach((o, k) => {

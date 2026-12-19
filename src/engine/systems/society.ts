@@ -73,10 +73,15 @@ const FORMAL = 1 / pull(PREMIUM);
 /** Empregos formais por habitante: os de antes da indústria encolhem com ela, e cada ponto de θ cria 0,6. */
 const formalJobs = (j0: number, theta: number) => j0 * (1 - 0.5 * theta) + 0.6 * theta;
 
-/** Fração dos moradores da cidade sem emprego formal. */
-export const informal = (c: Country) => Math.max(0, 1 - c.soc.jobs / c.demo.urban);
-/** Coorte de 15 a 24 anos sobre os adultos, contra a de referência (1 = 28%). Entra em Ψ. */
-export const youth = (c: Country) => clip(c.soc.ages[1] / (sum(c.soc.ages) - c.soc.ages[0]) / 0.28, 0.7, 1.4);
+/**
+ * Fração dos moradores da cidade no setor informal: sem emprego formal e sem estar desempregado (sfc.ts).
+ * `jobs` é o emprego formal estrutural: numa crise aguda o desemprego pode comer parte dele, e o informal fica em 0.
+ */
+export const informal = (c: Country) => Math.max(0, 1 - c.soc.jobs / c.demo.urban - c.sfc.u);
+/** Coorte de 15 a 24 anos sobre os adultos. */
+export const youthShare = (c: Country) => c.soc.ages[1] / (sum(c.soc.ages) - c.soc.ages[0]);
+/** A mesma coorte contra a de referência (1 = 28%). Entra em Ψ. */
+export const youth = (c: Country) => clip(youthShare(c) / 0.28, 0.7, 1.4);
 
 const ENCLAVE = 0.8; // fora do núcleo, parte da província que é do povo local
 /** Parte da província que não pertence ao povo da capital. */
@@ -99,6 +104,7 @@ export function initSociety(c: Country, provinces: Province[]) {
     rq: 0,
     ineq: 0,
     autonomy: false,
+    g0: 0, // initGini
   };
   yearRegions(c, provinces);
 }
@@ -130,7 +136,6 @@ export function quarterCities(c: Country) {
   const S = c.soc, d = c.demo;
   S.jobs = formalJobs(S.j0, c.econ.theta);
   const premium = clip(PREMIUM * Math.sqrt(cityReturn(c) / S.rho0), 1.05, 3);
-  // shortcut: sem desemprego aberto, quem não tem emprego formal está no informal; muda com o SFC da 3c
   d.urban += (0.15 / 4) * (clip(S.jobs * pull(premium), 0.01, 0.85) - d.urban);
 }
 
@@ -138,24 +143,25 @@ export function quarterCities(c: Country) {
 export function yearRegions(c: Country, provinces: Province[]) {
   const mine = provinces.filter((p) => p.owner === c.id), capital = provinces[c.capital], e = c.econ;
   const urban = mine.map((p) => p.pop * p.urb), now = sum(urban), goal = c.demo.urban * c.pop;
-  const country = (c.pop - goal) / (c.pop - now); // quanto sobra do campo de cada província
-  if (goal < now) urban.forEach((u, i) => (urban[i] = (u * goal) / now));
-  // Quem chega vai para a capital, os portos, os rios e, com a indústria, as bacias de carvão; nenhuma passa de 90%
+  const field = mine.map((p) => (p.pop * (1 - p.urb) * (c.pop - goal)) / (c.pop - now)); // o que sobra do campo de cada província
+  // Teto de 90%: cidade até 9× o campo que sobrou. O que passa dele entra no rateio abaixo
+  urban.forEach((u, i) => (urban[i] = Math.min(goal < now ? (u * goal) / now : u, 9 * field[i])));
+  // Quem chega vai para a capital, os portos, os rios e, com a indústria, as bacias de carvão
   const weight = (p: Province) => p.pop * ((p === capital ? 8 : 1) + (p.coastal ? 3 : 0) + 2 * p.river + 6 * p.coal * Math.min(1, e.theta / THETA2));
-  for (let left = goal - now; left > 1e-12; ) {
-    const open = mine.map((p, i) => i).filter((i) => urban[i] < 0.9 * mine[i].pop - 1e-12);
+  for (let left = goal - sum(urban); left > 1e-12; ) {
+    const open = mine.map((p, i) => i).filter((i) => urban[i] < 9 * field[i] - 1e-12);
     if (!open.length) break;
     const total = sum(open.map((i) => weight(mine[i])));
     let spill = 0;
     for (const i of open) {
-      const add = Math.min((left * weight(mine[i])) / total, 0.9 * mine[i].pop - urban[i]);
+      const add = Math.min((left * weight(mine[i])) / total, 9 * field[i] - urban[i]);
       urban[i] += add;
       spill += (left * weight(mine[i])) / total - add;
     }
     left = spill;
   }
   mine.forEach((p, i) => {
-    p.pop = p.pop * (1 - p.urb) * country + urban[i];
+    p.pop = field[i] + urban[i];
     p.urb = urban[i] / p.pop;
   });
 

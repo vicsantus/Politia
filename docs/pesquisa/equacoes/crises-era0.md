@@ -1,14 +1,14 @@
-# Crises da Era 0 (doc 9 A1, A2, A6, B1, B3; doc 5)
+# Crises das Eras 0 a 2 (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2; doc 3 §1; doc 5)
 
 Os gatilhos vêm do doc onde a fonte dá número. Opções, efeitos, cooldowns e a carência inicial são **design (Politia)**. Código: `src/engine/content/crises.ts` (dados) e `src/engine/systems/crises.ts` (gatilhos e resolução). Textos: `src/ui/text.ts`.
 
 ## Regras gerais
 
 - Só soberanos. No máximo uma crise aberta por país.
-- Checagem mensal na fase 5 do tick, depois da 1789 e do líder. Ordem: fiscal da Coroa → Gresham → motim → revolta regional; em janeiro também subsistência → revolta fiscal → agitação ludista → companhia.
+- Checagem mensal na fase 5 do tick, depois da 1789 e do líder. Ordem: fiscal da Coroa → bancária → parada súbita → Gresham → juvenil → motim → revolta regional; em janeiro também subsistência → revolta fiscal → agitação ludista → companhia.
 - No país do jogador a crise fica pendente e o jogo pausa (card). Nos demais, a IA escolhe na hora (`ia-minima.md`, regra 7).
-- Cooldown de 24 meses depois da escolha (36 na revolta regional). O vácuo e os cards informativos não têm cooldown.
-- Carência de 12 meses no início da partida (e na migração v3→v4): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca e não espera.
+- Cooldown de 24 meses depois da escolha (36 na revolta regional e nas três da 3c). O vácuo e os cards informativos não têm cooldown.
+- Carência de 12 meses no início da partida (e na migração de um save para a versão que traz a crise): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca e não espera.
 - Cada crise guarda `trigger`, os valores que a dispararam. O card mostra esses valores.
 - Opção que equivale a um decreto chama `decree()`; o choque nos grupos vem do `enactDue` e não é repetido.
 - Opção que liga o subsídio do pão faz `subsidy = true`, porque `decree('breadSubsidy')` alterna.
@@ -123,6 +123,42 @@ Gatilho (mensal): minorias com 10% ou mais da população e lealdade do GER < 0,
 - A IA sorteia entre as opções livres (`ia-minima.md`, regra 7).
 - Frequência: 0,35 por soberano com minoria a cada 50 anos (alvo 0,2 a 0,8).
 
+### Crise bancária — doc 1 (Basileia III) e A2 (Fase 3c)
+
+Gatilho (mensal): $B_{\text{fin}} \ge 0{,}25$ e crédito 10 p.p. do PIB acima da tendência, ou 2 p.p. com o produto 1,7% abaixo do normal (o 1,7% é design). 10 e 2 p.p. são os limiares do doc. Cooldown de 36 meses.
+
+| Opção | Efeito | Trava |
+|---|---|---|
+| Emprestar sem limite (Bagehot) | dívida +2 p.p.; crédito −8%; estresse +0,20; GC +0,05 | sem o decreto Emprestador de última instância |
+| Resgatar com o Tesouro | dívida +5 p.p.; crédito −15%; estresse +0,35; GC +0,10, SIN −0,10 | — |
+| Deixar quebrar | crédito −20%; estresse +0,50; $B_{\text{fin}}$ −0,05; GC −0,20 | — |
+
+O estresse derruba crédito e demanda, sobe juro e desemprego, e perde 12% por trimestre (`sfc-3c.md`).
+
+### Parada súbita — A2 (image384) e doc 1, ciclo 5 (Fase 3c)
+
+Gatilho (mensal): pressão cambial acima de **20** de 100 (design: o limiar está cortado na imagem), ou conta corrente abaixo de −1% do PIB com reservas 35% menores em 2 trimestres. Cooldown de 36 meses.
+
+**É súbita:** com a pressão alta, o cooldown nunca fica abaixo de 12 meses. A crise só reabre depois de a pressão ceder por um ano.
+
+| Opção | Efeito | Trava |
+|---|---|---|
+| Defender a moeda | crédito −10%; estresse +0,40; SIN −0,15, GC +0,05 | — |
+| Suspender o Padrão-Ouro | `decree('leaveGold')`: volta a MET; Φ −0,10; GC −0,15, BUR −0,05 | fora do Padrão-Ouro |
+| Tarifa de emergência | alfândega +3 p.p.; estresse +0,20; GC −0,10 | alfândega ≥ 38% |
+
+A primeira versão tinha limiar 31 e nenhuma regra de rearme. A média parecia certa (0,13 por soberano), mas vinha de 27 países em 1.004: cidades-estado sem reservas reabriam a mesma crise a cada 36 meses, até 22 vezes em 100 anos. O fluxo de metal em log (`sfc-3c.md`), o rearme e o limiar 20 espalham a crise: 79 a 120 países, no máximo 13 vezes.
+
+### Revolta da juventude — doc 3 §1 (Fase 3c)
+
+Gatilho (mensal): urbanização ≥ 15%, jovens de 15–24 anos ≥ 25% dos adultos e desemprego urbano ≥ 15%. Cooldown de 36 meses.
+
+| Opção | Efeito |
+|---|---|
+| Reprimir | SIN e IE −0,10. Ψ +0,05. Com FA < 0,45: Ψ +0,12 e FA −0,10 |
+| Obras públicas | dívida +1,5 p.p.; desemprego × 0,85; SIN +0,10, IE +0,05 |
+| Auxílio e pão | liga o subsídio; dívida +1 p.p.; SIN +0,08, IR +0,05 |
+
 ### Cards informativos (só no país do jogador)
 
 Revolução tipo 1789 e golpe bonapartista (`regime-b3.md`): uma opção, "Continuar". Pausam o jogo e mostram a causa.
@@ -154,3 +190,21 @@ Na 2b, o motim caiu de 1,7 para 0,7 porque o SIN deixou de nascer sabotando por 
 **Na 3a** (100 sementes × 50 anos), com a indústria e os canais no Tesouro, a crise fiscal da Coroa ficou igual: 1,48 por soberano. A 1789 subiu de 32% para 43% das rodadas, ainda com no máximo 3 por rodada.
 
 **Na 3b** (100 sementes), com coortes, escolas e regiões: crise fiscal da Coroa 1,49 por soberano em 50 anos (1,47 em 100 anos), perto do teto de 1,5. Em 100 anos o motim sobe de 0,59 para 0,81 por soberano a cada 50 anos. A 1789 aparece em 44% das rodadas de 50 anos (máximo 2) e em 63% das de 100 anos (máximo 4, em uma semente).
+
+**Na 3c** (3 lotes de 100 sementes × 100 anos: 1000+, 5000+ e 9000+):
+
+| Medida | Alvo | Resultado |
+|---|---|---|
+| Crise bancária por país da Era 2, em 50 anos | 1–2,5 | 2,06 / 2,21 / 1,68 |
+| Parada súbita por soberano, em 50 anos | 0,1–0,6 | 0,12 / 0,16 / 0,14 |
+| Revolta da juventude por país da Era 2, em 50 anos | 0,2–1,2 | 0,19 / 0,32 / 0,30 |
+| Crise fiscal da Coroa por soberano, nos primeiros 50 anos | 0,3–1,5 | 1,45 / 1,49 / 1,56 |
+| Motim por soberano, nos primeiros 50 anos | < 1,0 | 0,94 / 0,94 / 1,03 (em 100 anos, 0,76 a cada 50) |
+| 1789 nas rodadas de 50 anos | ≥ 25%, máximo 3 | 45 / 35 / 39%, máximo 3 |
+| 1789 nas rodadas de 100 anos | — | 57 / 55 / 57%, máximo 4 |
+
+A crise fiscal segue encostada no teto, e o motim e a revolta juvenil saem um pouco do alvo em um lote cada. Num quarto lote (2000+), uma rodada teve 4 revoluções de 1789 em 50 anos, como na 3b com as mesmas sementes.
+
+O limiar de 1,7% da crise bancária foi calibrado com a IA usando o emprestador de última instância (`ia-minima.md`, regra 7). Com os 2,3% da primeira versão, só corrigir a IA baixava a crise bancária para 0,84 a 1,24 e a revolta juvenil para ~0,15.
+
+A parada súbita fica perto do piso e é rara sob o Padrão-Ouro (102 em 300 rodadas; a IA suspende o ouro em 56), porque só adota quem tem reserva de sobra. Nos primeiros 50 anos ela quase não aparece (0,03 a 0,05).

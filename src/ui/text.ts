@@ -21,6 +21,7 @@ export const COLONY: Record<ColonyType, string> = {
 export const CURRENCY: Record<Currency, string> = {
   MET: 'Metálica (MET)',
   BIM: 'Bimetálica (BIM)',
+  GOLD: 'Padrão-Ouro (GOLD)',
   METROPOLE: 'Moeda da metrópole',
   ESCAMBO: 'Escambo',
 };
@@ -116,6 +117,27 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger) => str
     options: ['Reprimir (falha se o exército for desleal)', 'Conceder autonomia (vale em 6 meses; as regiões retêm parte do imposto da terra)', 'Baixar o imposto da terra em 2 p.p. (regiões +0,15)'],
     locked: { 1: 'autonomia já concedida ou a caminho', 2: 'o imposto da terra já está abaixo de 2%' },
   },
+  bankingCrisis: {
+    name: 'Crise bancária',
+    cause: (t) => `O crédito está ${fmt(t.creditGap, 1)} p.p. do PIB acima da tendência, e o produto está ${signed(t.gap, 1)}% em relação ao normal: os depositantes correm aos bancos.`,
+    options: [
+      'Emprestar sem limite aos bancos solventes (dívida +2 p.p., crédito −8%)',
+      'Resgatar os bancos com o Tesouro (dívida +5 p.p., crédito −15%)',
+      'Deixar quebrar (crédito −20%, e o sistema bancário encolhe)',
+    ],
+    locked: { 0: 'exige o decreto Emprestador de última instância' },
+  },
+  suddenStop: {
+    name: 'Parada súbita',
+    cause: (t) => `Pressão cambial em ${fmt(t.pressure)} de 100, conta corrente de ${signed(t.ca, 1)}% do PIB e reservas de ${fmt(t.res, 1)}%: o crédito externo secou e o metal foge.`,
+    options: ['Defender a moeda com juro alto (crédito −10%, bancos sob estresse)', 'Suspender o Padrão-Ouro (credibilidade −0,10)', 'Tarifa de emergência (alfândega +3 p.p.)'],
+    locked: { 1: 'o país não está no Padrão-Ouro', 2: 'a alfândega já está em 38% ou mais' },
+  },
+  youthRevolt: {
+    name: 'Revolta da juventude',
+    cause: (t) => `Os jovens são ${pct(t.young)} dos adultos, e o desemprego na cidade chegou a ${pct(t.unemp)}.`,
+    options: ['Reprimir (Ψ sobe, e mais ainda se o exército for desleal)', 'Obras públicas (dívida +1,5 p.p., desemprego cai)', 'Auxílio e subsídio do pão (dívida +1 p.p.)'],
+  },
   revolution: {
     name: 'Revolução',
     cause: (t) => `Serviço da dívida em ${pct(t.svc)} da receita, privilégio ${n2(t.priv)}, Ψ ${n2(t.psi)} e exército desleal (${n2(t.fa)}): o Antigo Regime caiu. Privilégios e guildas foram abolidos.`,
@@ -168,6 +190,10 @@ export const INDICATOR: Record<Series, { label: string; value: (v: number) => st
   literacy: { label: 'Adultos que sabem ler', value: (v) => `${fmt(100 * v, 1)}%`, digits: 1, unit: 'p.p.' },
   tfr: { label: 'Filhos por mulher', value: (v) => fmt(v, 1), digits: 1, unit: '' },
   e0: { label: 'Expectativa de vida', value: (v) => `${fmt(v, 1)} anos`, digits: 1, unit: 'anos' },
+  unemp: { label: 'Desemprego na cidade', value: (v) => `${fmt(100 * v, 1)}%`, digits: 1, unit: 'p.p.' },
+  gini: { label: 'Desigualdade (Gini)', value: n2, digits: 2, unit: '' },
+  credit: { label: 'Crédito privado', value: (v) => `${fmt(v)}% do PIB`, digits: 0, unit: 'p.p. do PIB' },
+  reserves: { label: 'Reservas em metal', value: (v) => `${fmt(v, 1)}% do PIB`, digits: 1, unit: 'p.p. do PIB' },
 };
 
 /** Faixa de uma estimativa, sem a unidade (que já está no valor ao lado). */
@@ -200,6 +226,10 @@ export const DRIVER: Record<DriverKey, string> = {
   cohorts: 'Peso dos jovens na população',
   literacy: 'Alfabetização',
   trust: 'Lealdade dos grupos',
+  cycle: 'Ciclo: demanda acima ou abaixo do normal',
+  income: 'Alíquota do IR',
+  gold: 'Padrão-Ouro (comércio)',
+  finance: 'Pressão cambial e bancos',
   shock: 'Choques de crises e revoltas',
   other: 'Outros',
 };
@@ -230,6 +260,8 @@ export const TERM: Record<TermKey, string> = {
   regional: 'Minorias mais pobres que o núcleo',
   schools: 'Escola na língua da capital',
   autonomy: 'Autonomia regional',
+  income: 'IR sobre lucros e salários',
+  unemployment: 'Desemprego acima de 6%',
 };
 
 export const LEVER_HINT: Record<LeverId, string> = {
@@ -237,6 +269,7 @@ export const LEVER_HINT: Record<LeverId, string> = {
   tithe: 'Não entra no Tesouro. Baixar irrita a Igreja.',
   customs: 'Quanto mais alta, mais contrabando: a receita para de crescer perto de 40%.',
   excise: 'Subir irrita os trabalhadores urbanos.',
+  income: 'Cobra de fábricas, comércio e ofícios. Reduz a desigualdade, mas irrita o grande capital. Com Estado fraco, quase tudo é sonegado.',
   army: 'Baixar irrita as Forças Armadas. Com lealdade abaixo de 0,45, a repressão falha.',
   cadastre: 'Agrada a burocracia e melhora a arrecadação aos poucos. Acima de 0,40 de cadastro, a terra passa de 5%.',
   schools: 'Ensina primeiro os jovens: a média dos adultos leva décadas. Rende mais com capacidade estatal. Irrita um pouco as regiões.',
@@ -252,10 +285,13 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   taxPrivileged: 'Privilégio −0,40: a base do imposto sobre a terra cresce.',
   breadSubsidy: 'Agrada os trabalhadores urbanos, amortece a quebra de safra e reduz a fome.',
   patents: 'Conhecimento útil +0,03 ao ano (metade na Era 0).',
-  infantIndustry: 'Proteção +0,20. Até a indústria chegar a 22%, exige 2 p.p. a menos de retorno das máquinas, mas o salário real cai 5%.',
+  infantIndustry: 'Proteção +0,20. Até a indústria chegar a 22%, exige 2 p.p. a menos de retorno das máquinas, mas o salário real cai 5%. O banco de fomento fica: +30% do PIB em capital para investir.',
   promoteEnclosures: 'A terra comum vira propriedade 3× mais rápido: até 15% mais produção no campo e indústria até 20% mais rápida, mas salário 5% menor.',
   banEnclosures: 'Congela a terra cercada. A indústria avança 40% mais devagar.',
   autonomy: 'Lealdade das regiões sobe, mas elas retêm parte do imposto da terra. Não dá para voltar atrás.',
+  lolr: 'Na crise bancária, o banco central pode emprestar aos bancos solventes: a saída mais barata.',
+  adoptGold: 'Juro 1,5 p.p. menor e comércio 18% maior. Em troca, quando falta metal o juro sobe em dobro.',
+  leaveGold: 'Volta à moeda metálica. Credibilidade −0,10.',
 };
 
 /** Fatores da decolagem (engine/economy/industry.ts) e o que mexe em cada um. */
@@ -264,8 +300,9 @@ export const FACTOR: Record<Factor, { label: string; hint: string }> = {
   coal: { label: 'Carvão acessível', hint: 'Suba canais, estradas e prospecção no Tesouro.' },
   guilds: { label: 'Guildas fracas', hint: 'Abolir os privilégios das guildas tira 0,50.' },
   prot: { label: 'Propriedade segura', hint: 'Média de Legislativo, liberdades e capacidade do Estado. Consolidar a dívida dá Legislativo +0,20.' },
-  rate: { label: 'Juro baixo', hint: 'Cai com credibilidade, dívida consolidada e menos dívida.' },
+  rate: { label: 'Juro baixo', hint: 'Cai com credibilidade, dívida consolidada e menos dívida. Sobe com bancos em crise e falta de reservas.' },
   know: { label: 'Conhecimento útil', hint: 'Não muda o retorno, mas o ritmo. A lei de patentes acelera.' },
+  capital: { label: 'Capital para investir', hint: 'Crédito, riqueza mercantil e banco de fomento. Não muda o retorno, mas o ritmo.' },
 };
 
 /** Acontecimentos do país do jogador (e o pioneiro de cada era, de qualquer país) que viram aviso na tela, sem pausar. As crises já abrem um card. */

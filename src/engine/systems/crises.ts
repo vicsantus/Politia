@@ -10,6 +10,8 @@ import { aiChoose } from './ai.ts';
 import { shock } from './groups.ts';
 import { decree } from './policy.ts';
 import { psiShock } from './psi.ts';
+import { youthShare } from './society.ts';
+import { adjustDebt } from './state.ts';
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -41,7 +43,7 @@ function applyOption(s: GameState, c: Country, id: CrisisId, k: number) {
   if (o.loy) shock(c, o.loy);
   for (const [a, d] of Object.entries(o.axes ?? {}) as [keyof Axes, number][]) c.axes[a] = clip(c.axes[a] + d);
   if (o.psi) psiShock(c, o.psi);
-  if (o.debt) c.debtPct += o.debt;
+  if (o.debt) adjustDebt(c, o.debt);
   if (o.decree) decree(s, c, o.decree);
   if (o.bread) c.policy.subsidy = true;
   o.act?.(s, c);
@@ -62,6 +64,11 @@ export function resolveCrisis(s: GameState, option: number): boolean {
 /** Alta de θ em 12 meses que, com o salário parado há 3 anos, abre a agitação ludista (B2, image201). */
 const LUDDITE = 0.012;
 
+/** Pressão cambial (0–100) que abre a parada súbita (design: o limiar está cortado na imagem). */
+export const SUDDEN_STOP = 20;
+/** Queda do produto que, com o crédito 2 p.p. acima da tendência, quebra os bancos (design). */
+const SLUMP = 0.017;
+
 /** Mensal (fase 5): no máximo uma crise por país por vez, fora do cooldown. */
 export function checkCrises(s: GameState, c: Country, r: Rng) {
   const p = c.pol!, t = s.tickIndex, m = signals(c), f = c.fiscal;
@@ -71,8 +78,20 @@ export function checkCrises(s: GameState, c: Country, r: Rng) {
   const svc = m.fiscalStress / 100;
   // Acima de 80% a crise fiscal ignora o cooldown: sempre há saída (calote de emergência)
   if ((ready('crownFiscal') || svc > 0.8) && ((svc > 0.45 && c.phiCred < 0.4) || svc > 0.6)) return open('crownFiscal', { svc: 100 * svc, phi: c.phiCred });
+  // Doc 1 (Basileia III) e A2: crédito 10 p.p. acima da tendência, ou 2 p.p. com o produto caindo
+  const x = c.sfc, creditGap = x.credit - x.trend;
+  if (ready('bankingCrisis') && c.econ.bFin >= 0.25 && (creditGap >= 10 || (creditGap >= 2 && x.gap < -SLUMP)))
+    return open('bankingCrisis', { creditGap, gap: 100 * x.gap });
+  // A2 (image384): pressão cambial, ou reservas 35% menores em 2 trimestres com déficit externo
+  // É súbita: só reabre depois de a pressão ceder por 12 meses
+  if (m.pressure > SUDDEN_STOP && !ready('suddenStop')) p.cooldown.suddenStop = Math.max(p.cooldown.suddenStop!, t + 12);
+  if (ready('suddenStop') && (m.pressure > SUDDEN_STOP || (x.ca < -1 && x.res < 0.65 * x.prev[0])))
+    return open('suddenStop', { pressure: m.pressure, ca: x.ca, res: x.res });
   const rho = s.world.global.globalMetallicRatio;
   if (ready('gresham') && c.currency === 'BIM' && Math.abs(rho - f.legalRatio) > 0.5) return open('gresham', { mkt: rho, legal: f.legalRatio });
+  // Doc 3 §1: jovens em 25% dos adultos, sem trabalho e na cidade
+  const young = youthShare(c);
+  if (ready('youthRevolt') && c.demo.urban >= 0.15 && young >= 0.25 && m.unemployment >= 15) return open('youthRevolt', { young: 100 * young, unemp: m.unemployment });
   if (ready('riot') && p.psi.v > 0.6) return open('riot', { psi: p.psi.v, mass: p.psi.mass, elite: p.psi.elite, state: p.psi.state });
   if (ready('regional') && c.soc.minority >= MINORITY && p.groups.GER.loy < SABOTAGE) return open('regional', { minority: 100 * c.soc.minority, loy: p.groups.GER.loy });
   if (s.month !== 1) return;

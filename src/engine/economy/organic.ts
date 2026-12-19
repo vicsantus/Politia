@@ -30,7 +30,10 @@ export const NO_INDUSTRY = { theta: 0, aInd: 4500, yInd: 0, canals: 0, ga: 0, ga
 export const THETA2 = 0.22;
 export const nascent = (c: Country) => c.econ.infant && c.econ.theta < THETA2;
 
-export const gdp = (c: Country) => c.econ.yAgr + c.econ.yMan + c.econ.yMerc + c.econ.yInd;
+/** PIB com a demanda no normal. As parcelas setoriais somam 100% deste, não do efetivo. */
+export const potentialGdp = (c: Country) => c.econ.yAgr + c.econ.yMan + c.econ.yMerc + c.econ.yInd;
+/** PIB efetivo: o potencial movido pelo hiato (sfc.ts). O gerador ainda não tem `sfc`. */
+export const gdp = (c: Country) => potentialGdp(c) * (1 + (c.sfc?.gap ?? 0));
 const rMerc = (c: Country, coastal: boolean) => 0.08 * (1 + (coastal ? 0.3 * c.econ.merc : 0));
 
 /** Com subsídio do pão a quebra de safra pesa metade no salário real. */
@@ -38,10 +41,14 @@ const harvestPull = (c: Country) => (c.policy.subsidy && c.econ.harvest < 1 ? Ma
 /** Salário sem o choque de safra do ano. */
 export const wageBase = (c: Country) => c.wageRatio / harvestPull(c);
 
-/** Recalcula produção, PIB/cap e salário a partir dos estoques. Reajusta a dívida/PIB ao novo PIB. */
-export function output(c: Country, coastal: boolean) {
+/** Estoques guardados em % do PIB. */
+const STOCKS = ['cash', 'res', 'ext', 'credit', 'trend'] as const;
+
+/** Recalcula produção, PIB/cap e salário a partir dos estoques. É o único ponto que reajusta ao novo PIB o que é medido em % dele. */
+export function output(c: Country, coastal: boolean, gap?: number) {
   const e = c.econ;
   const before = gdp(c);
+  if (gap !== undefined) c.sfc.gap = gap;
   // A indústria tira gente do campo e dos ofícios por igual: lAgr + lMan + lInd = pop.
   // A ordem dos parênteses mantém o resultado idêntico ao da Era 0 com θ = 0 e ga = ga0.
   const la0 = c.pop * e.agrLabor, la = la0 * (1 - e.theta);
@@ -53,7 +60,10 @@ export function output(c: Country, coastal: boolean) {
   e.yInd = e.theta * c.pop * e.aInd;
   const y = gdp(c);
   c.gdpPerCap = y / c.pop;
-  if (before > 0) c.debtPct *= before / y;
+  if (before > 0) {
+    c.debtPct *= before / y;
+    if (c.sfc) for (const k of STOCKS) c.sfc[k] *= before / y;
+  }
   // Salário = produto marginal agrário; a tarifa da indústria nascente encarece o consumo em 5%. Quem perde a terra comum
   // não fica com o ganho do cercamento: a renda vai para o dono, e o salário cai até 5%
   c.wageRatio = ((e.kappa * (1 - ALPHA) * trend * harvestPull(c)) / la / BARE) * (nascent(c) ? 0.95 : 1) * ((1 - 0.05 * e.enclosure) / (1 + 0.15 * e.enclosure));

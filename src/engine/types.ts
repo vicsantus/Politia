@@ -4,11 +4,12 @@
 // v5: histórico e fechamentos trimestrais do país do jogador (Fase 2c)
 // v6: decolagem industrial e eras por país (Fase 3a)
 // v7: coortes, escola, cidades, povos e GER (Fase 3b)
-export const SCHEMA_VERSION = 7;
+// v8: crédito, desemprego, conta externa, reservas e Padrão-Ouro (Fase 3c)
+export const SCHEMA_VERSION = 8;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
-export type Currency = 'MET' | 'BIM' | 'METROPOLE' | 'ESCAMBO';
+export type Currency = 'MET' | 'BIM' | 'GOLD' | 'METROPOLE' | 'ESCAMBO';
 /** 0 temperado, 1 subtropical, 2 tropical */
 export type Biome = 0 | 1 | 2;
 
@@ -31,15 +32,15 @@ export interface Province {
   urb: number; // fração urbana 0–1, refeita em janeiro
 }
 
-/** Instrumentos fiscais da Era 0 (A1). O dízimo vai para a Igreja, não para o Tesouro. */
-export type Tax = 'land' | 'tithe' | 'customs' | 'excise';
+/** Instrumentos fiscais das Eras 0 a 2 (A1). O dízimo vai para a Igreja, não para o Tesouro; `income` é o IR cedular. */
+export type Tax = 'land' | 'tithe' | 'customs' | 'excise' | 'income';
 /** Alavancas −/+ (alíquotas e gastos, em p.p. do PIB ou da base). */
 export type LeverId = Tax | 'army' | 'cadastre' | 'canals' | 'schools';
-export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry' | 'promoteEnclosures' | 'banEnclosures' | 'autonomy';
+export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry' | 'promoteEnclosures' | 'banEnclosures' | 'autonomy' | 'lolr' | 'adoptGold' | 'leaveGold';
 
 /** 8 grupos de interesse (doc 2 §2, doc 9 B3). O GER (regiões) pesa 0 sem minorias. */
 export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE' | 'GER';
-export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'revolution' | 'bonaparte';
+export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'revolution' | 'bonaparte';
 
 /** Líder (doc 9 A6). Os outros traços entram quando alguém os ler (Fases 4 e 5). */
 export interface Leader {
@@ -74,7 +75,7 @@ export interface GameEvent { t: number; c: number; kind: EventKind; decree?: Dec
 /** Vetor contínuo de 9 eixos (doc 2, Tabela B3.1), todos 0–1. */
 export interface Axes { pol: number; lib: number; leg: number; pers: number; mil: number; part: number; cler: number; olig: number; her: number }
 
-/** Tabela A3.1 na partida; depois movidos por society.ts (o Gini, até a 3c, só desce com o teto da IPF). */
+/** Tabela A3.1 na partida; depois movidos por society.ts e classes.ts (Gini). */
 export interface Demo { urban: number; literacy: number; tfr: number; e0: number; gini: number }
 
 /** Coortes, escola, cidades e povos (doc 3). Calibrado para nascer em equilíbrio: docs/pesquisa/equacoes/sociedade-3b.md. */
@@ -91,6 +92,24 @@ export interface Society {
   rq: number; // polarização étnica (image13)
   ineq: number; // quanto a renda das minorias fica abaixo da do núcleo, 0–1
   autonomy: boolean;
+  g0: number; // parte do Gini que não vem de salário, indústria, cercamento, IR nem privilégio
+}
+
+/** Crédito, demanda e setor externo (doc 1 + A2), em % do PIB. Tudo 0 fora dos soberanos: docs/pesquisa/equacoes/sfc-3c.md. */
+export interface Sfc {
+  gap: number; // hiato do produto, fração do potencial
+  norm: number; // demanda normal
+  credit: number;
+  trend: number; // tendência do crédito
+  stress: number; // estresse bancário
+  cash: number; // caixa do Tesouro
+  res: number; // reservas metálicas
+  prev: [number, number]; // reservas nos 2 fechamentos anteriores, do mais antigo ao último
+  ext: number; // dívida externa líquida; negativa em quem empresta
+  nx: number; // saldo comercial
+  ca: number; // conta corrente
+  u: number; // desemprego aberto na cidade, 0–0,45
+  lolr: boolean; // emprestador de última instância
 }
 
 /** Economia orgânica (B1). Y em milhões de US$ PPC 2021 por ano. */
@@ -173,6 +192,7 @@ export interface Country {
   axes: Axes;
   demo: Demo;
   soc: Society;
+  sfc: Sfc;
   econ: Econ;
   fiscal: Fiscal;
   classes: { pi: number[]; z: number[] }; // C1–C4 (A3) e limiares z1–z3

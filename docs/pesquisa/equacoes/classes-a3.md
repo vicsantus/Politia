@@ -65,5 +65,15 @@ A diagonal fecha a linha em 1. Nos testes do doc, $\lambda_{\text{mob}} = 0{,}15
 | $s_C$ em 1771 | 0,80 | Cortado na imagem; a faixa é 0,50–0,88, com 0,68 em 1950 e 0,65 hoje |
 | Gini inicial | faixa da A3.1 por tipo, cortada pela IPF | Anexo 2: "sorteia Gini sob a restrição IPF" |
 | $\boldsymbol\pi$ inicial | $\boldsymbol\pi^*$ | Estado nasce no alvo |
-| Gini na Fase 2 | fixo, só recortado pela IPF quando $y$ muda | A dinâmica do Gini entra com o SFC (Fase 3c) |
+| Gini desde a 3c | $G$ anda 8% ao ano rumo a $G^*$ (abaixo), entre 0,22 e o teto da IPF. O teto é conferido a cada trimestre | Na Fase 2 era fixo |
 | Urbanização, alfabetização, TFR, e0 | nascem na faixa da A3.1 e mudam com coortes, escola e migração (`sociedade-3b.md`) | A TFR inicial sai da faixa pelo crescimento populacional que o B1 pede, e não por sorteio |
+
+## Gini dinâmico (3c, design)
+
+$$G^* = g_0 - 0{,}08\,\ln\frac{w}{y} + 0{,}04\,\theta + 0{,}04\,Enc - 0{,}004\,\tau_{\text{IR}} + 0{,}05\,Priv_{\text{est}} + 0{,}08\,u$$
+
+- $w$ é o salário e $y$ o PIB per capita, os dois sem a safra do ano, e $y$ também sem o hiato: quando o salário fica para trás do produto, a desigualdade sobe (pausa de Engels). Com o PIB efetivo no lugar, recessão e fome baixavam o Gini.
+- $u$ é o desemprego urbano (`sfc-3c.md`): a recessão sobe a desigualdade por ele.
+- $Enc$ é a terra cercada (`sociedade-3b.md`) e $\tau_{\text{IR}}$ a alíquota do IR em % (`fiscal-a1.md`): 10% de IR baixam a meta em 0,04.
+- $g_0$ (`soc.g0`) é calibrado para o país nascer na própria meta, como `kappa`.
+- Em 100 anos, o Gini sobe 0,058 nos países industriais e cai 0,014 nos agrários.

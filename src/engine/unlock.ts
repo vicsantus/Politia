@@ -34,6 +34,11 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       need(f, c.demo.urban >= 0.1, 'urbanização ≥ 10%');
       need(f, c.fiscal.lAdm >= 0.35, 'legibilidade administrativa ≥ 0,35');
       break;
+    case 'income':
+      need(f, c.era >= 1, 'Era 1 (mecanização)');
+      need(f, c.cest > 0.45, 'capacidade estatal > 0,45');
+      need(f, c.demo.literacy > 0.3, 'alfabetização > 30%');
+      break;
     case 'army':
       break;
     case 'consolidateDebt':
@@ -84,6 +89,22 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
     case 'autonomy':
       need(f, !c.soc.autonomy, 'ainda não concedida');
       need(f, c.soc.minority >= MINORITY, 'minorias com 10% da população');
+      break;
+    case 'lolr':
+      need(f, !c.sfc.lolr, 'ainda não criado');
+      need(f, c.era >= 2, 'Era 2 (vapor e ferrovias)');
+      need(f, c.centralBank, 'banco central');
+      need(f, c.econ.bFin > 0.5, 'profundidade bancária > 0,50');
+      break;
+    case 'adoptGold':
+      need(f, c.currency !== 'GOLD', 'ainda fora do Padrão-Ouro');
+      need(f, c.era >= 1, 'Era 1 (mecanização)');
+      need(f, c.centralBank, 'banco central');
+      need(f, c.sfc.res >= 8, 'reservas ≥ 8% do PIB');
+      need(f, c.fiscal.lastDefault < 0 || s.year - c.fiscal.lastDefault >= 10, '10 anos sem calote');
+      break;
+    case 'leaveGold':
+      need(f, c.currency === 'GOLD', 'Padrão-Ouro em vigor');
       break;
   }
   return { ok: f.length === 0, falta: f };
