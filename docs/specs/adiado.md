@@ -59,6 +59,12 @@ A 4a trouxe integridade, valores por coorte, coesão, confiança, crime, censura
 |---|---|---|
 | Fechar portos, atraso militar de quem não se industrializa, retaliação a tarifas | Fase 5 | NÃO implementado |
 
+## Doc 9 B1 — Bancos centrais
+
+| Item | Vai para | Situação |
+|---|---|---|
+| Difusão dos bancos centrais depois de 1870. Sem banco central, a meta de profundidade bancária (`yearFiscal`, em `state.ts`) fica abaixo do 0,40 exigido para fundá-lo, e a difusão para em cerca de 20% dos soberanos em 1870 | Fase 5, antes dos marcos de 1900 e 1913 do D1 | NÃO implementado |
+
 ## Isenções transitórias do D1
 
 Em 1850 e 1870, a regra é no máximo **1 indicador fora entre 9**, e não 2 entre 10 (`src/engine/d1.ts`). A 4b tirou a isenção de `democracy`.

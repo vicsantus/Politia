@@ -49,7 +49,7 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
    - Só concede autonomia como resposta à revolta regional.
 
 10. **Moeda e crédito (3c, `sfc-3c.md`).** Em janeiro, depois da regra 9:
-   - com o IR destravado, abaixo de 5%, alfândega acima de 10% e GC acima de 0,45, troca 1 p.p. de alfândega por 1 p.p. de IR por ano. O IR também entra na escolha de tributo da regra 3;
+   - com o IR destravado, abaixo de 5%, alfândega acima de 10% e GC acima de 0,45, troca 1 p.p. de alfândega por 1 p.p. de IR por ano. O IR também entra na escolha de tributo da regra 3. Para a regra 2 não desfazer a troca, o alvo da alfândega passa a ser min(alvo, max(10%, alvo − IR)); o `policy.target` guardado não muda, porque o contrabando e o setor externo leem o valor inicial;
    - cria o emprestador de última instância com chance de 30% por ano, e adota o Padrão-Ouro com 15%, quando destravam. Só suspende o ouro como resposta à parada súbita;
    - não corta imposto quando o caixa do Tesouro enche. Testado: o D1 de 1870 caía para 57–63%.
 

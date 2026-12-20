@@ -128,9 +128,11 @@ A tela calcula veto e vontade pelas estimativas do governo (`observed.ts`), nunc
 
 | Medida | 1000+ × 100 | 5000+ × 50 | 9000+ × 50 |
 |---|---|---|---|
-| D1 1771/1800/1820/1850/1870 (%) | 100/91/94/87/83 | 100/98/92/86/98 | 100/98/94/88/92 |
-| Rodadas com 1789 (máximo) | 68% (4) | 70% (2) | 66% (4) |
-| Rodadas com onda revolucionária | 27% | 32% | 24% |
-| Juntas militares | 117 | 58 | 63 |
+| D1 1771/1800/1820/1850/1870 (%) | 100/93/97/96/95 | 100/98/98/96/100 | 100/98/96/98/96 |
+| Rodadas com 1789 (máximo) | 67% (3) | 70% (2) | 66% (4) |
+| Rodadas com onda revolucionária | 26% | 30% | 28% |
+| Juntas militares | 98 | 58 | 67 |
 
-Em 1870, a democracia está em 0 / 15 / 30% dos soberanos (p10 / mediana / p90, lote 1000+; faixa do D1: 8 a 30%). No lote de 20 sementes com 200 anos, o D1 de 1870 ficou em 75% (15 de 20).
+Em 1870, a democracia está em 5 / 15 / 25% dos soberanos (p10 / mediana / p90, lote 1000+; faixa do D1: 8 a 30%). No lote de 20 sementes com 200 anos, o D1 de 1870 ficou em 100%.
+
+Medidas depois da correção da troca de Peel na IA (`docs/fase4/b/plano-correcao2.md`). Antes dela, o D1 de 1850 e 1870 ficava em 87/83, 86/98 e 88/92%: a alfândega voltava ao alvo e a receita dos países ricos passava do teto.

@@ -41,9 +41,11 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
     if (room.length) move(room.reduce((a, b) => (gain(b) > gain(a) ? b : a)), 1);
     else if (g.FA.loy >= FA_CRIT && rates.army > FISCAL_START[c.archetype].army[0]) move('army', -1);
   } else {
-    // 1–2. Rumo ao alvo, 1 passo por ano; só desce com folga fiscal
-    for (const k of ['land', 'tithe', 'customs', 'excise', 'army'] as LeverId[])
-      if (rates[k] < T[k] || (rates[k] > T[k] && svc < 0.25 && deficit < 0)) move(k, Math.sign(T[k] - rates[k]));
+    // 1–2. Rumo ao alvo, 1 passo por ano; só desce com folga fiscal. O alvo da alfândega desconta o IR que a substituiu (regra 10)
+    for (const k of ['land', 'tithe', 'customs', 'excise', 'army'] as LeverId[]) {
+      const goal = k === 'customs' ? Math.min(T.customs, Math.max(10, T.customs - rates.income)) : T[k];
+      if (rates[k] < goal || (rates[k] > goal && svc < 0.25 && deficit < 0)) move(k, Math.sign(goal - rates[k]));
+    }
     // Superávit folgado vira exército (design: sem guerra até a Fase 5, o Tesouro não acumula sem fim)
     if (svc < 0.1 && deficit < -1 && rates.army < FISCAL_START[c.archetype].army[1]) move('army', 1);
   }

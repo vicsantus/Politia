@@ -9,7 +9,7 @@ import { eventHook } from '../src/engine/events.ts';
 import { explain, SERIES } from '../src/engine/explain.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { deserialize, migrate, serialize } from '../src/engine/save.ts';
-import { aiChoose } from '../src/engine/systems/ai.ts';
+import { aiChoose, aiYear } from '../src/engine/systems/ai.ts';
 import { giniCap, initGini, yearClasses } from '../src/engine/systems/classes.ts';
 import { checkCrises, optionOk, resolveCrisis } from '../src/engine/systems/crises.ts';
 import { target } from '../src/engine/systems/groups.ts';
@@ -287,6 +287,22 @@ describe('IR, última instância e Padrão-Ouro', () => {
     expect((['income', 'lolr', 'adoptGold'] as const).map((k) => available(s, c, k).ok)).toEqual([true, true, true]);
     c.fiscal.lastDefault = s.year - 5;
     expect(available(s, c, 'adoptGold').falta).toEqual(['10 anos sem calote']);
+  });
+
+  it('a troca de Peel avança 1 p.p. por ano, e a regra do alvo não a desfaz nem sobe quem parte abaixo de 10%', () => {
+    const peel = (t0: number) => {
+      const s = newGame1771(10), c = modern(find(s));
+      c.policy.rates.customs = c.policy.target.customs = t0;
+      return Array.from({ length: 7 }, () => {
+        Object.assign(c.fiscal.spending, { debt: 0, army: 0, court: 0 }); // folga fiscal
+        for (const g of Object.values(c.pol!.groups)) g.loy = 0.6;
+        aiYear(s, c, mulberry32(1));
+        expect(c.policy.target.customs).toBe(t0);
+        return [c.policy.rates.income, c.policy.rates.customs];
+      });
+    };
+    expect(peel(20)).toEqual([[1, 19], [2, 18], [3, 17], [4, 16], [5, 15], [5, 15], [5, 15]]);
+    expect(peel(8)).toEqual(Array(7).fill([0, 8]));
   });
 
   it('o IR arrecada e irrita o grande capital; o teto é 15%', () => {
