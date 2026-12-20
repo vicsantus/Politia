@@ -128,3 +128,32 @@ Pesos e o piso de 5% do déficit são do doc. $K_{\text{open}}$ é 1 no Padrão-
 | 200 anos, 20 sementes | sem `NaN` | nenhum; reservas ≤ 68% e dívida externa ≤ 19% do PIB |
 
 As crises financeiras estão em `crises-era0.md`.
+
+# Economia planificada (modo `PLAN`, Fase 4c)
+
+Doc 9 C3 (Tabela C3.1) e doc 8. Código em `src/engine/economy/plan.ts`. O decreto exige Era 4, Comunismo Leninista no poder e $C_{\text{est}} > 0{,}45$. Como o motor para na Era 2 até as Fases 6 e 8, **não se alcança jogando**: os testes forçam o estado.
+
+## Produção
+
+$$Y_{\text{ind}} = Y_0\,A\,\Big[0{,}35\,(K/K_0)^\rho + 0{,}65\,(L/L_0)^\rho\Big]^{1/\rho}, \qquad \rho = \frac{\sigma - 1}{\sigma}$$
+
+A CES é normalizada no dia da entrada: $K = K_0 = 2\,Y^*$, $L_0 = \theta\,Pop$, $A = 1$. O produto de entrada é o do mercado. $\sigma = 0{,}35$ (doc: 0,30 a 0,40): capital sozinho rende cada vez menos.
+
+Com a reserva $f = \text{clip}\big(\min(agr\,(1 - \theta);\ 2{,}5\,(0{,}55 - \theta))/0{,}25\big)$:
+
+- $\dot\theta = 0{,}015\,f$ por ano;
+- $\dot A/A = \text{clip}_{[-0{,}8\%;\ 3\%]}\big(2{,}8\%\,f - 1{,}5\%\,(k - 1{,}15)_+\,0{,}35/\sigma\big)$, com $k$ = K/Y relativo ao da entrada;
+- $\dot K = 0{,}32\,Y^* - 0{,}05\,K$.
+
+## Orçamento e crédito
+
+- Excedente das estatais: completa a receita até $(45 + 15\,C_{\text{est}})\%$ do PIB (doc: 45 a 60%), × $\text{clip}_{[0{,}65;\ 1]}(1 - 0{,}22\,(k - 1{,}4)_+)$.
+- Investimento do plano: $0{,}94 + 0{,}06\,(k - 1{,}5)_+$ do excedente.
+- Comércio exterior pela metade, meta do Gini −0,10, sem bolha de crédito nem crise bancária.
+
+## Entrada e saída
+
+Tudo muda de uma vez e o PIB não salta: refaz-se a produção, depois a arrecadação, depois o histórico de receita (senão a entrada abriria uma revolta fiscal) e, por fim, a demanda normal, para o hiato ficar onde estava. A entrada suspende o Padrão-Ouro. Na saída, a produtividade da indústria é a que dá o mesmo produto.
+
+**Medido** (estado forçado, entrada com θ de 15%): θ de 0,15 para 0,45 e renda 50% maior em 20 anos. A produtividade para perto do 25º ano e cai 0,8% ao ano dali em diante, com o K/Y acima de 4.
+

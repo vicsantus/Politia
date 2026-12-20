@@ -6,12 +6,14 @@ import { D1_BANDS, indicators, outOfBand, passes, type Indicator } from '../src/
 import { gdp } from '../src/engine/economy/organic.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
+import { IDEOLOGIES } from '../src/engine/content/skills.ts';
 import { GROUPS } from '../src/engine/systems/groups.ts';
 import { rowOf } from '../src/engine/systems/leaders.ts';
+import { ideoStatus } from '../src/engine/systems/ideology.ts';
 import { leaderTitle, regimeLabel } from '../src/engine/systems/regime.ts';
 import { affPol, informal } from '../src/engine/systems/society.ts';
 import { inTrap, treasury } from '../src/engine/systems/state.ts';
-import { MINORITY } from '../src/engine/unlock.ts';
+import { isDemocracy, MINORITY } from '../src/engine/unlock.ts';
 import { serialize } from '../src/engine/save.ts';
 import { step } from '../src/engine/tick.ts';
 import type { GameState } from '../src/engine/types.ts';
@@ -53,9 +55,11 @@ const soc = { rows: {} as Record<string, { tfr: number[]; e0: number[]; literacy
 // Crédito e setor externo (3c): retratos por ano-marco, fechamento do mundo e exposição da Era 2 às crises financeiras
 const fin = { marks: {} as Record<number, Record<string, number[]>>, world: 0, years2: 0, crises2: {} as Record<string, number>, gini: { industrial: [] as number[], agrarian: [] as number[] } };
 // Instituições (4a): retratos por ano-marco, guerras civis e meses de soberano com receita 0
-const inst = { marks: {} as Record<number, Record<string, number[]>>, wars: 0, chained: 0, warEnd: new Map<number, number>(), noRevenue: 0 };
+const inst = { marks: {} as Record<number, Record<string, number[]>>, wars: 0, chained: 0, farming72: 0, warEnd: new Map<number, number>(), noRevenue: 0 };
 // Regimes (4b): rótulos e títulos no fim, meses de junta, e o rótulo do mês anterior de cada país (a saída conta para o regime em que o líder governava)
-const reg = { mismatch: 0, kings: 0, waves: [] as number[], juntas: 0, failed: 0, military: 0, labels: {} as Record<string, number>, titles: {} as Record<string, number>, start: {} as Record<string, number> };
+const reg = { mismatch: 0, kings: 0, waves: [] as number[], juntas: 0, failed: 0, autogolpeFalls: 0, military: 0, labels: {} as Record<string, number>, titles: {} as Record<string, number>, start: {} as Record<string, number> };
+// Ideologias (4c): por ano-marco, % dos soberanos em que cada família disputa o poder, só aparece ou governa; e países em PLAN
+const ideo = { marks: {} as Record<number, { n: number; plans: number; active: Record<string, number>; emergent: Record<string, number>; ruling: Record<string, number> }>, reach: {} as Record<string, number> };
 const CONST = 'Monarquia Constitucional', last = new Map<number, { regime: string; since: number }>();
 let counting = false;
 eventHook.on = (e, s) => {
@@ -69,6 +73,7 @@ eventHook.on = (e, s) => {
     inc(pol.crises, e.crisis!);
     if (s.world.countries[e.c].era >= 2) inc(fin.crises2, e.crisis!);
     inc(pol.options, `${e.crisis}#${e.option}`);
+    if (e.crisis === 'autogolpe' && e.option === 0) reg.autogolpeFalls += +!isDemocracy(s.world.countries[e.c]);
     if (e.crisis === 'ethnicCivilWar' && e.option === 0) {
       inst.wars++;
       if (e.t - (inst.warEnd.get(e.c) ?? -Infinity) <= 24) inst.chained++;
@@ -114,6 +119,7 @@ for (let k = 0; k < seeds; k++) {
         add('goldPct', c.currency === 'GOLD' ? 100 : 0), add('incomeTaxPct', c.policy.rates.income > 0 ? 100 : 0), add('lolrPct', c.sfc.lolr ? 100 : 0);
       }
     }
+    if (s.year === 1773) inst.farming72 += sov.filter((c) => c.fiscal.taxFarming).length;
     if (MARKS.includes(s.year)) {
       const row = (inst.marks[s.year] ??= {}), add = (k: string, v: number) => (row[k] ??= []).push(100 * v);
       for (const c of sov) {
@@ -121,6 +127,15 @@ for (let k = 0; k < seeds; k++) {
         add('sec', c.soc.sec[2]), add('evi', c.soc.evi[2]), add('censorship', c.policy.rates.censorship / 100);
         add('trapPct', +inTrap(c)), add('farmingPct', +c.fiscal.taxFarming), add('serfdomPct', +c.econ.serfdom), add('civilServicePct', +c.fiscal.civilService);
       }
+    }
+    if (MARKS.includes(s.year)) {
+      const row = (ideo.marks[s.year] ??= { n: 0, plans: 0, active: {}, emergent: {}, ruling: {} });
+      const inc = (o: Record<string, number>, k: string) => (o[k] = (o[k] ?? 0) + 1);
+      for (const c of sov) {
+        row.n++, (row.plans += +!!c.econ.plan), inc(row.ruling, c.pol!.leader.ideology);
+        for (const m of IDEOLOGIES) if (ideoStatus(c, m) !== 'latent') inc(row[ideoStatus(c, m) as 'active' | 'emergent'], m);
+      }
+      if (s.year === 1870) for (const m of IDEOLOGIES) if (sov.some((c) => ideoStatus(c, m) === 'active')) inc(ideo.reach, m);
     }
     if (MARKS.includes(s.year)) for (const c of s.world.countries) if (c.pol) (pol.psi[s.year] ??= []).push(c.pol.psi.v);
     if (s.year === 1771)
@@ -235,6 +250,7 @@ const finance = {
 const institutions = {
   noRevenueMonths: inst.noRevenue,
   civilWars: inst.wars,
+  farming1772: +((100 * inst.farming72) / Math.max(1, pol.sovereigns)).toFixed(1), // % ainda com arrendamento fiscal no fim de 1772
   civilWarsWithin24m: inst.chained, // recomeçaram até 24 meses depois do fim da anterior
   // × 100; sec e evi são da coorte de 25 a 44 anos
   marks: Object.fromEntries(Object.entries(inst.marks).map(([y, row]) => [y, Object.fromEntries(Object.entries(row).map(([k, xs]) => [k, k.endsWith('Pct') ? mean(xs) : fmt(xs)]))])),
@@ -245,10 +261,17 @@ const regime4b = {
   waves: { total: reg.waves.reduce((x, y) => x + y, 0), runsWithOne: +(reg.waves.filter((x) => x).length / seeds).toFixed(2) },
   juntas: reg.juntas,
   coupsFailed: reg.failed,
+  autogolpeFalls: reg.autogolpeFalls, // democracias derrubadas por quem foi eleito
   militaryMonthsPct: +((100 * reg.military) / (pol.sovereigns * years * 12)).toFixed(1),
   titlesAtStart: reg.start,
   titlesAtEnd: reg.titles,
   labelsAtEnd: reg.labels,
 };
-console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, regime4b: flag('verbose') ? regime4b : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
+const share = (o: Record<string, number>, n: number) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, +((100 * v) / n).toFixed(1)]));
+const ideology4c = {
+  // % das rodadas com a família ativa em algum país em 1870
+  runsActive1870: share(ideo.reach, seeds),
+  marks: Object.fromEntries(Object.entries(ideo.marks).map(([y, m]) => [y, { plans: m.plans, activePct: share(m.active, m.n), emergentPct: share(m.emergent, m.n), rulingPct: share(m.ruling, m.n) }])),
+};
+console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, regime4b: flag('verbose') ? regime4b : undefined, ideology4c: flag('verbose') ? ideology4c : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
 process.exit(failed ? 1 : 0);

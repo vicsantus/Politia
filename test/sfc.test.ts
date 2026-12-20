@@ -511,7 +511,7 @@ describe('save v7 → v10', () => {
       step(s, []);
     }
     const v7: any = { ...stripSfc(JSON.parse(serialize(s))), schemaVersion: 7 }, m = migrate(structuredClone(v7));
-    expect(m.schemaVersion).toBe(10);
+    expect(m.schemaVersion).toBe(11);
     m.world.countries.forEach((c, i) => {
       const o = v7.world.countries[i];
       expect([c.gdpPerCap, c.wageRatio, c.debtPct, c.demo.gini, c.pol?.psi]).toEqual([o.gdpPerCap, o.wageRatio, o.debtPct, o.demo.gini, o.pol?.psi ?? undefined]);

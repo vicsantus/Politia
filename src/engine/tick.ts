@@ -8,10 +8,12 @@ import { aiYear } from './systems/ai.ts';
 import { capGini, yearClasses } from './systems/classes.ts';
 import { checkCrises, resolveCrisis, yearCompany } from './systems/crises.ts';
 import { monthGroups, weigh } from './systems/groups.ts';
+import { banIdeology, yearIdeologies } from './systems/ideology.ts';
 import { monthLeader, tfpEffect, yearLeader } from './systems/leaders.ts';
 import { decree, enactDue, setLever } from './systems/policy.ts';
 import { updatePsi } from './systems/psi.ts';
 import { checkRegime, syncRegime } from './systems/regime.ts';
+import { buySkill, skillMods, yearSkills } from './systems/skills.ts';
 import { quarterCities, socialTfp, yearRegions, yearSociety } from './systems/society.ts';
 import { yearFiscal } from './systems/state.ts';
 import type { GameState } from './types.ts';
@@ -28,6 +30,12 @@ function apply(s: GameState, cmd: Command) {
       return;
     case 'decree':
       decree(s, c, cmd.id, cmd.negotiate);
+      return;
+    case 'buySkill':
+      buySkill(s, c, cmd.id);
+      return;
+    case 'banIdeology':
+      banIdeology(s, c, cmd.id);
       return;
   }
 }
@@ -60,7 +68,7 @@ export function step(s: GameState, cmds: Command[]) {
   g.globalMetallicRatio += 0.01 * (15.5 - g.globalMetallicRatio) + 0.05 * normal(r); // ρ_mkt (economia-era0.md)
   if (jan)
     for (const c of countries) {
-      if (c.pol) applyTfp(c, tfpEffect(c) + socialTfp(c)); // competência do líder (A6) e capital social (4a) antes de recalcular o produto
+      if (c.pol) applyTfp(c, tfpEffect(c) + socialTfp(c) + skillMods(c).tfp); // competência do líder (A6), capital social (4a) e habilidades, antes de recalcular o produto
       yearSociety(c, provinces, yearEconomy(c, coastal(c), r));
       output(c, coastal(c)); // a mão de obra mudou
     }
@@ -87,9 +95,11 @@ export function step(s: GameState, cmds: Command[]) {
       yearClasses(c, g.yFrontier);
     }
   }
-  // 4. Grupos: pesos no ano, lealdade no mês, Ψ no trimestre
+  // 4. Ideologias e pontos no ano; grupos: pesos no ano, lealdade no mês, Ψ no trimestre
+  if (jan) yearIdeologies(s);
   for (const c of sov) {
     if (jan) {
+      yearSkills(c);
       weigh(s, c);
       yearLeader(c, r);
       yearCompany(s, c);

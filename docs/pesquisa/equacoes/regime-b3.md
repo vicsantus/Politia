@@ -84,13 +84,15 @@ O rótulo do regime passa a sair dos 9 eixos. Tudo que não cita o doc é **desi
 11. Leg ≥ 0,35 → República Censitária.
 12. Pol ≥ 0,2 → Autocracia Eleitoral; senão Ditadura Personalista.
 
-O título do governante sai do rótulo por tabela. "Imperador" é a única exceção: Império Patrimonial, Bonapartista, império colonial com Lib < 0,35, ou população de 30 milhões ou mais com minorias em 30% ou mais. São 25% a 55% dos reis hereditários de 1771.
+O título do governante sai do rótulo por tabela. Desde a 4c, o Estado de Partido Único leninista tem um "Secretário-Geral". A outra exceção é "Imperador": Império Patrimonial, Bonapartista, império colonial com Lib < 0,35, ou população de 30 milhões ou mais com minorias em 30% ou mais. São 25% a 55% dos reis hereditários de 1771.
 
 **A Monarquia Constitucional troca o primeiro-ministro, não o rei.** Quando uma coroa entra ou sai dela, o governante muda.
 
 ## Índices
 
-$$P_{\text{const}} = \text{clip}\big(0{,}35\min(1;\ \tfrac{w_{GC} + w_{IE}}{0{,}35}) + 0{,}25\,\overline{\text{EVI}} + 0{,}20\,\text{Lit} + 0{,}20\min(1;\ \tfrac{\text{svc}}{0{,}50})\big)$$
+$$P_{\text{const}} = \text{clip}\big(0{,}35\min(1;\ \tfrac{w_{GC} + w_{IE}}{0{,}35}) + 0{,}25\,\overline{\text{EVI}} + 0{,}20\,\text{Lit} + 0{,}20\min(1;\ \tfrac{\text{svc}}{0{,}50}) + 0{,}12\min(1;\ \tfrac{S_{\text{lib}}}{0{,}30})\big)$$
+
+O último termo é a difusão liberal (4c, `ideologias-a4.md`).
 
 $$O_{\text{pol}} = \text{clip}\big(0{,}35\,\theta + 0{,}25\,\text{Pol} + 0{,}20\,\text{Urb} + 0{,}10\,\tfrac{\text{Era}}{2} + 0{,}10\,(1 - G_{\text{guild}})\,\mathbb{I}(\theta \ge 0{,}05)\big)$$
 
@@ -136,3 +138,19 @@ A tela calcula veto e vontade pelas estimativas do governo (`observed.ts`), nunc
 Em 1870, a democracia está em 5 / 15 / 25% dos soberanos (p10 / mediana / p90, lote 1000+; faixa do D1: 8 a 30%). No lote de 20 sementes com 200 anos, o D1 de 1870 ficou em 100%.
 
 Medidas depois da correção da troca de Peel na IA (`docs/fase4/b/plano-correcao2.md`). Antes dela, o D1 de 1850 e 1870 ficava em 87/83, 86/98 e 88/92%: a alfândega voltava ao alvo e a receita dos países ricos passava do teto.
+
+# Fatia 4c
+
+Quem chega ao poder traz uma ideologia (`ideologias-a4.md`). Os traços do governante não mudam com ela, nem os do general da 1789.
+
+**A 1789 ficou mais rara.** A regra nova do imposto da terra (`fiscal-a1.md`) explica a maior parte da queda (sozinha, levava as rodadas de 100 anos de 70–72% para 36–50%): quem arrenda os impostos pode passar de 5% de terra, o Tesouro respira e a crise fiscal que abre a revolução ocorre menos. O resto vem da IA nova, e não foi medido regra por regra. Com menos revoluções, a onda de 1848 também cai, de 26–30% para 10–18% das rodadas.
+
+| Medida | 0+ × 50 | 1000+ × 100 | 5000+ × 50 | 9000+ × 50 | 1000+ × 50, 50 anos | 2000+ × 20, 200 anos |
+|---|---|---|---|---|---|---|
+| D1 1771/1800/1820/1850/1870 (%) | 100/90/92/94/92 | 100/92/94/94/91 | 100/96/96/96/94 | 100/100/98/90/94 | — | 100/100/100/85/90 |
+| Rodadas com 1789 (antes) | 44% | 38% (67%) | 34% (70%) | 38% (66%) | 38% (54%) | 25% |
+| Cascata em que a IA abre a imprensa | 23% | 20% | 17% | 20% | 22% | 21% |
+| Guerra civil negociada | 21% | 24% | 19% | 27% | 21% | 17% |
+| Democracias derrubadas por autogolpe | 1 | 1 | 3 | 0 | 0 | 1 |
+
+O mínimo de 1789 é 25% das rodadas. O lote de 200 anos fica no limite, com 5 de 20 rodadas: qualquer mudança que alivie o Tesouro precisa medir isso de novo.

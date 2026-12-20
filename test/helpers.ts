@@ -13,8 +13,23 @@ export function stripIndustry(s: any) {
   return s;
 }
 
-/** Tira de um save os campos da v10 (traços do líder, golpes, junta e sufrágio). Os rótulos novos voltam a um que os saves antigos tinham. */
+/** Tira de um save os campos da v11 (ideologias, habilidades e planificação). */
+export function stripIdeologies(s: any) {
+  for (const { pol, econ, fiscal, policy } of s.world.countries) {
+    delete econ.plan;
+    delete fiscal.spending.plan;
+    policy.pending = policy.pending.filter((p: any) => !['centralPlanning', 'marketReform'].includes(p.id));
+    if (!pol) continue;
+    delete pol.ideo;
+    delete pol.leader.ideology;
+    delete pol.cooldown.planStagnation;
+  }
+  return s;
+}
+
+/** Tira de um save os campos da v10 (traços do líder, golpes, junta e sufrágio), e os da v11. Os rótulos novos voltam a um que os saves antigos tinham. */
 export function stripRegimes(s: any) {
+  stripIdeologies(s);
   for (const { pol, policy, ...c } of s.world.countries) {
     if (!pol) continue;
     for (const k of ['tMil', 'tWest', 'tChar', 'tPers', 'tDyn', 'gain']) delete pol.leader[k];
@@ -26,7 +41,7 @@ export function stripRegimes(s: any) {
   return s;
 }
 
-/** Tira de um save os campos da v9 (integridade, cultura, servidão e censura), e os da v10. */
+/** Tira de um save os campos da v9 (integridade, cultura, servidão e censura), e os da v10 e v11. */
 export function stripInstitutions(s: any) {
   stripRegimes(s);
   for (const c of s.world.countries) {

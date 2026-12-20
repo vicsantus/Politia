@@ -1,6 +1,7 @@
 // Histórico e "Por quê?" do país do jogador (PLANO5 §2, princípio 7). Só leitura: nada no motor depende daqui.
 import { TAXES } from './content/levers.ts';
 import { output } from './economy/organic.ts';
+import { planSurplus } from './economy/plan.ts';
 import { isSeen, seen, seenPol } from './observed.ts';
 import { psiParts } from './systems/psi.ts';
 import { revenueOf, treasury } from './systems/state.ts';
@@ -66,14 +67,17 @@ const recompute = (s: Ctx, x: Country) => output(x, s.world.provinces[x.capital]
 const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: Swap[] }> = {
   gdp: {
     value: (s, x) => (recompute(s, x), x.gdpPerCap),
-    swaps: [['harvest', econ('harvest')], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr', 'aMan', 'aInd')], ['crafts', econ('hArt')], ['trade', econ('kMerc', 'merc')], ['industry', econ('theta')], ['ghost', econ('ga')], commons, ['cycle', (x, b) => (x.sfc.gap = b.sfc.gap)]],
+    swaps: [['harvest', econ('harvest')], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr', 'aMan', 'aInd')], ['crafts', econ('hArt')], ['trade', econ('kMerc', 'merc')], ['industry', econ('theta', 'plan')], ['ghost', econ('ga')], commons, ['cycle', (x, b) => (x.sfc.gap = b.sfc.gap)]],
   },
   wage: {
     value: (s, x) => (recompute(s, x), x.wageRatio),
     swaps: [['harvest', econ('harvest')], ['subsidy', (x, b) => (x.policy.subsidy = b.policy.subsidy)], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr')], ['industry', econ('theta', 'infant')], ['ghost', econ('ga')], commons],
   },
   revenue: {
-    value: (s, x) => TAXES.reduce((t, k) => (k === 'tithe' ? t : t + revenueOf(s, x, k)), 0),
+    value: (s, x) => {
+      const taxes = TAXES.reduce((t, k) => (k === 'tithe' ? t : t + revenueOf(s, x, k)), 0);
+      return taxes + (x.econ.plan ? planSurplus(x, taxes) : 0);
+    },
     swaps: [
       // Antes das alíquotas: a era e a alfabetização destravam o IR, e o imposto subido no mesmo ano é da alíquota
       ['institutions', (x, b) => ((x.cest = b.cest), (x.axes = b.axes), (x.era = b.era), (x.demo.literacy = b.demo.literacy))],

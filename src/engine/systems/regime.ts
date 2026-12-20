@@ -8,8 +8,10 @@ import type { Country, GameState, GroupId, World } from '../types.ts';
 import { isDemocracy, sovereign } from '../unlock.ts';
 import { openCrisis } from './crises.ts';
 import { COALITION, FA_CRIT } from './groups.ts';
+import { pulseRevolution } from './ideology.ts';
 import { newLeader } from './leaders.ts';
-import { affPol } from './society.ts';
+import { ruling } from './skills.ts';
+import { adultMean, affPol } from './society.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const WINDOW = 36; // meses: "caso o caos ultrapasse 36 meses"
@@ -43,6 +45,7 @@ export const TITLE: Record<string, string> = {
 
 /** Imperador: Patrimonial e Bonapartista pelo rótulo; um rei também, com colônias e poucas liberdades ou com um país grande de muitos povos (design). */
 export function leaderTitle(c: Country, w: World): string {
+  if (c.regime === 'Estado de Partido Único' && ruling(c) === 'leninism') return 'Secretário-Geral';
   const title = TITLE[c.regime] ?? 'Governante';
   const empire = (c.axes.lib < 0.35 && w.countries.some((o) => o.metropole === c.id)) || (c.pop >= 30 && c.soc.minority >= 0.3);
   return title === 'Rei' && empire ? 'Imperador' : title;
@@ -116,15 +119,13 @@ function setRegime(c: Country, regime: string) {
 }
 
 /** Autoexpressão média dos adultos. */
-export function eviMean(c: Country): number {
-  const { evi, ages } = c.soc;
-  let sum = 0, pop = 0;
-  for (let k = 1; k < 5; k++) (sum += evi[k] * ages[k]), (pop += ages[k]);
-  return sum / pop;
-}
-/** Pressão por uma constituição (doc 2): burguesia e imprensa, valores, escola e um Tesouro que precisa de consentimento. */
+export const eviMean = (c: Country) => adultMean(c, c.soc.evi);
+/** Pressão por uma constituição (doc 2): burguesia e imprensa, valores, escola, um Tesouro que precisa de consentimento e a difusão liberal (A4). */
 export const pConst = (c: Country) =>
-  clip(0.35 * Math.min(1, (c.pol!.groups.GC.w + c.pol!.groups.IE.w) / 0.35) + 0.25 * eviMean(c) + 0.2 * c.demo.literacy + 0.2 * Math.min(1, signals(c).fiscalStress / 50));
+  clip(
+    0.35 * Math.min(1, (c.pol!.groups.GC.w + c.pol!.groups.IE.w) / 0.35) + 0.25 * eviMean(c) + 0.2 * c.demo.literacy + 0.2 * Math.min(1, signals(c).fiscalStress / 50) +
+      0.12 * Math.min(1, c.pol!.ideo.share.liberalism / 0.3),
+  );
 /** Abertura política (doc 9 B3): abaixo de 0,35 a onda de 1848 pega. */
 export const oPol = (c: Country) =>
   clip(0.35 * c.econ.theta + 0.25 * c.axes.pol + 0.2 * c.demo.urban + 0.1 * (c.era / 2) + (c.econ.theta >= 0.05 ? 0.1 * (1 - c.gguild) : 0));
@@ -194,7 +195,8 @@ export function checkRegime(s: GameState, c: Country, r: Rng): boolean {
   g.EA.loy = g.IR.loy = 0.1;
   g.GC.loy = g.IE.loy = g.SIN.loy = 0.7;
   g.FA.loy = clip(g.FA.loy - 0.1);
-  p.leader = newLeader(r, range(r, 30, 50), c, t);
+  p.leader = newLeader(r, range(r, 30, 50), c, t, 'revolution');
+  pulseRevolution(s, c);
   p.vacuumUntil = -1;
   logEvent(s, { t, c: c.id, kind: 'revolution', leader: p.leader.name });
   if (c.pop >= 6 || c.archetype === 'maritimo' || c.archetype === 'continental') igniteWave(s, c);

@@ -1,11 +1,13 @@
 import { RIVAL } from './content/levers.ts';
-import type { DecreeId, LeverId, Policy } from './types.ts';
+import type { DecreeId, IdeologyId, LeverId, Policy } from './types.ts';
 
 /** Ações do jogador. Agem sobre `playerId`; a IA usa as mesmas regras direto no tick. */
 export type CommandBody =
   | { kind: 'noop' }
   | { kind: 'setLever'; lever: LeverId; value: number }
   | { kind: 'decree'; id: DecreeId; negotiate?: boolean } // negotiate: paga para passar por um veto (policy.ts)
+  | { kind: 'buySkill'; id: string }
+  | { kind: 'banIdeology'; id: IdeologyId } // proscreve ou legaliza
   | { kind: 'crisisChoice'; option: number };
 export type Command = CommandBody & { tickIndex: number };
 
@@ -19,12 +21,12 @@ export function enqueue(queue: Command[], cmd: Command) {
 /** Imposto, gasto e subsídio do pão só mudam no trimestre, junto com a arrecadação: não dá para oscilar entre dois pagamentos. */
 const quarterly = (b: CommandBody) => b.kind === 'setLever' || (b.kind === 'decree' && b.id === 'breadSubsidy');
 const sameOrder = (a: CommandBody, b: CommandBody) =>
-  (a.kind === 'setLever' && b.kind === 'setLever' && a.lever === b.lever) || (a.kind === 'decree' && b.kind === 'decree' && a.id === b.id);
+  (a.kind === 'setLever' && b.kind === 'setLever' && a.lever === b.lever) || (a.kind === b.kind && 'id' in a && 'id' in b && a.id === b.id);
 
 const negotiates = (b: CommandBody) => b.kind === 'decree' && !!b.negotiate;
 
 /**
- * Ordem do jogador. Substitui a da mesma alavanca e a do decreto oposto; voltar ao valor vigente ou repetir o decreto na fila cancela.
+ * Ordem do jogador. Substitui a da mesma alavanca e a do decreto oposto; voltar ao valor vigente ou repetir a ordem na fila cancela.
  * Passar a negociar o decreto que já está na fila (ou deixar de negociar) troca a ordem.
  * `rates` são as alíquotas em vigor.
  */

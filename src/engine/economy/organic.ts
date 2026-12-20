@@ -1,6 +1,8 @@
 // Economia orgânica da Era 0 (doc 9 B1). Equações e design: docs/pesquisa/equacoes/economia-era0.md.
 import { normal, range, type Rng } from '../rng.ts';
+import { skillMods } from '../systems/skills.ts';
 import type { Archetype, ColonyType, Country, Province } from '../types.ts';
+import { planOutput } from './plan.ts';
 
 export const ALPHA = 0.35;
 const G_AGR = 0.001;
@@ -28,12 +30,15 @@ export const kindOf = (c: Country): Kind => c.colonyType ?? c.archetype;
 export const NO_INDUSTRY = { theta: 0, aInd: 4500, yInd: 0, canals: 0, ga: 0, ga0: 0, patents: false, infant: false, hist: [] } satisfies Partial<Country['econ']>;
 /** θ da Era 2 (B2): até aqui a indústria nascente protege e encarece. */
 export const THETA2 = 0.22;
+export const THETA_MAX = 0.55;
 export const nascent = (c: Country) => c.econ.infant && c.econ.theta < THETA2;
 
 /** PIB com a demanda no normal. As parcelas setoriais somam 100% deste, não do efetivo. */
 export const potentialGdp = (c: Country) => c.econ.yAgr + c.econ.yMan + c.econ.yMerc + c.econ.yInd;
 /** PIB efetivo: o potencial movido pelo hiato (sfc.ts). O gerador ainda não tem `sfc`. */
 export const gdp = (c: Country) => potentialGdp(c) * (1 + (c.sfc?.gap ?? 0));
+/** Comércio exterior / PIB de fato: o monopólio estatal da planificação corta à metade, e as habilidades ampliam. */
+export const openness = (c: Country) => c.econ.open * (c.econ.plan ? 0.5 : 1) * (1 + skillMods(c).trade);
 const rMerc = (c: Country, coastal: boolean) => 0.08 * (1 + (coastal ? 0.3 * c.econ.merc : 0));
 
 /** Com subsídio do pão a quebra de safra pesa metade no salário real. */
@@ -57,7 +62,7 @@ export function output(c: Country, coastal: boolean, gap?: number) {
   e.yAgr = trend * e.harvest;
   e.yMan = e.aMan * (1 + e.hArt) * (c.pop - la0) * (1 - e.theta);
   e.yMerc = rMerc(c, coastal) * e.kMerc;
-  e.yInd = e.theta * c.pop * e.aInd;
+  e.yInd = e.plan ? planOutput(c) : e.theta * c.pop * e.aInd;
   const y = gdp(c);
   c.gdpPerCap = y / c.pop;
   if (before > 0) {
@@ -77,7 +82,7 @@ export function initEconomy(c: Country, provinces: Province[], coastal: boolean,
   const agrLabor = Math.min(0.97, Math.max(0.1, 1 - c.demo.urban - s.proto));
   const la = c.pop * agrLabor;
   const hArt = (0.012 * c.gguild * (1 - 0.5 * c.gguild)) / DELTA_H; // estado estacionário
-  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure: 0, enclosing: 'free', companyLoss: 0, serfdom: false, ...NO_INDUSTRY };
+  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure: 0, enclosing: 'free', companyLoss: 0, serfdom: false, plan: null, ...NO_INDUSTRY };
   const yAgr = s.sAgr * Y;
   c.econ.kMerc = Math.min(s.kY * Y, (0.5 * (1 - s.sAgr) * Y) / rMerc(c, coastal));
   const yMan = Y - yAgr - rMerc(c, coastal) * c.econ.kMerc;

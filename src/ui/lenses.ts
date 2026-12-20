@@ -4,9 +4,10 @@ import { ERA1_THETA, ERA2 } from '../engine/economy/industry.ts';
 import { seen, seenPol } from '../engine/observed.ts';
 import { TITLE } from '../engine/systems/regime.ts';
 import { minorityShare } from '../engine/systems/society.ts';
-import type { Geometry, World } from '../engine/types.ts';
+import { ruling } from '../engine/systems/skills.ts';
+import type { Geometry, IdeologyId, World } from '../engine/types.ts';
 
-export type Lens = 'politico' | 'relevo' | 'recursos' | 'renda' | 'industria' | 'urbanizacao' | 'identidade' | 'agitacao' | 'regime' | 'colonias';
+export type Lens = 'politico' | 'relevo' | 'recursos' | 'renda' | 'industria' | 'urbanizacao' | 'identidade' | 'agitacao' | 'regime' | 'ideologia' | 'colonias';
 export const LENSES: { id: Lens; label: string }[] = [
   { id: 'politico', label: 'Político' },
   { id: 'relevo', label: 'Relevo' },
@@ -17,6 +18,7 @@ export const LENSES: { id: Lens; label: string }[] = [
   { id: 'identidade', label: 'Identidade' },
   { id: 'agitacao', label: 'Agitação' },
   { id: 'regime', label: 'Regime' },
+  { id: 'ideologia', label: 'Ideologia' },
   { id: 'colonias', label: 'Colônias' },
 ];
 
@@ -65,6 +67,10 @@ function mix(a: string, b: string, t: number) {
 const HYBRID = ['Monarquia Limitada', 'Monarquia Eletiva', 'República Oligárquica', 'República Censitária', 'República Revolucionária', 'Autocracia Eleitoral'];
 const DEMOCRATIC = ['Monarquia Constitucional', 'Democracia Parlamentar', 'República Presidencial'];
 const regimeGroup = (r: string) => (DEMOCRATIC.includes(r) ? 2 : HYBRID.includes(r) ? 1 : r in TITLE ? 0 : -1);
+
+/** As 3 famílias que mais governam até 1870 têm cor própria. Fixas: a legenda é montada uma vez por lente. */
+const FAMILY: Partial<Record<IdeologyId, string>> = { conservatism: CAT[0], nationalism: CAT[1], liberalism: CAT[2] };
+const OTHER = '#a3adba';
 
 export function paint(lens: Lens, world: World, political: string[], seed: number, year: number): LensPaint {
   const { provinces: P, countries: C } = world;
@@ -155,6 +161,17 @@ export function paint(lens: Lens, world: World, political: string[], seed: numbe
           { color: CAT[0], label: 'Autocracia fechada' },
           { color: CAT[1], label: 'Limitado ou híbrido' },
           { color: CAT[2], label: 'Democracia' },
+          { color: NEUTRAL, label: 'Sem soberania' },
+        ],
+      };
+    case 'ideologia':
+      return {
+        fill: byOwner((o) => (C[o].pol ? (FAMILY[ruling(C[o])] ?? OTHER) : NEUTRAL)),
+        legend: [
+          { color: CAT[0], label: 'Conservadorismo' },
+          { color: CAT[1], label: 'Nacionalismo' },
+          { color: CAT[2], label: 'Liberalismo' },
+          { color: OTHER, label: 'Outra família no poder' },
           { color: NEUTRAL, label: 'Sem soberania' },
         ],
       };

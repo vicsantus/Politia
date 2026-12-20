@@ -1,7 +1,9 @@
-// As 19 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2, §4 e §5; doc 3; doc 5). Efeitos de design:
+// As 20 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2, §4 e §5; doc 3; doc 5). Efeitos de design:
 // docs/pesquisa/equacoes/crises-era0.md. Os textos ficam na UI (src/ui/text.ts).
 import { signals } from '../economy/adapter.ts';
+import { deactivatePlan } from '../economy/plan.ts';
 import { FA_CRIT, shock } from '../systems/groups.ts';
+import { pulseRevolution } from '../systems/ideology.ts';
 import { swapLeader } from '../systems/leaders.ts';
 import { psiShock } from '../systems/psi.ts';
 import { localRng, pConst } from '../systems/regime.ts';
@@ -293,7 +295,8 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
           c.privest = clip(c.privest - 0.5);
           c.policy.rates.censorship = Math.min(30, c.policy.rates.censorship);
           psiShock(c, -0.2);
-          swapLeader(s, c);
+          swapLeader(s, c, undefined, 'revolution');
+          pulseRevolution(s, c);
         },
       },
     ],
@@ -320,7 +323,7 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
   },
   // Doc 2 (erosão democrática): quem foi eleito desmonta as regras um degrau por vez
   autogolpe: {
-    cooldown: 36,
+    cooldown: 18, // com 36, o segundo degrau quase nunca cabia no mesmo mandato
     options: [
       {
         axes: { pers: 0.18 },
@@ -328,7 +331,7 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
         act: (_, c) => {
           const a = c.axes;
           if (a.leg > 0.45) a.leg = clip(a.leg - 0.25);
-          else if (a.lib > 0.4) (a.lib = clip(a.lib - 0.2)), (c.policy.rates.censorship = Math.min(100, c.policy.rates.censorship + 20));
+          else if (a.lib > 0.4) (a.lib = clip(a.lib - 0.25)), (c.policy.rates.censorship = Math.min(100, c.policy.rates.censorship + 20));
           else a.pol = clip(a.pol - 0.2);
         },
       },
@@ -360,6 +363,29 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
         },
       },
       { psi: 0.08, loy: { IE: -0.1, SIN: -0.1, FA: 0.05 }, act: (_, c) => shiftTrust(c, -0.04) },
+    ],
+  },
+  // Doc 9 C3: sem reserva de mão de obra, o capital do plano deixa de render
+  planStagnation: {
+    cooldown: 48,
+    options: [
+      {
+        loy: { FA: -0.15, BUR: -0.15, IE: 0.1 },
+        act: (_, c) => {
+          const p = c.econ.plan;
+          c.policy.rates.army = Math.max(0, c.policy.rates.army - 2);
+          if (p) (p.sigma = Math.min(0.65, p.sigma + 0.1)), (p.low = 0);
+        },
+      },
+      {
+        axes: { lib: 0.12 },
+        loy: { GC: 0.15, BUR: -0.2, SIN: -0.15 },
+        act: (s, c) => {
+          if (c.econ.plan) deactivatePlan(s, c);
+          c.sfc.norm += 3; // a demanda cai em relação à normal: hiato de uns −6% no primeiro ano
+        },
+      },
+      { psi: 0.1, loy: { BUR: 0.08, FA: 0.05 }, act: (_, c) => c.econ.plan && (c.econ.plan.low = 2) },
     ],
   },
   // Cards informativos do país do jogador: só "Continuar"

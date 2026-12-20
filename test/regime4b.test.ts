@@ -525,7 +525,7 @@ describe('onda de 1848, saída da junta e rupturas da democracia', () => {
       expect(resolveCrisis(s, 0)).toBe(true);
       steps.push([a.leg, a.lib, a.pol].map((v) => +v.toFixed(9)));
     }
-    expect(steps).toEqual([[0.35, 0.6, 0.6], [0.35, 0.4, 0.6], [0.35, 0.4, 0.4]]);
+    expect(steps).toEqual([[0.35, 0.6, 0.6], [0.35, 0.35, 0.6], [0.35, 0.35, 0.4]]);
     expect(isDemocracy(c)).toBe(false);
   });
 
@@ -589,7 +589,7 @@ describe('determinismo e save v10', () => {
       if (player) s.playerId = me.id;
       for (let m = 0; m < 240; m++) (me.pol!.crisis = null), step(s, []);
       const v9 = { ...stripRegimes(JSON.parse(serialize(s))), schemaVersion: 9 }, m = migrate(structuredClone(v9));
-      expect([m.schemaVersion, m.quarters, m.history]).toEqual([10, [], v9.history]);
+      expect([m.schemaVersion, m.quarters, m.history]).toEqual([11, [], v9.history]);
       m.world.countries.forEach((x, i) => {
         const o = v9.world.countries[i];
         expect([x.gdpPerCap, x.debtPct, x.axes, x.regime, treasury(x)]).toEqual([o.gdpPerCap, o.debtPct, o.axes, o.regime, treasury(o)]);

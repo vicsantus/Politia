@@ -265,7 +265,7 @@ Gatilhos do doc 9 (B3 e A6) e dos docs 2 e 7; os números que eles não dão sã
 |---|---|---|
 | Onda revolucionária (`wave1848`) | onda mundial > 0,50, abertura política < 0,35, Ψ > 0,45, autocracia fora de janela revolucionária; 45% ao mês | 120 meses |
 | Impeachment | República Presidencial; aliado menos leal < 0,48 ou média da coalizão < 0,58; polarização > 0,35; e um estopim: hiato < −2%, Ψ > 0,42, escândalo nos últimos 12 meses ou carisma < −0,20 | 60 meses |
-| Tentação autoritária (`autogolpe`) | democracia, personalismo do líder > 0,65, polarização > 0,42 e Ψ > 0,30, hiato < −1,5% ou integridade < 0,52; 6% ao mês | 36 meses |
+| Tentação autoritária (`autogolpe`) | democracia, personalismo do líder > 0,65, polarização > 0,42 e Ψ > 0,30, hiato < −1,5% ou integridade < 0,52; 6% ao mês. Desde a 4c: 18% ao mês com líder populista, de família autoritária ou que já fechou o Legislativo, e nesse último caso a polarização baixa para 0,35 | 18 meses (36 na 4b) |
 | Volta aos quartéis (`juntaExit`) | janeiro, junta com 48 meses ou mais; 25% ao ano, 35% com Ψ > 0,45 | 24 meses |
 | Golpe militar (`militaryCoup`) | aviso para o jogador, quando a junta assume ou o golpe falha | — |
 
@@ -283,7 +283,7 @@ Gatilhos do doc 9 (B3 e A6) e dos docs 2 e 7; os números que eles não dão sã
    - Aceitar a saída: governante novo, Ψ −0,12, confiança −0,02 (−0,06 com polarização > 0,60).
    - Fechar o Congresso (exige FA ≥ 0,50 e personalismo ≥ 0,40): com FA ≥ 0,55 e integridade < 0,55, a democracia acaba. Senão falha, e o governante cai.
 3. **Tentação autoritária.**
-   - Concentrar poder: Pers +0,18 e um degrau por vez, primeiro o Legislativo, depois as liberdades, depois o voto.
+   - Concentrar poder: Pers +0,18 e um degrau por vez, primeiro o Legislativo, depois as liberdades (−0,25), depois o voto. Desde a 4c, o risco de sair do cargo numa democracia é × $\text{clip}_{[0{,}45;\ 1]}(1{,}42 - 1{,}2\,\text{Pers})$: quem concentra o poder fica mais tempo, e a escada passa a chegar ao fim.
    - As instituições resistem (exige integridade ou BUR em 0,40 ou mais): Pers −0,15, Lib +0,05, confiança +0,03.
    - Eleição antecipada: governante novo, Ψ −0,10.
 4. **Volta aos quartéis.**
@@ -304,3 +304,13 @@ Gatilhos do doc 9 (B3 e A6) e dos docs 2 e 7; os números que eles não dão sã
 | Guerras que recomeçam em até 24 meses | 0 | 0 |
 
 A 1789 ficou mais comum que na 4a (52 a 54%). Os golpes voltaram à frequência do doc e cada um desgasta o regime.
+
+## Crise da 4c: estagnação do plano (`planStagnation`)
+
+Só na economia planificada (`sfc-3c.md`). Abre com o K/Y acima de 2,2 vezes o da entrada e 4 anos seguidos de produtividade parada. Cooldown de 48 meses. Números de design.
+
+1. Reforma limitada: exército −2 p.p. do PIB, elasticidade +0,10 (até 0,65); FA e BUR −0,15, IE +0,10.
+2. Transição de mercado: fim do plano, Lib +0,12 e recessão; GC +0,15, BUR −0,20, SIN −0,15.
+3. Manter o plano: Ψ +0,10, BUR +0,08, FA +0,05. A crise volta em cerca de 4 anos.
+
+A crise bancária não abre sob planificação. As medidas da 4c estão em `regime-b3.md`. A crise fiscal da Coroa fica entre 1,00 e 1,38 por soberano a cada 50 anos, dentro da faixa de 0,30 a 1,55.

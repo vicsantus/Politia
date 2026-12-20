@@ -6,6 +6,7 @@ import { initSfc } from '../economy/sfc.ts';
 import { int, mulberry32, pick, range, shuffle, type Rng } from '../rng.ts';
 import { initClasses, initGini } from '../systems/classes.ts';
 import { COALITION, GROUPS, target, weigh } from '../systems/groups.ts';
+import { initIdeology } from '../systems/ideology.ts';
 import { hereditary, newLeader } from '../systems/leaders.ts';
 import { updatePsi } from '../systems/psi.ts';
 import { initCulture, initPeoples, initSociety, tfrFor } from '../systems/society.ts';
@@ -356,7 +357,7 @@ export function initPolitics(world: World, seed: number, year: number, t = 0) {
       psi: { v: 0, mass: 0, elite: 0, state: 0, shock: 0 },
       crisis: null,
       // Carência de 12 meses (design): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca
-      cooldown: Object.fromEntries((['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade', 'wave1848', 'impeachment', 'autogolpe', 'juntaExit'] as const).map((k) => [k, t + 12])),
+      cooldown: Object.fromEntries((['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade', 'wave1848', 'impeachment', 'autogolpe', 'juntaExit', 'planStagnation'] as const).map((k) => [k, t + 12])),
       vacuumUntil: -1,
       revSince: -1,
       lastCoup: -1,
@@ -364,6 +365,7 @@ export function initPolitics(world: World, seed: number, year: number, t = 0) {
       juntaSince: -1,
       suffrageUntil: -1,
       groomed: false,
+      ideo: initIdeology(c),
     };
     weigh({ year, world }, c);
     for (const g of GROUPS) groups[g].loy = target({ year, world }, c, g); // nasce na meta: sem crise no 1º mês

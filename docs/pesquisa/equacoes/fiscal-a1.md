@@ -64,6 +64,8 @@ Os limiares dos pré-requisitos estão **cortados nas próprias imagens**: image
 | Subsídio do pão | — | — | — | nenhum (A3, alavanca sem linha no Anexo 1) |
 
 - **Integridade (4a):** o vazamento de todos os tributos muda com a integridade do governo, em torno da de partida, e o arrendamento fiscal soma 0,12 na terra e na excise. Ela também move $r_{\text{sov}}$ e a eficiência do gasto em cadastro (`instituicoes-4a.md`).
+- **Terra acima de 5% (4c).** Exige cadastro > 0,40 **ou** arrendamento fiscal em vigor: o arrendatário conhece a terra que o Estado não conhece. Abolir o arrendamento com cadastro até 0,40 corta a alíquota para 5%. Os países nascem com o teto de quem não tem cadastro: com a terra livre já em 1771, a lealdade da EA dos Continentais caía de 0,64 para 0,36.
+- **Ritmo da abolição (4c).** Com a IA da regra 11 (`ia-minima.md`), o arrendamento está em 51 a 56% dos soberanos no fim de 1772 (era 41%) e em 12 a 16% em 1870 (era 14%). O alvo de 15% falha só no lote 5000+ (16,2%): nele, 14% dos soberanos nascem com capacidade do Estado ≤ 0,25, abaixo da trava do decreto, e quase nenhum sai dali.
 - **Dívida de decreto (4a):** abolir o arrendamento e o pacote anticorrupção somam 2 p.p. do PIB à dívida quando entram em vigor (`DECREE_DEBT`).
 - **Dízimo vai para a Igreja**, não para o Tesouro: design (Politia). Baixá-lo agrada C1/C2 e desagrada IR (2b).
 - **Privilégio:** $0{,}6$ é a fração da terra nas mãos de EA e IR (design). "Tributar nobreza e clero" reduz $Priv_{\text{est}}$ em 0,40, como a Carta outorgada da B3.

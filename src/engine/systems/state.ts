@@ -1,9 +1,11 @@
 // Tesouro e capacidade fiscal (doc 9 A1 + B1). Equações e design: docs/pesquisa/equacoes/fiscal-a1.md e economia-era0.md.
-import { gdp, potentialGdp } from '../economy/organic.ts';
+import { gdp, openness, potentialGdp } from '../economy/organic.ts';
+import { planSpending, planSurplus } from '../economy/plan.ts';
 import { FISCAL_START, LEVER, DEFAULT_RATES, TAXES } from '../content/levers.ts';
 import { range, type Rng } from '../rng.ts';
-import { available, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
+import { available, LAND_CAP, NO_CADASTRE, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
 import type { Country, LeverId, Policy, Tax } from '../types.ts';
+import { skillMods } from './skills.ts';
 
 const CHI: Record<Tax, number> = { land: 0.55, tithe: 0.3, customs: 0.25, excise: 0.35, income: 0.65 };
 const GAMMA: Record<Tax, number> = { land: 1.5, tithe: 1.0, customs: 0.8, excise: 1.2, income: 1.8 };
@@ -36,7 +38,7 @@ export function iqTarget(c: Country): number {
   const f = c.fiscal, a = c.axes;
   const curbs = 0.45 * a.lib + 0.3 * a.leg + 0.25 * c.cest + 0.12 * +f.civilService - 0.12 * cens(c);
   const chances = 0.35 * c.privest + 0.25 * c.gguild + 0.2 * c.econ.comp + 0.2 * a.pers + 0.12 * +f.taxFarming;
-  return clip(0.55 + 0.5 * (curbs - chances) + (f.bigBangUntil >= 0 ? 0.15 : 0), 0.05, 0.95);
+  return clip(0.55 + 0.5 * (curbs - chances) + (f.bigBangUntil >= 0 ? 0.15 : 0) + skillMods(c).iq, 0.05, 0.95);
 }
 /** Armadilha de Rothstein (doc 3 §3): pouca confiança e muita corrupção se sustentam, e só o Big Bang as destrava. */
 export const inTrap = (c: Country) => c.soc.trustGen < 0.22 && c.fiscal.iq < 0.48 && c.fiscal.bigBangUntil < 0;
@@ -51,9 +53,13 @@ export const lAdm = (c: Country) => Math.max(0, 0.4 * c.cest + 0.35 * c.kcad + 0
  * A integridade move o vazamento em torno da de partida, e o arrendatário fica com 12 p.p. da terra e da excise.
  */
 export const leak = (c: Country, k: Tax) =>
-  CHI[k] * (1 - c.fiscal.lAdm) ** GAMMA[k] * clip(1 - 0.5 * (c.fiscal.iq - c.fiscal.iq0), 0.5, 1.5) +
-  (c.fiscal.taxFarming && (k === 'land' || k === 'excise') ? 0.12 : 0) +
-  (k === 'land' ? (sabot(c, 'EA') ? 0.15 : 0) + (sabot(c, 'GER') ? 0.2 * c.soc.minority : 0) : 0);
+  Math.max(
+    0,
+    CHI[k] * (1 - c.fiscal.lAdm) ** GAMMA[k] * clip(1 - 0.5 * (c.fiscal.iq - c.fiscal.iq0), 0.5, 1.5) +
+      (c.fiscal.taxFarming && (k === 'land' || k === 'excise') ? 0.12 : 0) +
+      (k === 'land' ? (sabot(c, 'EA') ? 0.15 : 0) + (sabot(c, 'GER') ? 0.2 * c.soc.minority : 0) : 0) +
+      skillMods(c).leak,
+  );
 
 /** Base do tributo como fração do PIB. */
 function base(c: Country, k: Tax): number {
@@ -64,7 +70,7 @@ function base(c: Country, k: Tax): number {
     case 'tithe': return agr;
     case 'customs': {
       const r = c.policy.rates.customs, r0 = c.policy.target?.customs ?? r; // sem meta = gerador ainda calibrando: neutro
-      const trade = e.open * (c.currency === 'GOLD' ? 1.18 : 1); // A2: o Padrão-Ouro aumenta o comércio em 15% a 20%
+      const trade = openness(c) * (c.currency === 'GOLD' ? 1.18 : 1); // A2: o Padrão-Ouro aumenta o comércio em 15% a 20%
       return (trade * (1 + 0.5 * e.merc) * (1 - r / K_SMUGGLE)) / (1 - r0 / K_SMUGGLE);
     }
     case 'excise': return c.demo.urban * S_C;
@@ -78,14 +84,19 @@ export function revenueOf(s: Ctx, c: Country, k: Tax): number {
   return c.policy.rates[k] * base(c, k) * Math.max(0, 1 - leak(c, k));
 }
 
-/** Receita do Tesouro (sem o dízimo, que vai para a Igreja). */
-export const treasury = (c: Country) => c.fiscal.revenue.land + c.fiscal.revenue.customs + c.fiscal.revenue.excise + c.fiscal.revenue.income;
+/** Tributos que entram no Tesouro (sem o dízimo, que vai para a Igreja). */
+const taxes = (c: Country) => c.fiscal.revenue.land + c.fiscal.revenue.customs + c.fiscal.revenue.excise + c.fiscal.revenue.income;
+/** Excedente das estatais, só na planificação. */
+export const stateSurplus = (c: Country) => (c.econ.plan ? planSurplus(c, taxes(c)) : 0);
+/** Receita do Tesouro. */
+export const treasury = (c: Country) => taxes(c) + stateSurplus(c);
 export const spending = (c: Country) => Object.values(c.fiscal.spending).reduce((a, b) => a + b, 0);
 
 /** Prêmio de risco soberano (B1, image176) + 2 p.p. para dívida não consolidada + 1 p.p. com o grande capital sabotando (design) − 1,5 p.p. no Padrão-Ouro (A2: −100 a −250 pontos-base) − 2 p.p. por ponto de integridade ganho (doc 1). */
 export function rSov(c: Country): number {
   const phi = c.phiCred, d = c.debtPct / 100;
-  return 0.03 + 0.075 * (1 - phi) + 0.04 * Math.max(0, d - 0.8) * (1 - 0.7 * phi) + (c.fiscal.consolidated ? 0 : 0.02) + (sabot(c, 'GC') ? 0.01 : 0) - (c.currency === 'GOLD' ? 0.015 : 0) - 0.02 * (c.fiscal.iq - c.fiscal.iq0);
+  const rate = 0.03 + 0.075 * (1 - phi) + 0.04 * Math.max(0, d - 0.8) * (1 - 0.7 * phi) + (c.fiscal.consolidated ? 0 : 0.02) + (sabot(c, 'GC') ? 0.01 : 0) - (c.currency === 'GOLD' ? 0.015 : 0) - 0.02 * (c.fiscal.iq - c.fiscal.iq0);
+  return Math.max(Math.min(rate, 0.01), rate + skillMods(c).rSov); // habilidade não leva o juro abaixo de 1%
 }
 
 /** Calote parcial: dívida × 0,5 e Φ_cred −0,45 (B1). Opção da crise fiscal da Coroa; automático só fora dos soberanos. */
@@ -106,7 +117,7 @@ export function defaultDebt(s: Ctx, c: Country) {
  */
 export const rationed = (s: Ctx, c: Country) => sovereign(c) && c.fiscal.lastDefault >= 0 && s.year - c.fiscal.lastDefault < RATION_YEARS;
 
-function collect(s: Ctx, c: Country) {
+export function collect(s: Ctx, c: Country) {
   const f = c.fiscal;
   f.lAdm = lAdm(c);
   for (const k of TAXES) f.revenue[k] = revenueOf(s, c, k);
@@ -119,6 +130,7 @@ function collect(s: Ctx, c: Country) {
   sp.subsidy = c.policy.subsidy ? 100 * c.demo.urban * S_C * (0.05 + Math.max(0, 1 - c.econ.harvest)) : 0;
   sp.debt = f.coupon * c.debtPct;
   sp.war = atWar(c) ? 1.5 : 0;
+  sp.plan = c.econ.plan ? planSpending(c, stateSurplus(c)) : 0;
 }
 
 /**
@@ -175,12 +187,12 @@ export function yearFiscal(c: Country) {
   f.coupon += 0.05 * (f.rSov - f.coupon);
   const kY = e.kMerc / gdp(c);
   // θ na meta: na industrialização kMerc/Y cai, e só com ele os bancos encolheriam nos países industriais
-  e.bFin += 0.02 * (Math.min(0.9, 0.5 * kY + 0.5 * e.theta + (c.centralBank ? 0.2 : 0)) - e.bFin);
+  e.bFin += 0.02 * (Math.min(0.9, 0.5 * kY + 0.5 * e.theta + (c.centralBank ? 0.2 : 0) + skillMods(c).fin) - e.bFin);
   if (sabot(c, 'GC')) e.bFin = Math.max(0, e.bFin - 0.02); // greve de capital (doc 2)
   f.revHist = [...f.revHist.slice(1), treasury(c)];
   f.ratesHist = [...f.ratesHist.slice(1), taxRates(c)];
   if (!sovereign(c)) return;
-  const goal = clip(0.14 + 0.24 * c.kcad + 0.2 * c.demo.literacy + 0.16 * f.iq + 0.1 * +f.civilService + 0.08 * Math.min(1, treasury(c) / 14) - 0.1 * +f.taxFarming, 0.1, 0.95);
+  const goal = clip(0.14 + 0.24 * c.kcad + 0.2 * c.demo.literacy + 0.16 * f.iq + 0.1 * +f.civilService + 0.08 * Math.min(1, treasury(c) / 14) - 0.1 * +f.taxFarming + skillMods(c).cest, 0.1, 0.95);
   // Piso de 0,20 (design): abaixo dele os tributos travam e a receita vai a 0 sem volta
   c.cest = clip(c.cest + 0.03 * (goal - c.cest) - (atWar(c) ? 0.015 : 0) - (sabot(c, 'BUR') ? 0.008 : 0), 0.2, 0.95);
   // Histerese (doc 1, image7): corromper é mais de 3 vezes mais rápido que limpar
@@ -212,7 +224,7 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
   c.fiscal = {
     revenue: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0 },
     // Chefias (fronteira) não têm Tesouro: sem corte, sem déficit
-    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0 },
+    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0 },
     coupon: 0.025 + 0.05 * (1 - c.phiCred), // GB Φ 0,8 → 3,5% (âncora 3,3%); França Φ 0,2 → 6,5% (âncora 6,8%)
     rSov: 0,
     lAdm: lAdm(c),
@@ -236,7 +248,9 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
   const now = treasury(c);
   if (now > 0) {
     const k = target / now;
-    for (const t of ['land', 'customs', 'excise'] as const) rates[t] = Math.min(rateCap(c, t, LEVER[t].max), Math.round(rates[t] * k));
+    // Nasce com o teto de quem não tem cadastro, mesmo com arrendamento: com a terra livre a elite agrária dos Continentais
+    // começava perto da sabotagem (lealdade 0,36 em vez de 0,64)
+    for (const t of ['land', 'customs', 'excise'] as const) rates[t] = Math.min(t === 'land' && c.kcad <= NO_CADASTRE ? LAND_CAP : LEVER[t].max, Math.round(rates[t] * k));
   }
   collect(s, c);
   // Tetos (terra sem cadastro, excise travada) podem deixar a receita abaixo do alvo: o serviço fica ≤ 40% da receita real,

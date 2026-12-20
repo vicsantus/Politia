@@ -112,6 +112,7 @@ meter { width: 6em; vertical-align: middle; }
 /* Fase 2c: painel do jogador */
 .tabs { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 6px 0; background: var(--surface); }
 .tabs button { padding: 0; font-size: 13px; }
+.subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 8px 0; }
 .ind { display: grid; grid-template-columns: 1fr 96px 7.5em; gap: 8px; align-items: center; min-height: 44px; font-size: 14px; }
 .ind.group { grid-template-columns: 1fr 2.5em 4.5em 4.75em; } /* a última coluna cabe a faixa 0,42–0,63 da censura */
 .ind meter { width: 100%; }
@@ -129,7 +130,7 @@ meter { width: 6em; vertical-align: middle; }
 .why[open] .ind-label::before { content: '▾ '; }
 .causes { list-style: none; margin: 4px 0 12px; padding: 0 0 0 1em; display: grid; gap: 4px; }
 .causes li { display: flex; justify-content: space-between; gap: 8px; }
-.causes strong { font-variant-numeric: tabular-nums; }
+.causes strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .budget { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .budget caption { text-align: left; color: var(--text-2); font-size: 13px; font-weight: 600; padding: 8px 0 4px; }
 .budget th { text-align: left; font-weight: 400; color: var(--text-2); padding: 3px 0; }

@@ -2,6 +2,8 @@
 import { signals } from '../economy/adapter.ts';
 import { available, type Ctx } from '../unlock.ts';
 import type { Country, GroupId, Tax } from '../types.ts';
+import { affinity } from './ideology.ts';
+import { ruling, skillMods } from './skills.ts';
 import { atWar, dCens, rationed, treasury } from './state.ts';
 
 export const GROUPS: GroupId[] = ['FA', 'GC', 'SIN', 'EA', 'BUR', 'IR', 'IE', 'GER'];
@@ -28,6 +30,8 @@ const K_ARREARS = 0.35;
 /** Alíquota que de fato se cobra: tributo travado não pesa nos grupos. */
 const effectiveRate = (s: Ctx, c: Country, k: Tax) => (available(s, c, k).ok ? c.policy.rates[k] : 0);
 
+/** Receita (% do PIB) que conta no peso da burocracia sob planificação (design): com os 45–60% inteiros, ela teria metade do poder. */
+const PLAN_BUR = 14;
 /** Peso estrutural (anual): quem controla coerção, terra, comércio, ofícios e fábricas, cargos, púlpito, imprensa e as regiões. */
 export function weigh(s: Ctx, c: Country) {
   const m = signals(c), a = c.axes, r = c.policy.rates, g = c.pol!.groups;
@@ -37,7 +41,7 @@ export function weigh(s: Ctx, c: Country) {
     GC: 3 * (merc + 0.5 * man * (1 - c.gguild) + 0.5 * ind),
     SIN: 1.5 * (man * c.gguild + c.demo.urban + 0.5 * ind),
     EA: 1.5 * agr * (0.5 + c.privest),
-    BUR: 0.2 * treasury(c) * c.cest,
+    BUR: 0.2 * (c.econ.plan ? Math.min(PLAN_BUR, treasury(c)) : treasury(c)) * c.cest,
     IR: a.cler * (agr + effectiveRate(s, c, 'tithe') / 20),
     IE: 8 * c.demo.literacy * c.demo.urban,
     GER: 0.8 * c.soc.minority,
@@ -50,10 +54,17 @@ export type TermKey =
   | 'coalition' | 'base' | 'army' | 'default' | 'service' | 'arrears' | 'protection' | 'centralBank' | 'privilege' | 'guilds'
   | 'subsidy' | 'excise' | 'wage' | 'land' | 'revenue' | 'cadastre' | 'tithe' | 'clergy' | 'liberty'
   | 'centralization' | 'landCustom' | 'regional' | 'schools' | 'autonomy' | 'income' | 'unemployment'
-  | 'censorship' | 'corruption' | 'civilWar';
+  | 'censorship' | 'corruption' | 'civilWar' | 'ideology' | 'skills';
 
-/** Termos da meta de lealdade: base pela coalizão, movida pelas alavancas. A soma recortada é a meta; a lista é o "Por quê?". */
-export function terms(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
+/** Peso da ideologia no poder sobre a lealdade, por ponto de afinidade a mais ou a menos que a do conservadorismo de 1771 (design). */
+const K_IDEOLOGY = 0.025;
+/** Termos da meta de lealdade: base pela coalizão, movida pelas alavancas, pela ideologia e pelas habilidades. A soma recortada é a meta; a lista é o "Por quê?". */
+export const terms = (s: Ctx, c: Country, g: GroupId): [TermKey, number][] => [
+  ...interests(s, c, g),
+  ['ideology', K_IDEOLOGY * (affinity(ruling(c), g) - affinity('conservatism', g))],
+  ['skills', skillMods(c).loy[g] ?? 0],
+];
+function interests(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
   const r = c.policy.rates, a = c.axes, m = signals(c);
   const since = c.fiscal.lastDefault < 0 ? Infinity : s.year - c.fiscal.lastDefault;
   const base: [TermKey, number] = c.pol!.coalition.includes(g) ? ['coalition', 0.65] : ['base', 0.5];

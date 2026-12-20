@@ -2,10 +2,11 @@ import { coalAccess } from '../engine/economy/industry.ts';
 import { censored, seen, seenPol, type SeenKey } from '../engine/observed.ts';
 import { groupsOf } from '../engine/systems/groups.ts';
 import { leaderTitle } from '../engine/systems/regime.ts';
+import { ruling } from '../engine/systems/skills.ts';
 import { RATION_YEARS, rationed, spending, treasury } from '../engine/systems/state.ts';
 import type { GroupId, World } from '../engine/types.ts';
 import { isDemocracy } from '../engine/unlock.ts';
-import { ARCH, band, COLONY, CURRENCY, ERA, fmt, GROUP, HEIR, INDICATOR } from './text.ts';
+import { ARCH, band, COLONY, CURRENCY, ERA, fmt, GROUP, HEIR, IDEOLOGY, INDICATOR } from './text.ts';
 
 /** `compact`: no painel do jogador, sem o que as outras abas e os indicadores já mostram. */
 export function CountryCard({ world, id, seed, year, compact }: { world: World; id: number; seed: number; year: number; compact?: boolean }) {
@@ -21,6 +22,7 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
   const rows: [string, string][] = [
     ['Regime', c.regime],
     ...(L && !compact ? ([[leaderTitle(c, world), `${L.name}, ${Math.floor(L.age)} anos${isDemocracy(c) ? '' : `, ${HEIR[L.heir]}`}`]] as [string, string][]) : []),
+    ...(c.pol && !compact ? ([['Ideologia no poder', IDEOLOGY[ruling(c)]], ['Também disputam', c.pol.ideo.active.filter((m) => m !== ruling(c)).map((m) => IDEOLOGY[m]).join(', ') || 'nenhuma']] as [string, string][]) : []),
     ...(compact ? [] : ([['População', guess('pop')], ['PIB per capita, PPC 2021', guess('gdp')], ['Indústria', `${fmt(100 * c.econ.theta, 1)}% · ${ERA[c.era]}`]] as [string, string][])),
     ['Províncias', String(provinces)],
     ['Moeda', CURRENCY[c.currency] + (c.centralBank ? ' + Banco Central' : '') + (c.sfc.lolr ? ' + última instância' : '')],

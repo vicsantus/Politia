@@ -46,10 +46,14 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
   formalizeSuccession: { label: 'Tornar a coroa hereditária', delay: 12 },
   groomSuccessor: { label: 'Preparar um sucessor', delay: 12 },
   purgeCircle: { label: 'Purgar o círculo do poder', delay: 0 },
+  centralPlanning: { label: 'Planificação central', delay: 12 },
+  marketReform: { label: 'Transição de mercado', delay: 12 },
 };
 
-/** Decretos que mudam o próprio regime: caducam se, no prazo, ele já for outro (policy.ts). */
+/** Decretos que mudam o próprio regime. */
 export const REGIME_DECREES: DecreeId[] = ['grantConstitution', 'expandSuffrage', 'formalizeSuccession', 'groomSuccessor', 'purgeCircle'];
+/** Decretos que, no fim do prazo, só valem se os pré-requisitos ainda existirem. */
+export const LAPSING: DecreeId[] = [...REGIME_DECREES, 'centralPlanning', 'marketReform'];
 /** Decretos da aba Política; os outros ficam no Tesouro. */
 export const POLITICAL_DECREES: DecreeId[] = [...REGIME_DECREES, 'civilService', 'bigBangReform', 'abolishSerfdom', 'autonomy', 'revokeAutonomy'];
 /** Custo de um decreto quando entra em vigor, em p.p. do PIB somados à dívida (design). */
@@ -84,6 +88,8 @@ export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, numb
   formalizeSuccession: { EA: -0.15, GER: -0.1, BUR: 0.1 },
   groomSuccessor: { EA: -0.12, GC: -0.08, BUR: 0.08, FA: 0.05 },
   purgeCircle: { BUR: -0.15, EA: -0.1, IE: -0.15, FA: 0.1 }, // com o exército desleal, FA −0,10 (policy.ts)
+  centralPlanning: { GC: -0.35, EA: -0.25, BUR: 0.15, SIN: 0.1 },
+  marketReform: { GC: 0.15, BUR: -0.2, SIN: -0.15 },
 };
 
 /** Alíquotas de partida (p.p.) por arquétipo: o gerador escala os impostos até a receita-alvo. Também é o alvo da IA mínima. */

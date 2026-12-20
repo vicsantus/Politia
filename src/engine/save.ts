@@ -6,6 +6,7 @@ import { addFinance, addSociety, initPolitics, newGame1771 } from './gen/world17
 import { isSeen } from './observed.ts';
 import { mulberry32 } from './rng.ts';
 import { COALITION, target, weigh } from './systems/groups.ts';
+import { initIdeology } from './systems/ideology.ts';
 import { traits } from './systems/leaders.ts';
 import { initCulture } from './systems/society.ts';
 import { fillHistory, initInstitutions } from './systems/state.ts';
@@ -72,6 +73,20 @@ function addRegimes(w: World, seed: number) {
   }
 }
 
+/**
+ * Ideologia, habilidades e planificação (4c). Todo governante de save antigo é conservador, como em 1771; nada do que existia muda.
+ * Roda antes de qualquer conta com grupos, confiança ou Ψ, que leem as habilidades.
+ */
+function addIdeologies(w: World) {
+  for (const c of w.countries) {
+    c.econ.plan ??= null;
+    c.fiscal.spending.plan ??= 0;
+    if (!c.pol) continue;
+    c.pol.leader.ideology ??= 'conservatism';
+    c.pol.ideo ??= initIdeology(c);
+  }
+}
+
 /** Séries que cada versão guardava: cada passo acrescenta só as dele. */
 const SERIES_V7 = SERIES.slice(0, 11), SERIES_V8 = SERIES.slice(0, 15);
 
@@ -108,6 +123,7 @@ const migrations: Record<number, (s: any) => any> = {
   // v6 → v7: no histórico, as colunas novas repetem o valor de hoje (com 0, os gráficos achatariam) e as que viram
   // estimativa são corrigidas pelo desvio de hoje, para a linha não dar um salto na carga
   6: (s) => {
+    addIdeologies(s.world);
     if (!s.world.countries[0].soc) addPeople(s.world, s.seed); // a v3 já passou por aqui
     addSfc(s); // weigh e target, abaixo, somam o IR à receita: sem ele, NaN
     addInstitutions(s.world);
@@ -126,6 +142,7 @@ const migrations: Record<number, (s: any) => any> = {
   },
   // v7 → v8: as 4 séries novas repetem o valor de hoje; as crises novas ganham a carência do começo da partida
   7: (s) => {
+    addIdeologies(s.world);
     addSfc(s);
     for (const c of s.world.countries as Country[]) {
       if (!c.pol) continue;
@@ -137,6 +154,7 @@ const migrations: Record<number, (s: any) => any> = {
   },
   // v8 → v9: 3 séries novas como na v7 → v8, e Ψ deslocado pelo desvio da censura de hoje, para a linha não saltar na carga
   8: (s) => {
+    addIdeologies(s.world);
     addInstitutions(s.world);
     for (const c of s.world.countries as Country[]) {
       if (!c.pol) continue;
@@ -156,6 +174,12 @@ const migrations: Record<number, (s: any) => any> = {
       for (const id of ['wave1848', 'impeachment', 'autogolpe', 'juntaExit'] as const) c.pol.cooldown[id] = s.tickIndex + 12;
     }
     return { ...s, schemaVersion: 10, quarters: [] };
+  },
+  // v10 → v11: mesmas séries; os fechamentos recomeçam, porque o "Por quê?" lê os campos novos
+  10: (s) => {
+    addIdeologies(s.world);
+    for (const c of s.world.countries as Country[]) if (c.pol) c.pol.cooldown.planStagnation = s.tickIndex + 12;
+    return { ...s, schemaVersion: 11, quarters: [] };
   },
 };
 

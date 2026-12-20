@@ -7,7 +7,8 @@
 // v8: crédito, desemprego, conta externa, reservas e Padrão-Ouro (Fase 3c)
 // v9: integridade, valores por coorte, confiança, crime, servidão e censura (Fase 4a)
 // v10: traços do líder, golpes, janela de reforma, junta e sufrágio (Fase 4b)
-export const SCHEMA_VERSION = 10;
+// v11: ideologias, árvores de habilidades e modo PLAN (Fase 4c)
+export const SCHEMA_VERSION = 11;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
@@ -40,15 +41,31 @@ export type Tax = 'land' | 'tithe' | 'customs' | 'excise' | 'income';
 export type LeverId = Tax | 'army' | 'cadastre' | 'canals' | 'schools' | 'censorship';
 export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry' | 'promoteEnclosures' | 'banEnclosures' | 'autonomy' | 'lolr' | 'adoptGold' | 'leaveGold'
   | 'abolishTaxFarming' | 'civilService' | 'bigBangReform' | 'abolishSerfdom' | 'revokeAutonomy'
-  | 'grantConstitution' | 'expandSuffrage' | 'formalizeSuccession' | 'groomSuccessor' | 'purgeCircle';
+  | 'grantConstitution' | 'expandSuffrage' | 'formalizeSuccession' | 'groomSuccessor' | 'purgeCircle'
+  | 'centralPlanning' | 'marketReform';
 
 /** 8 grupos de interesse (doc 2 §2, doc 9 B3). O GER (regiões) pesa 0 sem minorias. */
 export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE' | 'GER';
 /** Quem veta um decreto: um grupo ou o Congresso (LEG), só na República Presidencial. */
 export type VetoBy = GroupId | 'LEG';
-export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'corruptionScandal' | 'ethnicCivilWar' | 'cascade' | 'wave1848' | 'impeachment' | 'autogolpe' | 'juntaExit' | 'revolution' | 'bonaparte' | 'militaryCoup';
+export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'corruptionScandal' | 'ethnicCivilWar' | 'cascade' | 'wave1848' | 'impeachment' | 'autogolpe' | 'juntaExit' | 'planStagnation' | 'revolution' | 'bonaparte' | 'militaryCoup';
 
-/** Líder (doc 9 A6). A ideologia entra na 4c, e o traço de guerra na Fase 5. */
+/** As 13 famílias da Tabela A4.1 (doc 9). */
+export type IdeologyId =
+  | 'liberalism' | 'conservatism' | 'nationalism' | 'socialism' | 'anarchism' | 'socialDemocracy' | 'christianDemocracy'
+  | 'leninism' | 'fascism' | 'developmentalism' | 'neoliberalism' | 'ecologism' | 'populism';
+
+/** Campo ideológico do país e árvores de habilidades (4c). "Emergente" e "dormente" são derivados, não guardados. */
+export interface IdeologyState {
+  share: Record<IdeologyId, number>; // força de cada família; somam 1
+  active: IdeologyId[]; // podem chegar ao poder; a do governante está sempre aqui
+  banned: IdeologyId[];
+  pulse: number; // tickIndex da última revolução; −1 = nunca
+  pts: Partial<Record<IdeologyId, number>>; // pontos de habilidade por família
+  owned: string[]; // nós comprados (content/skills.ts); só valem com a família no poder
+}
+
+/** Líder (doc 9 A6). O traço de guerra entra na Fase 5. */
 export interface Leader {
   name: string;
   age: number; // anos
@@ -62,6 +79,7 @@ export interface Leader {
   tPers: number; // vontade de concentrar poder, 0–1
   tDyn: number; // legitimidade dinástica, 0–1
   gain: number; // quanto do eixo `pers` é deste líder: sai com ele
+  ideology: IdeologyId;
 }
 
 /** Crise aberta. `trigger` guarda os valores que a dispararam. */
@@ -82,9 +100,10 @@ export interface Politics {
   juntaSince: number; // tickIndex em que os militares assumiram; −1 = governo civil
   suffrageUntil: number; // até quando o sufrágio não volta a crescer; −1 = livre
   groomed: boolean; // sucessor preparado
+  ideo: IdeologyState;
 }
 
-export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree' | 'era' | 'regime' | 'coupFailed' | 'junta' | 'wave' | 'veto';
+export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree' | 'era' | 'regime' | 'coupFailed' | 'junta' | 'wave' | 'veto' | 'ideology' | 'ban' | 'skill';
 /** Era de Perez do país (B2): 0 orgânica, 1 mecanização, 2 vapor e ferrovias. */
 export type Era = 0 | 1 | 2;
 export interface GameEvent {
@@ -95,6 +114,9 @@ export interface GameEvent {
   debt?: number; // p.p. do PIB que o decreto somou à dívida
   regime?: string; // rótulo novo
   by?: VetoBy[]; // quem vetou; ausente = o governante recusou; vazio = o decreto caducou
+  ideology?: IdeologyId;
+  banned?: boolean; // proscrita ou legalizada
+  skill?: string;
 }
 
 /** Vetor contínuo de 9 eixos (doc 2, Tabela B3.1), todos 0–1. */
@@ -148,6 +170,18 @@ export interface Sfc {
   lolr: boolean; // emprestador de última instância
 }
 
+/** Economia planificada (doc 9 C3): CES normalizada no dia da entrada. docs/pesquisa/equacoes/sfc-3c.md. */
+export interface PlanState {
+  k: number; // capital, milhões de US$
+  k0: number; // capital, trabalho na indústria e produto industrial na entrada
+  l0: number;
+  y0: number;
+  a: number; // produtividade; 1 na entrada
+  ky0: number; // K/Y na entrada
+  sigma: number; // elasticidade de substituição
+  low: number; // anos seguidos com produtividade parada
+}
+
 /** Economia orgânica (B1). Y em milhões de US$ PPC 2021 por ano. */
 export interface Econ {
   x: number; // terra arável efetiva X_eff
@@ -179,12 +213,13 @@ export interface Econ {
   infant: boolean; // indústria nascente e banco de fomento
   hist: [theta: number, wage: number][]; // θ e salário sem safra nos 4 últimos janeiros, do mais antigo ao atual
   serfdom: boolean; // servidão: prende gente no campo
+  plan: PlanState | null; // null = economia de mercado
 }
 
 /** Tesouro (A1 + B1). Valores em % do PIB por ano. */
 export interface Fiscal {
   revenue: Record<Tax, number>;
-  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number };
+  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number; plan: number };
   coupon: number; // juro médio da dívida existente
   rSov: number; // juro marginal (B1)
   lAdm: number; // legibilidade administrativa (A1)

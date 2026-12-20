@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { CommandBody } from '../engine/commands.ts';
 import { POLITICAL_DECREES } from '../engine/content/levers.ts';
 import { censored, seenPol } from '../engine/observed.ts';
@@ -5,27 +6,43 @@ import { groupsOf, target, terms } from '../engine/systems/groups.ts';
 import { isPopulist } from '../engine/systems/leaders.ts';
 import { vetoPlayers } from '../engine/systems/policy.ts';
 import { icn, leaderTitle, oPol, pConst } from '../engine/systems/regime.ts';
+import { ruling } from '../engine/systems/skills.ts';
 import type { Axes } from '../engine/types.ts';
 import { isDemocracy } from '../engine/unlock.ts';
+import { Ideologies } from './Ideologies.tsx';
 import { Causes, Indicator, type PlayerView } from './Indicator.tsx';
 import { Decrees, Levers } from './Orders.tsx';
-import { AXIS, band, fmt, GROUP, HEIR, n2, signed, TERM, tickDate, TRAIT } from './text.ts';
+import { AXIS, band, fmt, GROUP, HEIR, IDEOLOGY, n2, signed, TERM, tickDate, TRAIT } from './text.ts';
+
+/** Aba Política: o regime e os grupos, ou as ideologias. */
+export function Politics(props: { view: PlayerView; onOrder: (body: CommandBody) => void }) {
+  const [ideas, setIdeas] = useState(false);
+  return (
+    <section className="card" aria-label="Política">
+      <nav className="subtabs" aria-label="Política">
+        <button aria-pressed={!ideas} onClick={() => setIdeas(false)}>Regime e grupos</button>
+        <button aria-pressed={ideas} onClick={() => setIdeas(true)}>Ideologias</button>
+      </nav>
+      {ideas ? <Ideologies {...props} /> : <Government {...props} />}
+    </section>
+  );
+}
 
 /** Quem governa, o que o regime é, quem pode barrar o governo, os grupos, a imprensa e os decretos políticos. */
-export function Politics({ view, onOrder }: { view: PlayerView; onOrder: (body: CommandBody) => void }) {
+function Government({ view, onOrder }: { view: PlayerView; onOrder: (body: CommandBody) => void }) {
   const { world, clock, c } = view, p = c.pol!, L = p.leader, ctx = { year: clock.year, world }, democracy = isDemocracy(c);
   const blind = censored(c); // nenhum número abaixo pode entregar Ψ ou lealdade exatos
   const years = Math.floor((clock.tickIndex - L.since) / 12);
   const marks = [...(democracy && c.axes.lib > 0.8 ? ['liberal'] : []), ...(!blind && isPopulist(c) ? ['governo populista'] : [])]; // o populismo depende da polarização, que a censura esconde
   return (
-    <section className="card" aria-label="Política">
+    <>
       <p>
         {leaderTitle(c, world)} <strong>{L.name}</strong>, {Math.floor(L.age)} anos, {years < 1 ? 'no cargo há menos de um ano' : `no cargo há ${years} ${years === 1 ? 'ano' : 'anos'}`}
         {democracy ? '' : `, ${HEIR[L.heir]}`}
         {p.groomed && ', sucessor preparado'}.
       </p>
       <p>
-        {c.regime}
+        {c.regime} · {IDEOLOGY[ruling(c)]}
         {marks.map((m) => ` · ${m}`)}
       </p>
       {world.global.globalWaveRev > 0.5 && <p className="due">Uma revolução em uma grande potência agita o mundo. Um país fechado e com stress político acima de 0,45 pode ser o próximo.</p>}
@@ -118,6 +135,6 @@ export function Politics({ view, onOrder }: { view: PlayerView; onOrder: (body: 
       <Levers ids={['censorship']} view={view} onOrder={onOrder} />
       <h3>Decretos políticos</h3>
       <Decrees ids={POLITICAL_DECREES} view={view} onOrder={onOrder} />
-    </section>
+    </>
   );
 }

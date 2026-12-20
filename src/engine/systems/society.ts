@@ -4,6 +4,7 @@ import { THETA2, wageBase } from '../economy/organic.ts';
 import { mulberry32 } from '../rng.ts';
 import type { Country, Province } from '../types.ts';
 import { sovereign } from '../unlock.ts';
+import { skillMods } from './skills.ts';
 import { atWar, cens, efficiency, inTrap } from './state.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -113,6 +114,16 @@ export function initSociety(c: Country, provinces: Province[]) {
   yearRegions(c, provinces);
 }
 
+/** Média dos adultos de um valor guardado por coorte. */
+export function adultMean(c: Country, v: number[]): number {
+  const { ages } = c.soc;
+  let total = 0, pop = 0;
+  for (let k = 1; k < 5; k++) (total += v[k] * ages[k]), (pop += ages[k]);
+  return total / pop;
+}
+/** Secularismo médio dos adultos. */
+export const secMean = (c: Country) => adultMean(c, c.soc.sec);
+
 /** Segurança existencial (doc 3 §5): salário e PIB/cap sem a safra do ano, e o crime. */
 function security(c: Country): number {
   const e = c.econ, y = (e.yAgr / e.harvest + e.yMan + e.yMerc + e.yInd) / c.pop;
@@ -127,7 +138,7 @@ export const eviTarget = (c: Country) =>
 export const ccTarget = (c: Country) =>
   clip(0.35 + 0.3 * c.demo.urban + 0.25 * (1 - c.privest) + 0.15 * c.econ.theta - 0.5 * c.soc.ineq - 0.15 * c.soc.rq, 0.1, 0.95);
 /** Confiança generalizada (doc 3 §3). */
-export const trustTarget = (c: Country) => clip(0.45 * c.fiscal.iq + 0.35 * (1 - c.demo.gini) + 0.2 * c.soc.cc - 0.2 * c.soc.rq, 0.05, 0.95);
+export const trustTarget = (c: Country) => clip(0.45 * c.fiscal.iq + 0.35 * (1 - c.demo.gini) + 0.2 * c.soc.cc - 0.2 * c.soc.rq + skillMods(c).trust, 0.05, 0.95);
 export const crimeTarget = (c: Country, gap = c.sfc.gap) =>
   clip(0.12 + 0.55 * c.demo.gini + 0.4 * youthShare(c) + 0.15 * informal(c) - 0.35 * c.fiscal.iq - 0.25 * c.soc.trustGen + 0.3 * Math.max(0, -gap), 0.05, 0.95);
 /** Fosso geracional: autoexpressão dos jovens menos a dos idosos. */
@@ -180,7 +191,7 @@ export function yearSociety(c: Country, provinces: Province[], famine: number) {
   const lit = grow(S.lit);
   S.sec = grow(S.sec);
   S.evi = grow(S.evi);
-  lit[0] += 0.06 * (clip(S.school0 + 0.3 * d.urban + (0.35 * efficiency(c) * c.fiscal.spending.schools * c.cest) / 0.5) - lit[0]);
+  lit[0] += 0.06 * (clip(S.school0 + 0.3 * d.urban + (0.35 * efficiency(c) * (1 + skillMods(c).school) * c.fiscal.spending.schools * c.cest) / 0.5) - lit[0]);
   S.lit = lit;
   S.ages = ageYear(S.ages, d.tfr, d.e0).map((p) => p * (1 - famine));
   c.pop = sum(S.ages);

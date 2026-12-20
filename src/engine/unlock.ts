@@ -1,6 +1,7 @@
 // PolicyUnlockGraph das Eras 0 a 2 (doc 9 A1, B2 + Anexo 1). Limiares cortados nas imagens do doc são design:
 // docs/pesquisa/equacoes/fiscal-a1.md.
 import { THETA2 } from './economy/organic.ts';
+import { ruling } from './systems/skills.ts';
 import type { Country, DecreeId, GameState, GroupId, LeverId } from './types.ts';
 
 export interface Unlock { ok: boolean; falta: string[] }
@@ -146,6 +147,15 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       need(f, !c.pol!.groomed, 'sucessor ainda não preparado');
       need(f, c.pol!.leader.age >= 40, 'governante com 40 anos ou mais');
       break;
+    case 'centralPlanning':
+      need(f, !c.econ.plan, 'economia de mercado');
+      need(f, c.era >= 4, 'Era 4 (petróleo e produção em massa)'); // Anexo 1. shortcut: o motor para na Era 2 até a Fase 8, então não se alcança jogando
+      need(f, ruling(c) === 'leninism', 'Comunismo Leninista no poder');
+      need(f, c.cest > 0.45, 'capacidade estatal > 0,45');
+      break;
+    case 'marketReform':
+      need(f, !!c.econ.plan, 'planificação central em vigor');
+      break;
     case 'purgeCircle':
       need(f, !isDemocracy(c), 'regime autocrático');
       need(f, c.axes.pers < 0.92, 'personalismo abaixo de 0,92');
@@ -164,5 +174,6 @@ export const isDemocracy = (c: Country) => c.axes.pol >= 0.5 && c.axes.lib >= 0.
 export const SABOTAGE = 0.3;
 export const sabot = (c: Country, g: GroupId) => !!c.pol && c.pol.groups[g].loy < SABOTAGE;
 
-/** Teto de alíquota: imposto sobre a terra acima de 5% sem arrendamento exige cadastro > 0,40 (A1). */
-export const rateCap = (c: Country, id: LeverId, max: number) => (id === 'land' && c.kcad <= 0.4 ? Math.min(5, max) : max);
+/** Imposto sobre a terra acima de 5% exige cadastro > 0,40, ou um arrendatário que o cobre (A1). */
+export const LAND_CAP = 5, NO_CADASTRE = 0.4;
+export const rateCap = (c: Country, id: LeverId, max: number) => (id === 'land' && c.kcad <= NO_CADASTRE && !c.fiscal.taxFarming ? Math.min(LAND_CAP, max) : max);

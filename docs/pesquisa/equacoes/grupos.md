@@ -40,6 +40,8 @@ Calibração: no Absolutismo, EA + IR + FA + BUR somam 68–86% do peso em 1771 
 | IE | +0,20 · Lib; −0,15 · $Priv_{\text{est}}$; −0,10 · Cler; −0,25 · $\Delta cens$; $-0{,}15\max(0;\ IQ_0 - IQ)$ (4a) |
 | GER | $-0{,}20\max(0;\ L_{\text{adm}} - 0{,}30)$, 30% disso com autonomia; $-\text{clip}_{[0;\ 0{,}3]}((\text{terra} - \text{terra de partida})/30)$; −0,20 · desigualdade regional; −0,05 por 1% do PIB em escolas (língua da capital); +0,20 com autonomia; −0,15 na guerra civil (4a) |
 
+Desde a 4c, todo grupo soma $0{,}025\,(A_{m,g} - A_{\text{cons},g})$, a afinidade com a família no poder em relação à do Conservadorismo (`ideologias-a4.md`), e o bônus das habilidades dela (`docs/specs/skills.md`). Sob planificação, a receita conta até 14% do PIB no peso da BUR: com os 45 a 60% inteiros, ela teria metade do poder.
+
 $\Delta cens$ é a censura menos o costume do país, e $IQ$ a integridade (`instituicoes-4a.md`).
 
 A terra do GER é medida contra a alíquota de partida do país, e não pelo valor em si: com terra acima de 4% contando como pressão, 39% dos Impérios Continentais com minoria nasceriam em revolta.
@@ -78,6 +80,9 @@ O termo de soldos atrasados na FA é o que liga a crise fiscal ao exército desl
 | Ampliar o sufrágio (4b) | EA −0,12, SIN +0,15, IE +0,12 | design |
 | Tornar a coroa hereditária (4b) | EA −0,15, GER −0,10, BUR +0,10 | design |
 | Preparar um sucessor (4b) | EA −0,12, GC −0,08, BUR +0,08, FA +0,05 | design |
+| Planificação central (4c) | GC −0,35, EA −0,25, BUR +0,15, SIN +0,10 | design |
+| Transição de mercado (4c) | GC +0,15, BUR −0,20, SIN −0,15 | design |
+| Proscrever uma família (4c) | IE −0,04 (−0,08 em democracia); −0,08 em quem tem afinidade ++ | design |
 | Purgar o círculo do poder (4b) | BUR −0,15, EA −0,10, IE −0,15, FA +0,10 (−0,10 com FA abaixo de 0,45) | design |
 
 Uma opção de crise que promulga um decreto não repete o choque: ele vem só do `enactDue`.

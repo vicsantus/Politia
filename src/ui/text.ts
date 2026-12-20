@@ -1,8 +1,9 @@
 import { DECREE } from '../engine/content/levers.ts';
+import { LOYALTY, SCALE, SKILL, type Skill, type SkillKey } from '../engine/content/skills.ts';
 import type { Factor } from '../engine/economy/industry.ts';
 import type { DriverKey, Series } from '../engine/explain.ts';
 import type { TermKey } from '../engine/systems/groups.ts';
-import type { Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, Era, EventKind, GameEvent, GroupId, LeverId, VetoBy } from '../engine/types.ts';
+import type { Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, Era, EventKind, GameEvent, GroupId, IdeologyId, LeverId, VetoBy } from '../engine/types.ts';
 
 export const ARCH: Record<Archetype, string> = {
   maritimo: 'Império Marítimo',
@@ -72,6 +73,53 @@ export const TRAIT: Record<'tEdu' | 'tMil' | 'tWest' | 'tChar' | 'tPers' | 'tDyn
   tPers: 'Personalismo',
   tDyn: 'Legitimidade dinástica',
 };
+
+/** Famílias políticas (4c). */
+export const IDEOLOGY: Record<IdeologyId, string> = {
+  liberalism: 'Liberalismo',
+  conservatism: 'Conservadorismo',
+  nationalism: 'Nacionalismo',
+  socialism: 'Socialismo',
+  anarchism: 'Anarquismo',
+  socialDemocracy: 'Social-Democracia',
+  christianDemocracy: 'Democracia Cristã',
+  leninism: 'Comunismo Leninista',
+  fascism: 'Fascismo',
+  developmentalism: 'Desenvolvimentismo',
+  neoliberalism: 'Neoliberalismo',
+  ecologism: 'Ecologismo',
+  populism: 'Populismo',
+};
+export const IDEO_STATUS = { active: 'disputa o poder', emergent: 'emergente', latent: 'sem presença' } as const;
+/** Efeito de cada chave: texto, multiplicador do número do motor, casas e unidade. */
+const SKILL_TEXT: Record<SkillKey, [label: string, mult: number, digits: number, unit: string]> = {
+  tfp: ['produtividade', 100, 2, '% ao ano'],
+  leak: ['vazamento dos tributos', 100, 0, ' p.p.'],
+  trade: ['comércio exterior', 100, 0, '%'],
+  rSov: ['juro da dívida nova', 100, 1, ' p.p.'],
+  fin: ['profundidade bancária', 1, 2, ''],
+  iq: ['integridade', 1, 2, ''],
+  cest: ['capacidade do Estado', 1, 2, ''],
+  trust: ['confiança', 1, 2, ''],
+  school: ['rendimento das escolas', 100, 0, '%'],
+  infra: ['rendimento de canais e ferrovias', 100, 0, '%'],
+  irr: ['retorno das máquinas', 100, 1, ' p.p.'],
+  mass: ['mobilização das massas', 100, 0, '%'],
+  coup: ['risco de golpe', 100, 0, '%'],
+  veto: ['dívida ao negociar vetos', 100, 0, '%'],
+  gini: ['desigualdade (Gini)', 1, 2, ''],
+};
+/** O que o nó faz, escrito a partir dos números do motor. */
+export function skillEffects({ effects, tier }: Skill): string {
+  const text = effects.map((e) => {
+    const rest = e.slice(1);
+    if (e[0] === '>') return `decreto “${DECREE[rest as DecreeId].label}” sem veto${DECREE[rest as DecreeId].delay ? ' e na metade do prazo' : ''}`;
+    if (e[0] === '+' || e[0] === '-') return `${GROUP[rest as GroupId]}: lealdade ${signed(e[0] === '+' ? LOYALTY[tier] : -LOYALTY[tier], 2)}`;
+    const [label, mult, digits, unit] = SKILL_TEXT[e as SkillKey];
+    return `${label} ${signed(mult * SCALE[e as SkillKey][tier], digits)}${unit}`;
+  }).join('; ');
+  return `${text[0].toUpperCase()}${text.slice(1)}.`;
+}
 
 const pct = (v: number) => `${fmt(v)}%`;
 export const n2 = (v: number) => fmt(v, 2);
@@ -225,6 +273,15 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger) => str
         : 'Uma junta de generais tomou o poder: Legislativo fechado, voto quase suspenso e censura de 70% ou mais. Depois de 4 anos, os militares podem negociar a saída.',
     options: ['Continuar'],
   },
+  planStagnation: {
+    name: 'Estagnação do plano',
+    cause: (t) => `O capital chegou a ${fmt(t.ky, 1)}× o produto (${fmt(t.ky0, 1)}× na entrada), e a produtividade não cresce há ${t.years} anos: acabou a reserva de mão de obra do campo.`,
+    options: [
+      'Reforma limitada: cortar 2 p.p. do exército e dar liberdade às empresas (irrita exército e burocracia)',
+      'Transição de mercado (liberdades +0,12, com recessão; irrita burocracia e trabalhadores)',
+      'Manter o plano (Ψ +0,10; o problema volta)',
+    ],
+  },
   revolution: {
     name: 'Revolução',
     cause: (t) => `Serviço da dívida em ${pct(t.svc)} da receita, privilégio ${n2(t.priv)}, Ψ ${n2(t.psi)} e exército desleal (${n2(t.fa)}): o Antigo Regime caiu. Privilégios e guildas foram abolidos.`,
@@ -265,6 +322,9 @@ export function eventText(e: GameEvent, country: string): string {
       const why = !e.by ? 'o governante recusou' : e.by.length ? `veto: ${e.by.map((g) => VETO[g]).join(', ')}` : 'o regime mudou antes do prazo';
       return `${country}: o decreto “${DECREE[e.decree!].label}” não passou (${why}).`;
     }
+    case 'ideology': return `${country}: ${IDEOLOGY[e.ideology!]} passa a disputar o poder.`;
+    case 'ban': return `${country}: ${IDEOLOGY[e.ideology!]} ${e.banned ? 'cai na ilegalidade' : 'volta à legalidade'}.`;
+    case 'skill': return `${country}: nova habilidade, ${SKILL.get(e.skill!)!.label} (${IDEOLOGY[e.ideology!]}).`;
   }
 }
 
@@ -302,7 +362,7 @@ export const DRIVER: Record<DriverKey, string> = {
   harvest: 'Safra',
   subsidy: 'Subsídio do pão',
   pop: 'População na mesma terra',
-  tech: 'Produtividade (técnica, governante, confiança e crime)',
+  tech: 'Produtividade (técnica, governante, confiança, crime e habilidades)',
   crafts: 'Ofícios e guildas',
   trade: 'Capital mercantil e proteção',
   industry: 'Fábricas no lugar de campo e ofícios',
@@ -314,7 +374,7 @@ export const DRIVER: Record<DriverKey, string> = {
   legibility: 'Legibilidade administrativa',
   privilege: 'Privilégio estamental',
   structure: 'Composição da economia',
-  boycott: 'Sonegação de elites e regiões desleais',
+  boycott: 'Sonegação de grupos desleais e habilidades',
   institutions: 'Instituições do Estado',
   wages: 'Salários das massas',
   elites: 'Disputa das elites por cargos',
@@ -365,6 +425,8 @@ export const TERM: Record<TermKey, string> = {
   censorship: 'Censura acima ou abaixo do costume',
   corruption: 'Corrupção acima do costume',
   civilWar: 'Guerra civil',
+  ideology: 'Ideologia no poder',
+  skills: 'Habilidades da família no poder',
 };
 
 export const LEVER_HINT: Record<LeverId, string> = {
@@ -374,7 +436,7 @@ export const LEVER_HINT: Record<LeverId, string> = {
   excise: 'Subir irrita os trabalhadores urbanos.',
   income: 'Cobra de fábricas, comércio e ofícios. Reduz a desigualdade, mas irrita o grande capital. Com Estado fraco, quase tudo é sonegado.',
   army: 'Baixar irrita as Forças Armadas. Com lealdade abaixo de 0,45, a repressão falha.',
-  cadastre: 'Agrada a burocracia e melhora a arrecadação aos poucos. Acima de 0,40 de cadastro, a terra passa de 5%.',
+  cadastre: 'Agrada a burocracia e melhora a arrecadação aos poucos. Acima de 0,40 de cadastro, a terra passa de 5% sem precisar de arrendatários.',
   schools: 'Ensina primeiro os jovens: a média dos adultos leva décadas. Rende mais com capacidade estatal. Irrita um pouco as regiões.',
   canals: 'Deixa o carvão mais acessível aos poucos. Rende 50% mais na Era 2, com as ferrovias.',
   censorship: 'Anda 10 p.p. por trimestre. Subir acalma as massas e esconde escândalos, mas irrita os intelectuais e favorece a corrupção. Acima de 50% você também deixa de ver o stress e as lealdades reais; a partir de 70%, o descontentamento pode estourar de uma vez. Numa democracia, cada aumento acima de 20% custa confiança e integridade, e com liberdades acima de 0,80 ele não é possível.',
@@ -396,7 +458,7 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   lolr: 'Na crise bancária, o banco central pode emprestar aos bancos solventes: a saída mais barata.',
   adoptGold: 'Juro 1,5 p.p. menor e comércio 18% maior. Em troca, quando falta metal o juro sobe em dobro.',
   leaveGold: 'Volta à moeda metálica. Credibilidade −0,10.',
-  abolishTaxFarming: 'O Tesouro cobra direto: o vazamento da terra e da excise cai 12 p.p., e a integridade e a capacidade do Estado sobem aos poucos.',
+  abolishTaxFarming: 'O Tesouro cobra direto: o vazamento da terra e da excise cai 12 p.p., e a integridade e a capacidade do Estado sobem aos poucos. Com cadastro até 0,40, o imposto da terra cai para 5%.',
   civilService: 'Cargos por concurso: capacidade do Estado e integridade sobem ao longo de décadas.',
   bigBangReform: 'Por 10 anos, a integridade e a confiança se recuperam pelo menos 2× mais rápido e saem da armadilha da corrupção.',
   abolishSerfdom: 'Privilégio −0,20. As cidades crescem 2× mais rápido, e a indústria avança um terço mais.',
@@ -406,6 +468,8 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   formalizeSuccession: 'A coroa deixa de ser eletiva: menos disputa a cada morte e menos golpes.',
   groomSuccessor: 'A próxima sucessão tem um quarto do risco de disputa e agrada o exército e a burocracia. Vale uma vez.',
   purgeCircle: 'Personalismo +0,15 e fim do vácuo sucessório: menos golpes, mais atentados. Custa capacidade do Estado −0,08, Legislativo −0,08, integridade −0,05 e confiança −0,04. Um exército desleal perde em vez de ganhar.',
+  centralPlanning: 'As fábricas passam ao Estado: receita de 45% a 60% do PIB, quase toda reinvestida. Cresce rápido enquanto há gente no campo para virar operário, e depois estagna. Comércio exterior pela metade, salários comprimidos e nenhuma crise bancária.',
+  marketReform: 'Devolve as empresas ao mercado e os impostos voltam a ser a única receita. Liberdades +0,08.',
 };
 
 /** Fatores da decolagem (engine/economy/industry.ts) e o que mexe em cada um. */
@@ -420,4 +484,4 @@ export const FACTOR: Record<Factor, { label: string; hint: string }> = {
 };
 
 /** Acontecimentos do país do jogador (e o pioneiro de cada era e a onda revolucionária, de qualquer país) que viram aviso na tela, sem pausar. As crises já abrem um card. */
-export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto'];
+export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto', 'ideology', 'ban', 'skill'];

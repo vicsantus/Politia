@@ -6,8 +6,10 @@ import type { Country, EventKind, GameState, Leader } from '../types.ts';
 import { isDemocracy } from '../unlock.ts';
 import { openCrisis } from './crises.ts';
 import { FA_CRIT, shock } from './groups.ts';
+import { pickIdeology, pulseRevolution, type Rise } from './ideology.ts';
 import { psiShock } from './psi.ts';
 import { igniteWave, localRng, syncRegime } from './regime.ts';
+import { skillMods } from './skills.ts';
 import { affPol } from './society.ts';
 import { atWar } from './state.ts';
 
@@ -79,7 +81,7 @@ export function traits(r: Rng, c: Country, fromCoup: boolean): Pick<Leader, 'tMi
 }
 
 /** Cria o governante e encerra o anterior: a personalização dele sai junto, e o sucessor que ele preparou já foi usado ou perdeu a vez. */
-export function newLeader(r: Rng, age: number, c: Country, t: number, fromCoup = false): Leader {
+export function newLeader(r: Rng, age: number, c: Country, t: number, rise: Rise = 'normal'): Leader {
   const p = c.pol!;
   if (p.leader) c.axes.pers = clip(c.axes.pers - p.leader.gain); // ainda não há líder quando o gerador cria o mundo
   p.groomed = false;
@@ -91,15 +93,16 @@ export function newLeader(r: Rng, age: number, c: Country, t: number, fromCoup =
     heir,
     tEdu: clip((hereditary(c) ? -0.1 : 0) + 0.45 * normal(r), -1, 1),
     since: t,
-    ...traits(r, c, fromCoup),
+    ...traits(r, c, rise === 'coup'),
+    ideology: pickIdeology(r, c, rise),
   };
 }
 
 /** Troca de governante dentro de uma opção de crise. O rótulo muda antes: o novo governante já nasce no regime novo. */
-export function swapLeader(s: GameState, c: Country, r = localRng(s, c)) {
+export function swapLeader(s: GameState, c: Country, r = localRng(s, c), rise: Rise = 'normal') {
   syncRegime(s, c);
   const p = c.pol!, old = p.leader;
-  p.leader = newLeader(r, range(r, 35, 60), c, s.tickIndex);
+  p.leader = newLeader(r, range(r, 35, 60), c, s.tickIndex, rise);
   logEvent(s, { t: s.tickIndex, c: c.id, kind: 'rotation', leader: p.leader.name, old: old.name, reign: s.tickIndex - old.since });
 }
 
@@ -131,10 +134,12 @@ export function hazards(c: Country, t: number): Record<Exit, number> {
     (hereditary(c) && L.heir === 1 ? 5 : 1) *
     (t < p.vacuumUntil ? 3 : 1) *
     (atWar(c) ? 1.5 : 1) *
-    (1 + (4 * Math.max(0, FA_CRIT - fa)) / FA_CRIT);
+    (1 + (4 * Math.max(0, FA_CRIT - fa)) / FA_CRIT) *
+    Math.max(0.25, 1 + skillMods(c).coup);
   // Armadilha do golpe: um golpe chama outro por 5 anos. A junta já tem a sua taxa na tabela
   const trap = id !== 'junta' && (!hereditary(c) || a.mil >= 0.55) && since >= 12 && since < 60 ? 0.06 : 0;
-  const reg = (c.regime === 'Autocracia Eleitoral' ? 0.06 : row.reg) * (mon ? 1 : Math.max(0.3, 1 - 0.35 * L.tChar)) * (pop ? 0.45 : 1);
+  const reg = (c.regime === 'Autocracia Eleitoral' ? 0.06 : row.reg) * (mon ? 1 : Math.max(0.3, 1 - 0.35 * L.tChar)) * (pop ? 0.45 : 1) *
+    (isDemocracy(c) ? clip(1.42 - 1.2 * a.pers, 0.45) : 1); // quem concentra o poder acima de 0,35 demora mais a sair pelo voto
   return {
     death: hNat(L.age, L.health, c.demo.e0),
     abdication: monthly(reg),
@@ -192,10 +197,25 @@ function seizePower(s: GameState, c: Country, r: Rng): boolean {
     c.policy.rates.censorship = Math.max(c.policy.rates.censorship, 70);
     p.revSince = -1; // a junta também acaba com a república revolucionária
   }
-  p.leader = newLeader(r, range(r, 35, 60), c, t, true);
+  p.leader = newLeader(r, range(r, 35, 60), c, t, 'coup');
   if (junta) syncRegime(s, c); // grava `juntaSince`; um contragolpe dentro da junta mantém a data
   shock(c, { FA: 0.15 });
   return junta;
+}
+
+/** Uma revolta leninista instaura o partido único (A4). */
+function oneParty(s: GameState, c: Country) {
+  const a = c.axes;
+  a.part = Math.max(a.part, 0.85);
+  a.her = 0;
+  a.pol = Math.min(a.pol, 0.15);
+  a.lib = Math.min(a.lib, 0.2);
+  a.cler = Math.min(a.cler, 0.15);
+  a.mil = Math.min(a.mil, 0.8); // acima disso, o rótulo seria o de uma junta
+  c.privest = 0;
+  c.econ.serfdom = false;
+  c.pol!.revSince = -1;
+  syncRegime(s, c);
 }
 
 /** Mensal: envelhece, sorteia a saída e resolve a sucessão. */
@@ -216,7 +236,9 @@ export function monthLeader(s: GameState, c: Country, r: Rng) {
     if (r.next() >= pCoup(c)) return coupFailed(s, c, r);
     if (seizePower(s, c, r)) kind = 'junta';
   } else if (exit === 'revolt') {
-    p.leader = newLeader(r, range(r, 30, 55), c, t);
+    p.leader = newLeader(r, range(r, 30, 55), c, t, 'revolt');
+    if (p.leader.ideology === 'leninism') oneParty(s, c);
+    if (autocracy) pulseRevolution(s, c);
     if (autocracy && p.psi.v > 0.65 && c.pop >= 12) igniteWave(s, c);
     psiShock(c, -0.15);
   } else {

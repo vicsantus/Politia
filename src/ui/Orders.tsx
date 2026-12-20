@@ -1,7 +1,7 @@
 import type { CommandBody } from '../engine/commands.ts';
 import { DECREE, DECREE_DEBT, LEVER } from '../engine/content/levers.ts';
 import { censored, seenPol } from '../engine/observed.ts';
-import { agencyOf, decreeShock, leverRange, VETO_DELAY, vetoCheck, type Read } from '../engine/systems/policy.ts';
+import { agencyOf, decreeDelay, decreeShock, leverRange, VETO_DELAY, vetoCheck, type Read } from '../engine/systems/policy.ts';
 import { forecast } from '../engine/systems/state.ts';
 import { available, rateCap } from '../engine/unlock.ts';
 import type { Country, DecreeId, GroupId, LeverId, Policy } from '../engine/types.ts';
@@ -38,7 +38,7 @@ export function Levers({ ids, view, onOrder }: { ids: LeverId[]; view: PlayerVie
             </div>
             {due[k] !== undefined && <p className="due">Hoje {fmt(c.policy.rates[k], digits)}%. Vale em {tickDate(due[k]!)}.</p>}
             {ok ? <p className="muted">{LEVER_HINT[k]}</p> : <p className="muted">Travada: exige {falta.join(' e ')}.</p>}
-            {ok && cap < def.max && v >= cap && <p className="muted">Acima de {cap}% exige cadastro &gt; 0,40 (hoje {n2(c.kcad)}).</p>}
+            {ok && cap < def.max && v >= cap && <p className="muted">Acima de {cap}% exige cadastro &gt; 0,40 (hoje {n2(c.kcad)}) ou arrendamento fiscal.</p>}
           </li>
         );
       })}
@@ -60,6 +60,7 @@ const DONE: Partial<Record<DecreeId, (c: Country) => boolean>> = {
   civilService: (c) => c.fiscal.civilService,
   bigBangReform: (c) => c.fiscal.bigBangUntil >= 0,
   groomSuccessor: (c) => c.pol!.groomed,
+  centralPlanning: (c) => !!c.econ.plan,
 };
 
 export function Decrees({ ids, view, onOrder }: { ids: DecreeId[]; view: PlayerView; onOrder: OnOrder }) {
@@ -101,7 +102,7 @@ export function Decrees({ ids, view, onOrder }: { ids: DecreeId[]; view: PlayerV
               {DECREE_EFFECT[id]}
               {shock.length > 0 && ` Lealdade: ${shock.map(([g, v]) => `${GROUP[g]} ${signed(v, 2)}`).join(', ')}.`}
               {debt && ` Dívida ${signed(debt)} p.p. do PIB quando valer.`}
-              {DECREE[id].delay > 0 && !done && ` Leva ${DECREE[id].delay} meses.`}
+              {DECREE[id].delay > 0 && !done && ` Leva ${Math.round(decreeDelay(c, id))} meses.`}
               {isBread && ` Custo ${c.policy.subsidy ? 'hoje' : 'se ligado agora'}: ${fmt(c.policy.subsidy ? c.fiscal.spending.subsidy : forecast(ctx, c, {}, true).fiscal.spending.subsidy, 1)}% do PIB.`}
             </p>
             {done ? (

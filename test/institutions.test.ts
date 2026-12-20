@@ -415,7 +415,7 @@ describe('save v8 → v10', () => {
     for (let m = 0; m < 240; m++) (me.pol!.crisis = null), step(s, []);
     const v8 = old(s), m = migrate(structuredClone(v8)), psi = 1 + SERIES.indexOf('psi');
     const c = m.world.countries[m.playerId];
-    expect([m.schemaVersion, m.quarters]).toEqual([10, []]);
+    expect([m.schemaVersion, m.quarters]).toEqual([11, []]);
     m.world.countries.forEach((x, i) => {
       const o = v8.world.countries[i];
       expect([x.gdpPerCap, x.wageRatio, x.debtPct, x.cest, x.fiscal.revenue, x.pol?.psi]).toEqual([o.gdpPerCap, o.wageRatio, o.debtPct, o.cest, o.fiscal.revenue, o.pol?.psi ?? undefined]);

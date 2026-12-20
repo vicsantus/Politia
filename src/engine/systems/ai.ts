@@ -5,11 +5,14 @@ import { signals } from '../economy/adapter.ts';
 import { coalAccess, takeoff } from '../economy/industry.ts';
 import type { Rng } from '../rng.ts';
 import { available, isDemocracy, rateCap, SABOTAGE } from '../unlock.ts';
-import type { Country, CrisisId, GameState, GroupId, LeverId, Tax } from '../types.ts';
+import type { Country, CrisisId, GameState, GroupId, IdeologyId, LeverId, Tax } from '../types.ts';
 import { optionLoy, optionOk } from './crises.ts';
 import { FA_CRIT, strongest } from './groups.ts';
+import { banIdeology } from './ideology.ts';
+import { isPopulist } from './leaders.ts';
 import { decree, setLever } from './policy.ts';
 import { eviMean, pConst } from './regime.ts';
+import { ruling } from './skills.ts';
 import { inTrap, rationed, revenueOf, spending, treasury } from './state.ts';
 
 /** Chance anual, por era, de fundar o banco central quando ele está liberado (design; calibra o BC% do D1). */
@@ -23,10 +26,25 @@ const P_LEAVE = 22;
 /** Grupo pressionado → alavanca aliviada (regra 5). */
 const RELIEF: Partial<Record<GroupId, [LeverId, number]>> = { FA: ['army', 1], IR: ['tithe', -1], EA: ['land', -1], SIN: ['excise', -1] };
 
+// Famílias por comportamento da IA (design, regra 13)
+/** Reformam o Estado: cadastro, arrendamento, servidão e privilégio. */
+const MODERN: IdeologyId[] = ['liberalism', 'nationalism', 'socialism', 'socialDemocracy', 'christianDemocracy', 'leninism', 'developmentalism'];
+/** Abrem a imprensa e negociam. */
+const OPEN: IdeologyId[] = ['liberalism', 'socialDemocracy', 'christianDemocracy', 'ecologism', 'anarchism'];
+/** Não dividem o poder: nem constituição, nem voto. */
+const CLOSED: IdeologyId[] = ['leninism', 'fascism'];
+const HAWKS: IdeologyId[] = ['nationalism', 'fascism', 'leninism'];
+/** Tentados a governar sem o Congresso (gatilho e escolha do autogolpe). */
+export const STRONGMAN: IdeologyId[] = ['populism', 'fascism', 'leninism'];
+/** Chance anual de abolir o arrendamento fiscal: governo reformista ou com a capacidade no limite, país com indústria ou Parlamento, e os demais (design). */
+const P_FARMING = [0.3, 0.18, 0.08];
+/** Chance de a IA negociar a guerra civil sem motivo especial, e de abrir a imprensa na cascata com a pressão liberal alta (design). */
+const P_PEACE = 0.18, P_THAW = 0.6;
+
 /** Teto do gasto com escolas (% do PIB) por era (design; com mais, a alfabetização de 1870 passa da faixa do D1). */
 const SCHOOLS = [0.1, 0.2, 0.6];
 
-/** Regras 1–6 e 8–12, em janeiro, depois da economia. */
+/** Regras 1–6 e 8–13, em janeiro, depois da economia. */
 export function aiYear(s: GameState, c: Country, r: Rng) {
   const rates = c.policy.rates, T = c.policy.target, g = c.pol!.groups;
   const m = signals(c);
@@ -61,7 +79,9 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
   if (available(s, c, 'centralBank').ok && r.next() < P_BANK[c.era]) decree(s, c, 'centralBank');
   // Cadastro: com folga, ou quando a terra bate no teto de 5% sem cadastro (A1: a reforma que destrava a terra)
   const landCapped = rates.land >= rateCap(c, 'land', LEVER.land.max);
-  if (c.kcad < 0.4 && (deficit < 0 || landCapped) && rates.cadastre < (landCapped ? 0.6 : 0.3)) move('cadastre', 1);
+  // Quem ainda arrenda os impostos precisa do cadastro para cobrá-los direto
+  const farmed = c.fiscal.taxFarming && svc < 0.35 && deficit < 1;
+  if (c.kcad < 0.4 && (deficit < 0 || landCapped || farmed) && rates.cadastre < (landCapped ? 0.6 : farmed ? 0.4 : 0.3)) move('cadastre', 1);
   else if ((c.kcad >= 0.4 || (deficit > 2 && !landCapped)) && rates.cadastre > 0) move('cadastre', -1);
   // 8. Indústria: só aposta quem já tem metade do retorno exigido. Os canais são o primeiro gasto a cair no aperto
   const t = takeoff(s, c), near = t.irr > 0.5 * t.hurdle, full = coalAccess(c) >= 1 || c.econ.canals >= 0.95;
@@ -82,23 +102,40 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
   if (available(s, c, 'lolr').ok && r.next() < P_LOLR) decree(s, c, 'lolr');
   if (available(s, c, 'adoptGold').ok && r.next() < P_GOLD) decree(s, c, 'adoptGold');
   // 11. Instituições (4a): reforma com o Tesouro folgado, abertura com o país calmo, e censura quando Ψ sobe num regime fechado.
-  // Nunca revoga a autonomia. Espaçar a abolição do arrendamento leva a crise da Coroa acima da faixa (instituicoes-4a.md)
-  if (svc < 0.4) decree(s, c, 'abolishTaxFarming');
-  if (available(s, c, 'civilService').ok && svc < 0.3 && (c.era >= 1 || c.axes.leg >= 0.45) && r.next() < 0.05) decree(s, c, 'civilService');
-  if (available(s, c, 'abolishSerfdom').ok && g.EA.loy >= SABOTAGE && (near || c.era >= 1 || c.axes.lib >= 0.35 || r.next() < 0.015)) decree(s, c, 'abolishSerfdom');
+  // Nunca revoga a autonomia. O arrendamento sai aos poucos, e só quando o cadastro sustenta o imposto da terra
+  const now = ruling(c), modern = MODERN.includes(now), settled = c.era >= 1 || c.axes.leg >= 0.45;
+  // Com arrendatários a capacidade estatal definha, e abaixo de 0,25 não há mais quem cobre no lugar deles: perto disso, age logo
+  const closing = c.cest < 0.33;
+  if (available(s, c, 'abolishTaxFarming').ok && svc < 0.4 && (c.kcad > 0.4 || rates.land <= 5 || closing) && r.next() < P_FARMING[modern || closing ? 0 : settled ? 1 : 2])
+    decree(s, c, 'abolishTaxFarming', modern || closing || c.era >= 1 || (c.kcad > 0.4 && svc < 0.32));
+  if (available(s, c, 'civilService').ok && svc < 0.3 && settled && r.next() < (modern ? 0.08 : 0.05)) decree(s, c, 'civilService');
+  if (available(s, c, 'abolishSerfdom').ok && g.EA.loy >= SABOTAGE && (near || c.era >= 1 || c.axes.lib >= 0.35 || r.next() < (modern ? 0.12 : 0.015))) decree(s, c, 'abolishSerfdom', modern);
   if (inTrap(c) && available(s, c, 'bigBangReform').ok && r.next() < 0.03) decree(s, c, 'bigBangReform');
   // 12. Regime (4b): constituição de cima quando a pressão e o governante ajudam, voto aos poucos, e a sucessão e a purga de quem é autocrata
   const p = c.pol!, L = p.leader, a = c.axes, psi = p.psi.v, reform = p.reformWindowUntil >= 0;
-  if (available(s, c, 'grantConstitution').ok && a.leg < 0.5 && pConst(c) >= 0.5 && (L.tEdu > 0.3 || L.tWest > 0.5 || svc >= 0.45 || reform) && r.next() < 0.032 + (reform ? 0.06 : 0) + (L.tWest > 0.5 ? 0.03 : 0))
+  const share = CLOSED.includes(now) ? 0 : OPEN.includes(now) ? 1.5 : now === 'conservatism' && a.pers > 0.6 ? 0.8 : 1; // vontade de dividir o poder
+  if (available(s, c, 'grantConstitution').ok && a.leg < 0.5 && pConst(c) >= 0.5 && (L.tEdu > 0.3 || L.tWest > 0.5 || svc >= 0.45 || reform) && r.next() < share * (0.032 + (reform ? 0.06 : 0) + (L.tWest > 0.5 ? 0.03 : 0)))
     decree(s, c, 'grantConstitution', true);
   if (available(s, c, 'expandSuffrage').ok && a.leg >= 0.5 && a.pol < 0.8 && g.EA.loy >= 0.3) {
     const press = 0.3 * Math.min(1, (g.GC.w + g.SIN.w) / 0.45) + 0.3 * c.demo.literacy + 0.25 * eviMean(c) + 0.15 * L.tWest;
-    if (r.next() < P_VOTE * press * Math.max(0.04, 1 - a.olig) * Math.max(0.35, 1 - g.EA.w) * [1, 1.4, 1.8][c.era] * (reform ? 1.5 : 1)) decree(s, c, 'expandSuffrage', true);
+    if (r.next() < share * P_VOTE * press * Math.max(0.04, 1 - a.olig) * Math.max(0.35, 1 - g.EA.w) * [1, 1.4, 1.8][c.era] * (reform ? 1.5 : 1)) decree(s, c, 'expandSuffrage', true);
   }
   if (available(s, c, 'formalizeSuccession').ok && g.EA.loy >= 0.45 && r.next() < 0.012) decree(s, c, 'formalizeSuccession');
   if (available(s, c, 'groomSuccessor').ok && L.age >= 50 && L.heir < 2 && r.next() < 0.04) decree(s, c, 'groomSuccessor');
   if (!isDemocracy(c) && a.pers >= 0.5 && a.pers < 0.85 && L.tPers > 0.65 && psi > 0.5 && r.next() < 0.03) decree(s, c, 'purgeCircle');
-  if (psi > 0.55 && c.axes.lib < 0.3) move('censorship', 1);
+  // 13. Ideologia: privilégio, guildas, planificação, imprensa e proscrição
+  if (modern && available(s, c, 'taxPrivileged').ok && (g.EA.loy >= 0.45 || svc > 0.35) && r.next() < 0.15) decree(s, c, 'taxPrivileged', svc > 0.35);
+  if ((now === 'liberalism' || now === 'neoliberalism') && c.gguild > 0.3 && g.SIN.loy >= 0.4 && r.next() < 0.1) decree(s, c, 'abolishGuilds');
+  decree(s, c, now === 'leninism' ? 'centralPlanning' : 'marketReform');
+  const open = OPEN.includes(now), { share: strength, banned } = p.ideo;
+  if (open) for (const m of banned) if (!CLOSED.includes(m)) banIdeology(s, c, m);
+  if (!isDemocracy(c) && a.pol < 0.3 && rates.censorship >= 50 && !open) {
+    const rivals: IdeologyId[] = CLOSED.includes(now) ? ['liberalism', 'socialDemocracy'] : ['socialism', 'anarchism', 'leninism'];
+    const foe = rivals.find((m) => m !== now && strength[m] >= 0.08 && !banned.includes(m));
+    if (foe && r.next() < 0.25) banIdeology(s, c, foe);
+  }
+  if (open && rates.censorship > 20) move('censorship', -1);
+  else if (psi > 0.55 && c.axes.lib < 0.3) move('censorship', 1);
   else if ((c.axes.lib >= 0.5 && rates.censorship > 20) || (psi < 0.45 && rates.censorship > T.censorship)) move('censorship', -1);
 }
 
@@ -106,7 +143,8 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
  * Regra 7, quando a crise abre: menor custo para o grupo mais forte da coalizão; na crise fiscal da Coroa soma o alívio. Empate pelo rng. Nas crises
  * financeiras a lealdade esconde o custo: com emprestador de última instância usa-o, e sob muita pressão suspende o ouro. Na revolta
  * regional todas empatam: pela coalizão, quase ninguém daria autonomia (EA −0,05) e a revolta voltaria a cada 3 anos (design).
- * Na onda de 1848, na saída da junta e no autogolpe decidem a tropa, o tempo no poder e as instituições (regra 12).
+ * Na onda de 1848, na saída da junta e no autogolpe decidem a tropa, o tempo no poder e as instituições (regra 12). Na cascata, na guerra
+ * civil e na estagnação do plano decide a ideologia (regra 13).
  */
 export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng): number {
   if (id === 'bankingCrisis' && optionOk(s, c, id, 0)) return 0;
@@ -114,8 +152,24 @@ export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng): number
   const p = c.pol!;
   if (id === 'wave1848') return optionOk(s, c, id, 0) ? 0 : r.next() < 0.9 ? 1 : 2; // sem tropa, reprimir derruba o regime
   if (id === 'juntaExit') return p.psi.v > 0.35 || s.tickIndex - p.juntaSince >= 96 || r.next() < 0.5 ? 0 : 1;
-  if (id === 'autogolpe') return c.fiscal.iq >= 0.48 && p.groups.BUR.loy >= 0.48 && r.next() < 0.35 ? 1 : r.next() < 0.5 ? 0 : 2;
-  const g = strongest(c), svc = signals(c).fiscalStress / 100;
+  const now = ruling(c), open = OPEN.includes(now), disloyal = p.groups.FA.loy < FA_CRIT, svc = signals(c).fiscalStress / 100;
+  if (id === 'autogolpe') {
+    const held = c.fiscal.iq >= 0.55 && p.groups.BUR.loy >= 0.55, bold = c.axes.pers >= 0.35 || STRONGMAN.includes(now) || isPopulist(c);
+    if (held && r.next() < 0.25) return 1;
+    if (open && optionOk(s, c, id, 1) && r.next() < 0.65) return 1;
+    return r.next() < (bold ? 0.85 : 0.5) ? 0 : 2;
+  }
+  if (id === 'planStagnation') return now !== 'leninism' ? 1 : p.psi.v > 0.55 || r.next() < 0.5 ? 0 : 2;
+  if (id === 'cascade') {
+    if (open || disloyal || (pConst(c) >= 0.45 && p.ideo.share.liberalism >= 0.1 && r.next() < P_THAW)) return 0;
+    return svc < 0.35 && r.next() < 0.35 ? 2 : 1;
+  }
+  if (id === 'ethnicCivilWar') {
+    const hawk = HAWKS.includes(now) || c.regime === 'Ditadura Militar';
+    const peace = open ? 1 : hawk ? 0 : disloyal ? 0.7 : svc > 0.4 ? 0.5 : P_PEACE;
+    return r.next() < peace ? (optionOk(s, c, id, 1) ? 1 : 2) : 0;
+  }
+  const g = strongest(c);
   let best: number[] = [], top = -Infinity;
   CRISES[id].options.forEach((o, k) => {
     if (!optionOk(s, c, id, k)) return;

@@ -5,7 +5,7 @@ import { normCdf, normInv } from '../systems/classes.ts';
 import { atWar, quarterFiscal, rationed, S_C, spending, treasury } from '../systems/state.ts';
 import { sovereign, type Ctx } from '../unlock.ts';
 import type { Country, GameState } from '../types.ts';
-import { gdp, output, potentialGdp, THETA2 } from './organic.ts';
+import { gdp, openness, output, potentialGdp, THETA2 } from './organic.ts';
 
 /** Propensão a consumir de C1 a C4 (doc 1; o 0,40 é design). */
 const MPC = [0.65, 0.55, 0.4, 0.2];
@@ -75,13 +75,25 @@ export function initSfc(s: Ctx, c: Country) {
   f.norm = demand(s, c, 0).D;
 }
 
+/** Variação do crédito por ano. Na planificação o banco só acompanha a meta. */
+function creditFlow(s: Ctx, c: Country): number {
+  const f = c.sfc, b = c.econ.bFin, drift = 0.1 * (creditGoal(c) - f.credit);
+  return c.econ.plan ? drift : drift + 170 * f.gap * b - (24 * f.stress * f.credit) / 50 - (rationed(s, c) ? 2.5 * b : 0);
+}
+/** Executa uma mudança de regime econômico sem mexer no hiato que a demanda pede: a demanda normal muda junto. */
+export function keepGap(s: Ctx, c: Country, change: () => void) {
+  const was = demand(s, c, creditFlow(s, c)), gap = (was.D - c.sfc.norm) / (1 - was.slope);
+  change();
+  const now = demand(s, c, creditFlow(s, c));
+  c.sfc.norm = now.D - gap * (1 - now.slope);
+}
+
 /** Trimestral: Tesouro de todos, depois crédito, demanda e desemprego de cada soberano e, no fim, o comércio do mundo. */
 export function quarterSfc(s: GameState) {
   for (const c of s.world.countries) quarterFiscal(s, c);
   const sov = s.world.countries.filter(sovereign);
   for (const c of sov) {
-    const f = c.sfc, b = c.econ.bFin;
-    const dCredit = 0.1 * (creditGoal(c) - f.credit) + 170 * f.gap * b - (24 * f.stress * f.credit) / 50 - (rationed(s, c) ? 2.5 * b : 0);
+    const f = c.sfc, dCredit = creditFlow(s, c);
     const { D, slope } = demand(s, c, dCredit);
     const gap = clip((D - f.norm) / 100 / (1 - slope), -0.12, 0.08); // faixa do doc 1
     // A demanda é medida contra a própria média recente: contra 1771, os industriais ficavam presos no teto
@@ -91,7 +103,7 @@ export function quarterSfc(s: GameState) {
     f.credit = Math.max(0, f.credit + dCredit / 4);
     // shortcut: média móvel no lugar do filtro HP do doc 1; trocar se o histórico de crédito por país passar a existir
     f.trend += TREND * (f.credit - f.trend);
-    f.stress *= 0.88;
+    f.stress *= c.econ.plan ? 0 : 0.88;
     f.u += 0.35 * (jobless(c) - f.u);
   }
   trade(s, sov);
@@ -106,11 +118,11 @@ function trade(s: Ctx, sov: Country[]) {
     // Hume: metal demais encarece o país, e de menos barateia. Abaixo da meta é em log, até o comércio virar: linear, as
     // cidades-estado sem indústria ficavam em zero para sempre
     const goal = reserveGoal(c), prices = f.res > goal ? 0.3 * (f.res - goal) : 4 * Math.log(Math.max(0.02, f.res / goal));
-    return 100 * e.open * (gold(c) ? 1.18 : 1) * pull - prices + 0.06 * f.ext;
+    return 100 * openness(c) * (gold(c) ? 1.18 : 1) * pull - prices + 0.06 * f.ext;
   });
   // A sobra do mundo sai de todos na proporção do volume de comércio
-  const excess = sum(raw.map((x, i) => x * Y[i])) / sum(sov.map((c, i) => c.econ.open * Y[i]));
-  const ca = sov.map((c, i) => raw[i] - excess * c.econ.open - R_WORLD * c.sfc.ext);
+  const excess = sum(raw.map((x, i) => x * Y[i])) / sum(sov.map((c, i) => openness(c) * Y[i]));
+  const ca = sov.map((c, i) => raw[i] - excess * openness(c) - R_WORLD * c.sfc.ext);
   // Parte do déficit coberta por empréstimo; o resto sai em metal, até onde houver
   const loan = sov.map((c) => (rationed(s, c) ? 0 : clip((0.2 + 0.6 * c.phiCred) * (1 - c.sfc.stress) * (1 - tightness(c)))));
   const deficit = sov.map((c, i) => Math.min(Math.max(0, -ca[i]), (4 * c.sfc.res) / (1 - loan[i])) * Y[i]);

@@ -2,12 +2,14 @@
 import { CRISES } from '../content/crises.ts';
 import { DECREE_SHOCK } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
+import { planKY, stagnant } from '../economy/plan.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
 import { isDemocracy, MINORITY, SABOTAGE, type Ctx } from '../unlock.ts';
 import type { Axes, Country, CrisisId, GameState, GroupId } from '../types.ts';
-import { aiChoose } from './ai.ts';
+import { aiChoose, STRONGMAN } from './ai.ts';
 import { shock } from './groups.ts';
+import { isPopulist } from './leaders.ts';
 import { decree } from './policy.ts';
 import { psiShock } from './psi.ts';
 import { oPol, syncRegime } from './regime.ts';
@@ -86,7 +88,7 @@ export function checkCrises(s: GameState, c: Country, r: Rng) {
   if ((ready('crownFiscal') || svc > 0.8) && ((svc > 0.45 && c.phiCred < 0.4) || svc > 0.6)) return open('crownFiscal', { svc: 100 * svc, phi: c.phiCred });
   // Doc 1 (Basileia III) e A2: crédito 10 p.p. acima da tendência, ou 2 p.p. com o produto caindo
   const x = c.sfc, creditGap = x.credit - x.trend;
-  if (ready('bankingCrisis') && c.econ.bFin >= 0.25 && (creditGap >= 10 || (creditGap >= 2 && x.gap < -SLUMP)))
+  if (ready('bankingCrisis') && !c.econ.plan && c.econ.bFin >= 0.25 && (creditGap >= 10 || (creditGap >= 2 && x.gap < -SLUMP)))
     return open('bankingCrisis', { creditGap, gap: 100 * x.gap });
   // A2 (image384): pressão cambial, ou reservas 35% menores em 2 trimestres com déficit externo
   // É súbita: só reabre depois de a pressão ceder por 12 meses
@@ -111,12 +113,16 @@ export function checkCrises(s: GameState, c: Country, r: Rng) {
   const scandal = (p.cooldown.corruptionScandal ?? 0) > t + 36;
   if (ready('impeachment') && c.regime === 'República Presidencial' && (worst < 0.48 || mean < 0.58) && split > 0.35 && (x.gap < -0.02 || p.psi.v > 0.42 || scandal || L.tChar < -0.2))
     return open('impeachment', { loy: worst, split, scandal: +scandal });
-  if (ready('autogolpe') && democracy && L.tPers > 0.65 && split > 0.42 && (p.psi.v > 0.3 || x.gap < -0.015 || f.iq < 0.52) && r.next() < 0.06) return open('autogolpe', { pers: L.tPers, split });
+  // Quem já fechou o Legislativo volta mais cedo, e num país menos dividido, para o degrau seguinte
+  const eroding = c.axes.leg <= 0.45 && c.axes.pers >= 0.35, bold = eroding || STRONGMAN.includes(L.ideology) || isPopulist(c);
+  if (ready('autogolpe') && democracy && L.tPers > 0.65 && split > (eroding ? 0.35 : 0.42) && (p.psi.v > 0.3 || x.gap < -0.015 || f.iq < 0.52) && r.next() < (bold ? 0.18 : 0.06))
+    return open('autogolpe', { pers: L.tPers, split });
   if (ready('riot') && p.psi.v > 0.6) return open('riot', { psi: p.psi.v, mass: p.psi.mass, elite: p.psi.elite, state: p.psi.state });
   if (ready('regional') && S.minority >= MINORITY && ger < SABOTAGE) return open('regional', { minority: 100 * S.minority, loy: ger });
   if (s.month !== 1) return;
   const junta = p.juntaSince < 0 ? 0 : t - p.juntaSince;
   if (ready('juntaExit') && c.regime === 'Ditadura Militar' && junta >= 48 && r.next() < 0.25 + (p.psi.v > 0.45 ? 0.1 : 0)) return open('juntaExit', { years: Math.floor(junta / 12), psi: p.psi.v });
+  if (ready('planStagnation') && stagnant(c)) return open('planStagnation', { ky: planKY(c), ky0: c.econ.plan!.ky0, years: c.econ.plan!.low });
   const harvest = 0.6 + (0.6 * m.harvest) / 100;
   if (ready('subsistence') && harvest < 0.8 && c.wageRatio < 1) return open('subsistence', { harvest, wr: c.wageRatio });
   const rise = f.revHist[2] - f.revHist[0];

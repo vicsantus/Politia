@@ -1,6 +1,7 @@
 // Classes híbridas e Markov anual (doc 9 A3). Equações e design: docs/pesquisa/equacoes/classes-a3.md.
 import { wageBase } from '../economy/organic.ts';
 import type { Country } from '../types.ts';
+import { skillMods } from './skills.ts';
 import { S_C } from './state.ts';
 
 /** Φ normal padrão (Abramowitz–Stegun 7.1.26, erro < 1,5e-7). */
@@ -63,10 +64,10 @@ const incomeBase = ({ econ: e, pop }: Country) => (e.yAgr / e.harvest + e.yMan +
 
 /**
  * O que move o Gini (design): salário que fica atrás do PIB, indústria, cercamento, privilégio e desemprego concentram; o IR espalha.
- * Dá a curva de Kuznets na industrialização.
+ * Dá a curva de Kuznets na industrialização. A planificação comprime os salários (doc 9 C3).
  */
 const giniPull = (c: Country) =>
-  -0.08 * Math.log(wageBase(c) / incomeBase(c)) + 0.08 * c.sfc.u + 0.04 * c.econ.theta + 0.04 * c.econ.enclosure - 0.004 * c.policy.rates.income + 0.05 * c.privest;
+  -0.08 * Math.log(wageBase(c) / incomeBase(c)) + 0.08 * c.sfc.u + 0.04 * c.econ.theta + 0.04 * c.econ.enclosure - 0.004 * c.policy.rates.income + 0.05 * c.privest - (c.econ.plan ? 0.1 : 0) + skillMods(c).gini;
 
 /** Calibra `g0` para o país nascer na própria meta, como `kappa`. */
 export const initGini = (c: Country) => (c.soc.g0 = c.demo.gini - giniPull(c));

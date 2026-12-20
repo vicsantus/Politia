@@ -236,7 +236,7 @@ describe('"Por quê?" e histórico', () => {
       }
       return x;
     };
-    expect(same(stripSociety(stripIndustry(structuredClone(m))))).toEqual(same({ ...v4, schemaVersion: 10, history: [], quarters: [] }));
+    expect(same(stripSociety(stripIndustry(structuredClone(m))))).toEqual(same({ ...v4, schemaVersion: 11, history: [], quarters: [] }));
     step(m, []);
     expect(m.history).toHaveLength(1);
   });

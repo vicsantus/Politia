@@ -2,13 +2,14 @@
 import { logEvent } from '../events.ts';
 import type { Country, GameState, World } from '../types.ts';
 import { sovereign, type Ctx } from '../unlock.ts';
+import { skillMods } from '../systems/skills.ts';
 import { efficiency } from '../systems/state.ts';
-import { nascent, THETA2, wageBase } from './organic.ts';
+import { nascent, THETA2, THETA_MAX, wageBase } from './organic.ts';
+import { quarterPlan, yearPlan } from './plan.ts';
 import { capital, interest } from './sfc.ts';
 
 /** Ritmo da indústria por ano. O doc dá 0,05 (design); com ele o pioneiro chega à Era 2 em 1794, cedo demais. */
 const PSI = 0.035;
-const THETA_MAX = 0.55;
 /** Capital, em anos de PIB, que a indústria pede para crescer no ritmo cheio (design). */
 const NEED = 0.8;
 /** Gatilho da Era 2 (B2, image194/199/195); a Era 1 é design. */
@@ -36,7 +37,7 @@ export function takeoff(s: Ctx, c: Country): Takeoff {
   const omega = clip(c.wageRatio / (1.3 - 0.75 * coalAccess(c)), 0.2, 10);
   const prot = (a.leg + a.lib + c.cest) / 3;
   const dTech = s.world.global.mach * (0.5 * Math.min(1, 2 * e.open) + 0.5 * c.uknow);
-  const irr = 0.06 * omega ** 0.75 * (0.4 + 0.6 * 0.8 * c.wageRatio) * (1 - 0.45 * c.gguild) * (0.5 + 0.5 * prot) + 0.08 * dTech;
+  const irr = 0.06 * omega ** 0.75 * (0.4 + 0.6 * 0.8 * c.wageRatio) * (1 - 0.45 * c.gguild) * (0.5 + 0.5 * prot) + 0.08 * dTech + skillMods(c).irr;
   const hurdle = interest(c) + 0.1 - (nascent(c) ? 0.02 : 0);
   // Terra cercada libera braços para a fábrica; proibir cercamentos os prende no campo (doc 9: bloqueia a decolagem), e a servidão também
   const hands = (e.enclosing === 'banned' ? 0.6 : 1 + 0.2 * e.enclosure) * (e.serfdom ? 0.75 : 1);
@@ -67,13 +68,13 @@ export function quarterIndustry(s: GameState) {
   // As máquinas barateiam para os retardatários quando o 2º país entra na Era 2 (PLANO5 §7)
   if (g.perezEra >= 2) g.mach = Math.min(2, g.mach + 0.02 / 4);
   for (const c of C) {
-    const e = c.econ, theta = clip(e.theta + takeoff(s, c).dTheta / 4, 0, THETA_MAX);
+    const e = c.econ, theta = e.plan ? quarterPlan(c) : clip(e.theta + takeoff(s, c).dTheta / 4, 0, THETA_MAX);
     e.theta = theta;
     const patents = e.patents ? (c.era < 1 ? 0.015 : 0.03) : 0;
     c.uknow = clip(c.uknow + ((0.006 * c.demo.literacy + patents) * (1 - c.uknow) + 0.02 * Math.min(1, 2 * e.open) * (topKnow - c.uknow)) / 4);
-    e.canals = clip(e.canals + (0.015 * efficiency(c) * c.policy.rates.canals * (c.era >= 2 ? 1.5 : 1) - 0.01 * e.canals) / 4);
+    e.canals = clip(e.canals + (0.015 * efficiency(c) * (1 + skillMods(c).infra) * c.policy.rates.canals * (c.era >= 2 ? 1.5 : 1) - 0.01 * e.canals) / 4);
     // Desindustrialização: a fábrica do líder quebra o artesão de quem abre o comércio sem se proteger
-    const exposure = e.open * (1 - 0.7 * e.merc) * Math.max(0, topTheta - theta);
+    const exposure = (e.plan ? 0 : e.open) * (1 - 0.7 * e.merc) * Math.max(0, topTheta - theta);
     e.kMerc *= 1 - (0.12 * exposure) / 4;
     e.aMan *= 1 - (0.03 * exposure) / 4;
     e.aInd *= 1 + 0.006 / 4;
@@ -93,6 +94,7 @@ export function yearIndustry(w: World) {
   for (const c of w.countries) {
     if (c.pol && c.pop > 5) w.global.yFrontier = Math.max(w.global.yFrontier, c.gdpPerCap);
     c.econ.hist = [...c.econ.hist.slice(1), [c.econ.theta, wageBase(c)]];
+    yearPlan(c);
   }
 }
 

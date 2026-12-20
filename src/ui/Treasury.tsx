@@ -2,7 +2,7 @@ import type { CommandBody } from '../engine/commands.ts';
 import { DECREE, FISCAL_LEVERS, POLITICAL_DECREES } from '../engine/content/levers.ts';
 import { interest, pressure } from '../engine/economy/sfc.ts';
 import { SUDDEN_STOP } from '../engine/systems/crises.ts';
-import { CASH_MAX, forecast, RATION_YEARS, rationed, saving, spending, treasury } from '../engine/systems/state.ts';
+import { CASH_MAX, forecast, RATION_YEARS, rationed, saving, spending, stateSurplus, treasury } from '../engine/systems/state.ts';
 import type { Country, DecreeId } from '../engine/types.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
 import { Decrees, Levers, queued } from './Orders.tsx';
@@ -10,14 +10,14 @@ import { CURRENCY, fmt, n2, signed } from './text.ts';
 
 const pct = (v: number) => `${fmt(v, 1)}%`;
 const DECREES = (Object.keys(DECREE) as DecreeId[]).filter((id) => !POLITICAL_DECREES.includes(id));
-const WAR = 'Guerra civil'; // a linha só aparece quando há uma
-/** Linhas do orçamento, em % do PIB por ano. */
-const BUDGET: [string, (c: Country) => number, boolean?][] = [
+/** Linhas do orçamento, em % do PIB por ano. `rare`: só aparece quando não é zero. */
+const BUDGET: [string, (c: Country) => number, ('total' | 'rare')?][] = [
   ['Terra', (c) => c.fiscal.revenue.land],
   ['Alfândega', (c) => c.fiscal.revenue.customs],
   ['Excise', (c) => c.fiscal.revenue.excise],
   ['IR cedular', (c) => c.fiscal.revenue.income],
-  ['Receita', treasury, true],
+  ['Excedente das estatais', stateSurplus, 'rare'],
+  ['Receita', treasury, 'total'],
   ['Corte e administração', (c) => c.fiscal.spending.court],
   ['Exército', (c) => c.fiscal.spending.army],
   ['Cadastro', (c) => c.fiscal.spending.cadastre],
@@ -25,9 +25,10 @@ const BUDGET: [string, (c: Country) => number, boolean?][] = [
   ['Escolas', (c) => c.fiscal.spending.schools],
   ['Subsídio do pão', (c) => c.fiscal.spending.subsidy],
   ['Juros da dívida', (c) => c.fiscal.spending.debt],
-  [WAR, (c) => c.fiscal.spending.war],
-  ['Gasto', spending, true],
-  ['Saldo', (c) => treasury(c) - spending(c), true],
+  ['Guerra civil', (c) => c.fiscal.spending.war, 'rare'],
+  ['Investimento do plano', (c) => c.fiscal.spending.plan, 'rare'],
+  ['Gasto', spending, 'total'],
+  ['Saldo', (c) => treasury(c) - spending(c), 'total'],
 ];
 
 export function Treasury({ view, onOrder }: { view: PlayerView; onOrder: (body: CommandBody) => void }) {
@@ -62,8 +63,8 @@ export function Treasury({ view, onOrder }: { view: PlayerView; onOrder: (body: 
           </tr>
         </thead>
         <tbody>
-          {BUDGET.filter(([label, f]) => label !== WAR || f(c) > 0).map(([label, f, total]) => (
-            <tr key={label} className={total ? 'total' : ''}>
+          {BUDGET.filter(([, f, kind]) => kind !== 'rare' || f(c) > 0).map(([label, f, kind]) => (
+            <tr key={label} className={kind === 'total' ? 'total' : ''}>
               <th scope="row">{label}</th>
               <td>{pct(f(c))}</td>
               {next && <td className={pct(f(next)) !== pct(f(c)) ? 'changed' : ''}>{pct(f(next))}</td>}

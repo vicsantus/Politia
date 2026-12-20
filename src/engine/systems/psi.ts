@@ -3,6 +3,7 @@ import { signals } from '../economy/adapter.ts';
 import { sabot } from '../unlock.ts';
 import type { Country } from '../types.ts';
 import { trust } from './groups.ts';
+import { skillMods } from './skills.ts';
 import { youth } from './society.ts';
 import { dCens } from './state.ts';
 
@@ -17,7 +18,7 @@ export function psiParts(c: Country): { mass: number; elite: number; state: numb
   const wr = 0.5 + (3.5 * m.wage) / 100;
   const bump = (g: 'SIN' | 'IE' | 'IR') => (sabot(c, g) ? 0.1 : 0);
   // MMP: salário inverso × urbanização × coorte jovem (doc 5). Censura acima do costume cala as massas (design)
-  const mass = clip(K_MASS * (1.2 / wr) ** 1.2 * (c.demo.urban / 0.1) * youth(c) * (1 - 0.3 * dCens(c)) + bump('SIN'));
+  const mass = clip(K_MASS * (1.2 / wr) ** 1.2 * (c.demo.urban / 0.1) * youth(c) * (1 - 0.3 * dCens(c)) * Math.max(0.5, 1 + skillMods(c).mass) + bump('SIN'));
   // EMP: aspirantes (C4 + alfabetizados urbanos) sobre cargos (C_est sem os reservados pelo privilégio)
   const aspirants = c.classes.pi[3] + c.demo.literacy * c.demo.urban;
   const elite = clip(K_ELITE * (aspirants / Math.max(0.02, c.cest * (1 - c.privest))) ** 2 + bump('IE'));

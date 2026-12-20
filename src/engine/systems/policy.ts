@@ -1,6 +1,7 @@
 // Execução de alavancas e decretos (A1, B1, B3, A3), vontade do governante e veto (doc 2, doc 9 A6). Mesmas regras para jogador e IA.
-import { DECREE, DECREE_DEBT, DECREE_SHOCK, LEVER, POLITICAL_DECREES, REGIME_DECREES, RIVAL } from '../content/levers.ts';
+import { DECREE, DECREE_DEBT, DECREE_SHOCK, LAPSING, LEVER, POLITICAL_DECREES, RIVAL } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
+import { activatePlan, deactivatePlan } from '../economy/plan.ts';
 import { logEvent } from '../events.ts';
 import { available, isDemocracy, rateCap, sovereign } from '../unlock.ts';
 import type { Country, DecreeId, GameState, GroupId, LeverId, VetoBy } from '../types.ts';
@@ -8,12 +9,13 @@ import { FA_CRIT, GROUPS, shock } from './groups.ts';
 import { personalize } from './leaders.ts';
 import { psiShock } from './psi.ts';
 import { icn, pConst, syncRegime } from './regime.ts';
+import { skillMods } from './skills.ts';
 import { affPol } from './society.ts';
 import { adjustDebt, atWar } from './state.ts';
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
 /** Confiança e integridade perdidas por uma decisão, com o piso de 0,05 das duas. */
-const erode = (c: Country, trust: number, iq: number) => {
+export const erode = (c: Country, trust: number, iq: number) => {
   c.soc.trustGen = Math.max(0.05, c.soc.trustGen - trust);
   c.fiscal.iq = Math.max(0.05, c.fiscal.iq - iq);
 };
@@ -80,15 +82,19 @@ export function vetoPlayers(c: Country): GroupId[] {
 
 /**
  * Quem barra o decreto e o preço de negociar: dívida em p.p. do PIB e integridade. Veta quem tem poder para isso, perde com o decreto e já
- * está insatisfeito. Na República Presidencial, um Congresso fragmentado também veta.
+ * está insatisfeito. Na República Presidencial, um Congresso fragmentado também veta. Uma habilidade da família no poder tira o veto de um decreto.
  */
 export function vetoCheck(c: Country, id: DecreeId, read = real(c)): { by: VetoBy[]; debt: number; iq: number } {
-  const p = c.pol!, loss = decreeShock(c, id, read);
+  const p = c.pol!, loss = decreeShock(c, id, read), skill = skillMods(c);
+  if (skill.fast.includes(id)) return { by: [], debt: 0, iq: 0 };
   const by: VetoBy[] = vetoPlayers(c).filter((g) => (loss[g] ?? 0) <= -0.1 && read(g) < 0.45);
   const presidential = c.regime === 'República Presidencial', conflict = presidential ? icn(c) : 0;
   if (conflict > 35 && POLITICAL_DECREES.includes(id) && p.coalition.reduce((t, g) => t + read(g), 0) / p.coalition.length < 0.5) by.push('LEG');
-  return { by, debt: +Math.min(1, 0.4 + 0.25 * by.length + 0.01 * conflict).toFixed(2), iq: +(0.02 * (0.5 + affPol(c))).toFixed(3) };
+  return { by, debt: +(Math.max(0.25, 1 + skill.veto) * Math.min(1, 0.4 + 0.25 * by.length + 0.01 * conflict)).toFixed(2), iq: +(0.02 * (0.5 + affPol(c))).toFixed(3) };
 }
+
+/** Prazo do decreto em meses: metade com a habilidade que o facilita. */
+export const decreeDelay = (c: Country, id: DecreeId) => DECREE[id].delay * (skillMods(c).fast.includes(id) ? 0.5 : 1);
 
 /**
  * Promulga um decreto: entra na fila com o prazo do decreto. O subsídio do pão é liga/desliga imediato. O governante pode recusar, e quem
@@ -109,7 +115,7 @@ export function decree(s: GameState, c: Country, id: DecreeId, negotiate = false
   c.policy.pending = c.policy.pending.filter((p) => p.id !== RIVAL[id]);
   c.policy.pending.push({
     id,
-    due: s.tickIndex + DECREE[id].delay * (will === 'friction' ? 1.5 : 1) + (by.length ? VETO_DELAY : 0),
+    due: s.tickIndex + Math.round(decreeDelay(c, id) * (will === 'friction' ? 1.5 : 1)) + (by.length ? VETO_DELAY : 0),
     ...(will === 'friction' && { friction: true as const }),
     ...(by.length > 0 && { vetoDebt: debt, vetoIq: iq }),
   });
@@ -123,8 +129,8 @@ export function enactDue(s: GameState, c: Country) {
   if (!due.length) return;
   c.policy.pending = c.policy.pending.filter((p) => p.due > s.tickIndex);
   for (const { id, friction, vetoDebt = 0, vetoIq = 0 } of due) {
-    // Uma revolução ou um golpe no meio do prazo: a república não coroa ninguém, e a junta não amplia o voto
-    if (REGIME_DECREES.includes(id) && !available(s, c, id).ok) {
+    // Uma revolução ou um golpe no meio do prazo: a república não coroa ninguém, a junta não amplia o voto, e sem leninistas não há plano
+    if (LAPSING.includes(id) && !available(s, c, id).ok) {
       logEvent(s, { t: s.tickIndex, c: c.id, kind: 'veto', decree: id, by: [] }, c.id === s.playerId);
       continue;
     }
@@ -185,6 +191,7 @@ export function enactDue(s: GameState, c: Country) {
         break;
       case 'abolishTaxFarming': // A1: o Tesouro cobra direto, sem a parte do arrendatário
         c.fiscal.taxFarming = false;
+        c.policy.rates.land = Math.min(c.policy.rates.land, rateCap(c, 'land', LEVER.land.max)); // sem arrendatário nem cadastro, o teto volta a 5%
         break;
       case 'civilService':
         c.fiscal.civilService = true;
@@ -229,6 +236,13 @@ export function enactDue(s: GameState, c: Country) {
         c.cest = Math.min(c.cest, Math.max(0.2, c.cest - 0.08));
         erode(c, 0.04, 0.05);
         c.pol!.vacuumUntil = -1; // o expurgo encerra a disputa pela sucessão
+        break;
+      case 'centralPlanning':
+        activatePlan(s, c);
+        break;
+      case 'marketReform':
+        c.axes.lib = clip(c.axes.lib + 0.08);
+        deactivatePlan(s, c);
         break;
     }
   }

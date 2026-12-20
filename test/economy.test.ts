@@ -24,7 +24,7 @@ describe('economia orgânica (2a)', () => {
     for (const c of s.world.countries) {
       expect(c.pop, c.name).toBeGreaterThan(0);
       expect(c.gdpPerCap, c.name).toBeGreaterThan(400);
-      expect(c.gdpPerCap, c.name).toBeLessThan(6000);
+      expect(c.gdpPerCap, c.name).toBeLessThan(7000); // sanidade, não calibração (D1): cidades ricas passavam de 6000 em outras sementes já na 4b
       expect(c.wageRatio, c.name).toBeGreaterThan(0);
       expect(c.debtPct, c.name).toBeGreaterThanOrEqual(0);
       expect([c.cest, c.kcad, c.phiCred, c.econ.bFin].every(in01), c.name).toBe(true);
