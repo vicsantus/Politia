@@ -4,17 +4,20 @@ import { FISCAL_START, LEVER } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
 import { coalAccess, takeoff } from '../economy/industry.ts';
 import type { Rng } from '../rng.ts';
-import { available, rateCap, SABOTAGE } from '../unlock.ts';
+import { available, isDemocracy, rateCap, SABOTAGE } from '../unlock.ts';
 import type { Country, CrisisId, GameState, GroupId, LeverId, Tax } from '../types.ts';
 import { optionLoy, optionOk } from './crises.ts';
 import { FA_CRIT, strongest } from './groups.ts';
 import { decree, setLever } from './policy.ts';
+import { eviMean, pConst } from './regime.ts';
 import { inTrap, rationed, revenueOf, spending, treasury } from './state.ts';
 
 /** Chance anual, por era, de fundar o banco central quando ele está liberado (design; calibra o BC% do D1). */
 const P_BANK = [0.007, 0.02, 0.02];
 /** Chance anual de criar o emprestador de última instância e de adotar o ouro quando liberados (design). */
 const P_LOLR = 0.3, P_GOLD = 0.15;
+/** Chance anual de ampliar o voto com pressão máxima (design; calibra a faixa de democracias do D1 em 1850 e 1870). */
+const P_VOTE = 0.22;
 /** Pressão cambial acima da qual a IA larga o ouro em vez de defendê-lo (design); a parada súbita abre em 20. */
 const P_LEAVE = 22;
 /** Grupo pressionado → alavanca aliviada (regra 5). */
@@ -23,7 +26,7 @@ const RELIEF: Partial<Record<GroupId, [LeverId, number]>> = { FA: ['army', 1], I
 /** Teto do gasto com escolas (% do PIB) por era (design; com mais, a alfabetização de 1870 passa da faixa do D1). */
 const SCHOOLS = [0.1, 0.2, 0.6];
 
-/** Regras 1–6 e 8–11, em janeiro, depois da economia. */
+/** Regras 1–6 e 8–12, em janeiro, depois da economia. */
 export function aiYear(s: GameState, c: Country, r: Rng) {
   const rates = c.policy.rates, T = c.policy.target, g = c.pol!.groups;
   const m = signals(c);
@@ -82,7 +85,17 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
   if (available(s, c, 'civilService').ok && svc < 0.3 && (c.era >= 1 || c.axes.leg >= 0.45) && r.next() < 0.05) decree(s, c, 'civilService');
   if (available(s, c, 'abolishSerfdom').ok && g.EA.loy >= SABOTAGE && (near || c.era >= 1 || c.axes.lib >= 0.35 || r.next() < 0.015)) decree(s, c, 'abolishSerfdom');
   if (inTrap(c) && available(s, c, 'bigBangReform').ok && r.next() < 0.03) decree(s, c, 'bigBangReform');
-  const psi = c.pol!.psi.v;
+  // 12. Regime (4b): constituição de cima quando a pressão e o governante ajudam, voto aos poucos, e a sucessão e a purga de quem é autocrata
+  const p = c.pol!, L = p.leader, a = c.axes, psi = p.psi.v, reform = p.reformWindowUntil >= 0;
+  if (available(s, c, 'grantConstitution').ok && a.leg < 0.5 && pConst(c) >= 0.5 && (L.tEdu > 0.3 || L.tWest > 0.5 || svc >= 0.45 || reform) && r.next() < 0.032 + (reform ? 0.06 : 0) + (L.tWest > 0.5 ? 0.03 : 0))
+    decree(s, c, 'grantConstitution', true);
+  if (available(s, c, 'expandSuffrage').ok && a.leg >= 0.5 && a.pol < 0.8 && g.EA.loy >= 0.3) {
+    const press = 0.3 * Math.min(1, (g.GC.w + g.SIN.w) / 0.45) + 0.3 * c.demo.literacy + 0.25 * eviMean(c) + 0.15 * L.tWest;
+    if (r.next() < P_VOTE * press * Math.max(0.04, 1 - a.olig) * Math.max(0.35, 1 - g.EA.w) * [1, 1.4, 1.8][c.era] * (reform ? 1.5 : 1)) decree(s, c, 'expandSuffrage', true);
+  }
+  if (available(s, c, 'formalizeSuccession').ok && g.EA.loy >= 0.45 && r.next() < 0.012) decree(s, c, 'formalizeSuccession');
+  if (available(s, c, 'groomSuccessor').ok && L.age >= 50 && L.heir < 2 && r.next() < 0.04) decree(s, c, 'groomSuccessor');
+  if (!isDemocracy(c) && a.pers >= 0.5 && a.pers < 0.85 && L.tPers > 0.65 && psi > 0.5 && r.next() < 0.03) decree(s, c, 'purgeCircle');
   if (psi > 0.55 && c.axes.lib < 0.3) move('censorship', 1);
   else if ((c.axes.lib >= 0.5 && rates.censorship > 20) || (psi < 0.45 && rates.censorship > T.censorship)) move('censorship', -1);
 }
@@ -91,10 +104,15 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
  * Regra 7, quando a crise abre: menor custo para o grupo mais forte da coalizão; na crise fiscal da Coroa soma o alívio. Empate pelo rng. Nas crises
  * financeiras a lealdade esconde o custo: com emprestador de última instância usa-o, e sob muita pressão suspende o ouro. Na revolta
  * regional todas empatam: pela coalizão, quase ninguém daria autonomia (EA −0,05) e a revolta voltaria a cada 3 anos (design).
+ * Na onda de 1848, na saída da junta e no autogolpe decidem a tropa, o tempo no poder e as instituições (regra 12).
  */
 export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng): number {
   if (id === 'bankingCrisis' && optionOk(s, c, id, 0)) return 0;
   if (id === 'suddenStop' && optionOk(s, c, id, 1) && signals(c).pressure >= P_LEAVE) return 1;
+  const p = c.pol!;
+  if (id === 'wave1848') return optionOk(s, c, id, 0) ? 0 : r.next() < 0.9 ? 1 : 2; // sem tropa, reprimir derruba o regime
+  if (id === 'juntaExit') return p.psi.v > 0.35 || s.tickIndex - p.juntaSince >= 96 || r.next() < 0.5 ? 0 : 1;
+  if (id === 'autogolpe') return c.fiscal.iq >= 0.48 && p.groups.BUR.loy >= 0.48 && r.next() < 0.35 ? 1 : r.next() < 0.5 ? 0 : 2;
   const g = strongest(c), svc = signals(c).fiscalStress / 100;
   let best: number[] = [], top = -Infinity;
   CRISES[id].options.forEach((o, k) => {

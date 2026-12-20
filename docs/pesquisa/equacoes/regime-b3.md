@@ -8,8 +8,8 @@ Transcrito dos PNGs do doc 9 (§B3) e conferido contra o texto em volta. Imagens
 |---|---|---|
 | image211 | $Priv_{\text{est}}$ | Privilégio fiscal estamental, 0–1 |
 | image210 | $Dyn_{\text{stab}}$ | Estabilidade dinástica (primogenitura 1,0; eletiva 0,4). Não usado na Fase 2 |
-| image200 | $P_{\text{const}}$ | Pressão constitucional (Fase 4) |
-| image206 | $Wave_{\text{rev}}$ | Onda revolucionária global; decai em 24 meses (Fase 4) |
+| image200 | $P_{\text{const}}$ | Pressão constitucional (4b) |
+| image206 | $Wave_{\text{rev}}$ | Onda revolucionária global; decai em 24 meses (4b) |
 | image2 | $\Psi$ | Indicador de stress político (doc 5; ver `psi.md`) |
 | image156 | $G_{\text{guild}}$ | Força das guildas |
 | image212, image209 | — | Conversão de corporações em sindicatos; campesinato (Fase 3) |
@@ -25,9 +25,9 @@ $$P(\text{CriseSuc}) = \text{clip}_{[0,1]}\big(0{,}04 + 0{,}45\,\mathbb{I}(\text
 | Caminho | Gatilho | Efeito | Fase |
 |---|---|---|---|
 | Revolução tipo 1789 | serviço da dívida > 45% da receita + $Priv_{\text{est}} > 0{,}55$ (image216) + $\Psi > 0{,}72$ (image218) + lealdade de FA < 0,45 | Her = 0; $Priv_{\text{est}}$ e $G_{\text{guild}}$ abolidos; poder para GC/IE/SIN; janela de instabilidade com deriva bonapartista "caso o caos ultrapasse 36 meses" | **2b** |
-| Constitucionalização outorgada | $P_{\text{const}} \ge 0{,}50$ (image214) e $T_{\text{edu}} > 0{,}30$ (image213) ou crise fiscal iminente | Lib +0,20, Leg +0,25, Pers −0,25, $Priv_{\text{est}}$ −0,40 | 4 |
-| Onda tipo 1848 | $Wave_{\text{rev}} > 0{,}50$ (image217) + image54 + image231 | levantes em 1–3 meses; contrarrevolução se FA ≥ 0,55 | 4 |
-| Constitucionalização gradual | Leg ≥ 0,50 | Pol +0,08 a +0,15 a cada 15–25 anos | 4 |
+| Constitucionalização outorgada | $P_{\text{const}} \ge 0{,}50$ (image214) e $T_{\text{edu}} > 0{,}30$ (image213) ou crise fiscal iminente | Lib +0,20, Leg +0,25, Pers −0,25, $Priv_{\text{est}}$ −0,40 | **4b** |
+| Onda tipo 1848 | $Wave_{\text{rev}} > 0{,}50$ (image217) + image54 + image231 | levantes em 1–3 meses; contrarrevolução se FA ≥ 0,55 | **4b** |
+| Constitucionalização gradual | Leg ≥ 0,50 | Pol +0,08 a +0,15 a cada 15–25 anos | **4b** |
 
 Alavancas da B3 já no jogo: "Tributar nobreza e clero" ($Priv_{\text{est}}$ −0,40; receita direta; lealdade de EA e IR −35 pontos, ou seja −0,35). "Convocar assembleia" alivia Ψ em −0,20 (usado como opção da crise fiscal da Coroa).
 
@@ -64,3 +64,73 @@ Alavancas da B3 já no jogo: "Tributar nobreza e clero" ($Priv_{\text{est}}$ −
 Todas as 1789 vêm de reinos agrários e impérios continentais com privilégio alto, depois de calote (FA com soldos atrasados) e quebra de safra (MMP alto). É o caminho francês, sem roteiro.
 
 Com o crédito racionado depois do calote (`fiscal-a1.md`), a 1789 caía para 17% das rodadas. O termo de atrasos na FA (`grupos.md`, $K = 0{,}35$) devolve o elo francês: o Tesouro sem crédito deixa de pagar soldos, e o exército fica desleal.
+
+# Fatia 4b
+
+O rótulo do regime passa a sair dos 9 eixos. Tudo que não cita o doc é **design (Politia)**. Código em `src/engine/systems/regime.ts` e `policy.ts`.
+
+## Do eixo ao rótulo (`regimeLabel`, a primeira regra que vale)
+
+1. Sem soberania: mantém o rótulo.
+2. Janela revolucionária aberta: República Revolucionária.
+3. Democracia (Pol ≥ 0,50 e Lib ≥ 0,40): Her > 0,5 → Monarquia Constitucional; Leg > 0,5 → Democracia Parlamentar; senão República Presidencial.
+4. Já é Império Bonapartista, com Pers ≥ 0,55 e Pol < 0,45: mantém. Vem antes da regra militar, porque o golpe bonapartista soma 0,30 a Mil.
+5. Mil > 0,8 → Ditadura Militar; Cler > 0,75 → Teocracia; Part > 0,8 → Estado de Partido Único.
+6. Her > 0,5: Leg ≥ 0,45 → Monarquia Limitada; senão mantém Império Patrimonial ou Absoluta Mercantil; senão Monarquia Absoluta.
+7. Já é Monarquia Eletiva, com Olig ≥ 0,60: mantém.
+8. Pol entre 0,2 e 0,5 com Pers ≥ 0,45 → Autocracia Eleitoral.
+9. Pers ≥ 0,6 → Ditadura Personalista.
+10. Olig ≥ 0,75 → República Oligárquica.
+11. Leg ≥ 0,35 → República Censitária.
+12. Pol ≥ 0,2 → Autocracia Eleitoral; senão Ditadura Personalista.
+
+O título do governante sai do rótulo por tabela. "Imperador" é a única exceção: Império Patrimonial, Bonapartista, império colonial com Lib < 0,35, ou população de 30 milhões ou mais com minorias em 30% ou mais. São 25% a 55% dos reis hereditários de 1771.
+
+**A Monarquia Constitucional troca o primeiro-ministro, não o rei.** Quando uma coroa entra ou sai dela, o governante muda.
+
+## Índices
+
+$$P_{\text{const}} = \text{clip}\big(0{,}35\min(1;\ \tfrac{w_{GC} + w_{IE}}{0{,}35}) + 0{,}25\,\overline{\text{EVI}} + 0{,}20\,\text{Lit} + 0{,}20\min(1;\ \tfrac{\text{svc}}{0{,}50})\big)$$
+
+$$O_{\text{pol}} = \text{clip}\big(0{,}35\,\theta + 0{,}25\,\text{Pol} + 0{,}20\,\text{Urb} + 0{,}10\,\tfrac{\text{Era}}{2} + 0{,}10\,(1 - G_{\text{guild}})\,\mathbb{I}(\theta \ge 0{,}05)\big)$$
+
+$$\text{ENPP} = 1{,}8 + 3{,}5(1 - CC) + 2{,}5\,\text{AffPol} + 2m, \quad s_1 = \text{clip}_{[15;\,55]}(58 - 6\,\text{ENPP}), \quad \text{ICN} = \text{ENPP}\,(100 - s_1)/10$$
+
+## Decretos de regime
+
+| Decreto | Trava | Efeito |
+|---|---|---|
+| Outorgar constituição | (Leg < 0,50 ou Lib < 0,40) e Pol < 0,90 | Lib +0,20; Leg +0,25; Pers −0,25; $Priv_{\text{est}}$ −0,40 (doc); censura até 50%; Ψ −0,20 |
+| Ampliar o sufrágio | Leg ≥ 0,45, Pol < 0,90 e 15 anos desde o último | Pol +0,13 (doc: 0,08 a 0,15 a cada 15–25 anos); Lib +0,04; Olig −0,08; Ψ −0,10 |
+| Tornar a coroa hereditária | Monarquia Eletiva | Her ≥ 0,75; Olig −0,15; legitimidade ≥ 0,85 |
+| Preparar um sucessor | autocracia, líder com 40 anos ou mais | um quarto do risco de disputa na próxima sucessão |
+| Purgar o círculo do poder | autocracia, Pers < 0,92 | Pers +0,15; Leg −0,08; $C_{\text{est}}$ −0,08 (piso de 0,20); integridade −0,05; confiança −0,04; fim do vácuo |
+
+Levam 12 meses, menos a purga, que é imediata. Um decreto de regime já promulgado **caduca** se o regime muda e a trava deixa de valer antes do prazo: sem isso, uma república recém-criada receberia uma coroa hereditária.
+
+## Vontade do governante
+
+- **Bloqueado:** constituição, com Pers > 0,70, Ψ < 0,50, $P_{\text{const}}$ < 0,50, competência ≤ 0,30, formação ocidental ≤ 0,50 e serviço da dívida < 45%. Sufrágio, com Pers > 0,65, Ψ < 0,45 e formação ocidental ≤ 0,50.
+- **Atrito:** constituição ou sufrágio, com Pers > 0,55, Ψ < 0,45, competência ≤ 0,30 e formação ocidental ≤ 0,50; consolidar a dívida, com Pers > 0,75, serviço < 30% e competência negativa; revogar a autonomia numa democracia sem guerra civil. O prazo e as perdas de lealdade crescem 50%, a confiança cai 0,04 e a integridade, 0,03.
+- **Censura acima de 20% em democracia:** com Lib > 0,80, só pode baixar. Nas outras, cada subida custa confiança −0,02 e integridade −0,01.
+
+## Quem pode vetar
+
+A coalizão; a EA com Olig ≥ 0,65 (o GC na República Oligárquica); a IR com Cler ≥ 0,50; a FA com Mil ≥ 0,50; e, com Leg ≥ 0,50, o maior grupo fora da coalizão, exceto FA e BUR. Um grupo veta só se o decreto lhe custar 0,10 de lealdade ou mais e ela estiver abaixo de 0,45.
+
+Na República Presidencial, o Congresso veta decretos políticos com ICN > 35 e lealdade média da coalizão abaixo de 0,50.
+
+**Negociar** faz o decreto passar. Custa dívida de $\min(1;\ 0{,}4 + 0{,}25n + 0{,}01\,\text{ICN})$ p.p. do PIB (o ICN só entra na Presidencial), integridade $-0{,}02\,(0{,}5 + \text{AffPol})$ e 6 meses a mais. Opções de crise e o subsídio do pão passam por cima do veto.
+
+A tela calcula veto e vontade pelas estimativas do governo (`observed.ts`), nunca pelos valores reais: sob censura, o aviso pode errar.
+
+## Resultado no sim (100 anos)
+
+| Medida | 1000+ × 100 | 5000+ × 50 | 9000+ × 50 |
+|---|---|---|---|
+| D1 1771/1800/1820/1850/1870 (%) | 100/91/94/87/83 | 100/98/92/86/98 | 100/98/94/88/92 |
+| Rodadas com 1789 (máximo) | 68% (4) | 70% (2) | 66% (4) |
+| Rodadas com onda revolucionária | 27% | 32% | 24% |
+| Juntas militares | 117 | 58 | 63 |
+
+Em 1870, a democracia está em 0 / 15 / 30% dos soberanos (p10 / mediana / p90, lote 1000+; faixa do D1: 8 a 30%). No lote de 20 sementes com 200 anos, o D1 de 1870 ficou em 75% (15 de 20).

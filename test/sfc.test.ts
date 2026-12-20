@@ -1,7 +1,6 @@
 // Fase 3c: contas do mundo e de cada país, hiato, desemprego, Gini, IR, Padrão-Ouro, crises financeiras e save v8.
 import { afterEach, describe, expect, it } from 'vitest';
 import { CRISES } from '../src/engine/content/crises.ts';
-import { DECREE_DEBT } from '../src/engine/content/levers.ts';
 import { signals } from '../src/engine/economy/adapter.ts';
 import { obstacles, takeoff } from '../src/engine/economy/industry.ts';
 import { gdp, output, potentialGdp } from '../src/engine/economy/organic.ts';
@@ -73,7 +72,7 @@ describe('contas', () => {
           let gov = b.gov, out = b.out, spent = 0;
           // O custo do decreto e o fechamento do Tesouro vêm antes de a demanda do trimestre mexer no PIB
           const Yt = potentialGdp(c) * (1 + b.gap);
-          for (const e of decrees) if (e.c === c.id && DECREE_DEBT[e.decree!]) (gov += (DECREE_DEBT[e.decree!]! / 100) * Yt), seen.decreeDebt++;
+          for (const e of decrees) if (e.c === c.id && e.debt) (gov += (e.debt / 100) * Yt), seen.decreeDebt++;
           seen.war += +(c.fiscal.spending.war > 0);
           if (quarter) {
             const deficit = spending(c) - treasury(c);
@@ -487,7 +486,7 @@ describe('crises financeiras', () => {
   });
 });
 
-describe('save v7 → v9', () => {
+describe('save v7 → v10', () => {
   it('v7 com indústria: mesma partida, 4 séries novas, carência das crises e nenhum NaN', () => {
     const s = newGame1771(1004);
     s.playerId = find(s, (c) => c.archetype === 'maritimo').id;
@@ -496,7 +495,7 @@ describe('save v7 → v9', () => {
       step(s, []);
     }
     const v7: any = { ...stripSfc(JSON.parse(serialize(s))), schemaVersion: 7 }, m = migrate(structuredClone(v7));
-    expect(m.schemaVersion).toBe(9);
+    expect(m.schemaVersion).toBe(10);
     m.world.countries.forEach((c, i) => {
       const o = v7.world.countries[i];
       expect([c.gdpPerCap, c.wageRatio, c.debtPct, c.demo.gini, c.pol?.psi]).toEqual([o.gdpPerCap, o.wageRatio, o.debtPct, o.demo.gini, o.pol?.psi ?? undefined]);

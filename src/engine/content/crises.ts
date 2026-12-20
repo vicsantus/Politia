@@ -1,8 +1,11 @@
-// As 15 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2, §4 e §5; doc 3; doc 5). Efeitos de design:
+// As 19 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2, §4 e §5; doc 3; doc 5). Efeitos de design:
 // docs/pesquisa/equacoes/crises-era0.md. Os textos ficam na UI (src/ui/text.ts).
 import { signals } from '../economy/adapter.ts';
 import { FA_CRIT, shock } from '../systems/groups.ts';
+import { swapLeader } from '../systems/leaders.ts';
 import { psiShock } from '../systems/psi.ts';
+import { localRng, pConst } from '../systems/regime.ts';
+import { affPol } from '../systems/society.ts';
 import { defaultDebt } from '../systems/state.ts';
 import { available, type Ctx } from '../unlock.ts';
 import type { Axes, Country, CrisisId, DecreeId, GameState, GroupId } from '../types.ts';
@@ -30,6 +33,8 @@ const shiftTrust = (c: Country, trust: number, iq = 0) => {
   c.soc.trustGen = Math.min(0.95, Math.max(0.05, c.soc.trustGen + trust));
   c.fiscal.iq = Math.min(0.95, Math.max(0.05, c.fiscal.iq + iq));
 };
+/** Lealdade da FA a partir da qual a tropa atira na praça ou no Congresso (design). */
+const LOYAL = 0.55;
 const companyReset = (c: Country) => (c.econ.companyLoss = 0);
 /** Quebra de bancos: some uma fração do crédito e sobe o estresse, que trava crédito e demanda por anos. */
 const breakBanks = (c: Country, lost: number, stress: number) => {
@@ -245,7 +250,120 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
       { debt: 2, bread: true, psi: -0.1, loy: { SIN: 0.12 }, act: (s, c) => hold(c, 'riot', s.tickIndex + 12) },
     ],
   },
+  // B3 (1848): a revolução de um grande país acende as praças dos outros. Toda saída garante 12 meses sem motim
+  wave1848: {
+    cooldown: 120,
+    options: [
+      {
+        ok: (_, c) => c.pol!.groups.FA.loy >= LOYAL,
+        axes: { lib: 0.1, leg: 0.1, pol: 0.03 },
+        psi: -0.18,
+        loy: { FA: 0.05, EA: -0.05, IE: -0.1, SIN: -0.1 },
+        act: (s, c) => ((c.econ.serfdom = false), hold(c, 'riot', s.tickIndex + 12)),
+      },
+      {
+        axes: { pol: 0.12, lib: 0.15, leg: 0.2, pers: -0.25 },
+        psi: -0.25,
+        loy: { EA: -0.2, IR: -0.15, GC: 0.15, IE: 0.2, SIN: 0.15 },
+        act: (s, c) => {
+          c.privest = clip(c.privest - 0.3);
+          c.econ.serfdom = false;
+          c.policy.rates.censorship = Math.min(40, c.policy.rates.censorship);
+          hold(c, 'riot', s.tickIndex + 12);
+        },
+      },
+      {
+        act: (s, c) => {
+          const a = c.axes;
+          hold(c, 'riot', s.tickIndex + 12);
+          if (c.pol!.groups.FA.loy >= LOYAL) {
+            c.policy.rates.censorship = Math.min(100, c.policy.rates.censorship + 20);
+            psiShock(c, -0.05);
+            shiftTrust(c, -0.06);
+            return shock(c, { IE: -0.2, SIN: -0.15 });
+          }
+          // Sem tropa, o regime cai
+          a.her = 0;
+          a.pol = Math.max(a.pol, 0.52);
+          a.lib = clip(a.lib + 0.22);
+          a.leg = a.leg < 0.35 ? 0.38 : Math.max(a.leg, 0.6);
+          c.pol!.leader.gain = 0;
+          a.pers = 0.2;
+          c.econ.serfdom = false;
+          c.privest = clip(c.privest - 0.5);
+          c.policy.rates.censorship = Math.min(30, c.policy.rates.censorship);
+          psiShock(c, -0.2);
+          swapLeader(s, c);
+        },
+      },
+    ],
+  },
+  // Doc 2 (presidencialismo de coalizão): a base se desfaz num país polarizado, e algo serve de estopim
+  impeachment: {
+    cooldown: 60,
+    options: [
+      { debt: 1.5, axes: { leg: -0.05 }, loy: { GC: 0.1, EA: 0.08, IE: -0.12 }, act: (_, c) => shiftTrust(c, 0, -0.05) },
+      { psi: -0.12, act: (s, c) => (shiftTrust(c, affPol(c) > 0.6 ? -0.06 : -0.02), swapLeader(s, c)) },
+      {
+        ok: (_, c) => c.pol!.groups.FA.loy >= 0.5 && c.pol!.leader.tPers >= 0.4,
+        act: (s, c) => {
+          const a = c.axes;
+          // Instituições fortes ou tropa indecisa: o golpe falha e o presidente cai
+          if (c.pol!.groups.FA.loy < LOYAL || c.fiscal.iq >= 0.55) return shiftTrust(c, -0.05), swapLeader(s, c);
+          a.leg = 0.1;
+          a.lib = clip(a.lib - 0.25);
+          a.pol = 0.3;
+          a.pers = 0.72;
+        },
+      },
+    ],
+  },
+  // Doc 2 (erosão democrática): quem foi eleito desmonta as regras um degrau por vez
+  autogolpe: {
+    cooldown: 36,
+    options: [
+      {
+        axes: { pers: 0.18 },
+        loy: { IE: -0.15, BUR: -0.1 },
+        act: (_, c) => {
+          const a = c.axes;
+          if (a.leg > 0.45) a.leg = clip(a.leg - 0.25);
+          else if (a.lib > 0.4) (a.lib = clip(a.lib - 0.2)), (c.policy.rates.censorship = Math.min(100, c.policy.rates.censorship + 20));
+          else a.pol = clip(a.pol - 0.2);
+        },
+      },
+      {
+        ok: (_, c) => c.fiscal.iq >= 0.4 || c.pol!.groups.BUR.loy >= 0.4,
+        axes: { pers: -0.15, lib: 0.05 },
+        psi: -0.08,
+        loy: { IE: 0.1, BUR: 0.1 },
+        act: (_, c) => (shiftTrust(c, 0.03), (c.pol!.leader.tPers = Math.max(0, c.pol!.leader.tPers - 0.25))),
+      },
+      { axes: { pers: -0.1 }, psi: -0.1, act: (s, c) => swapLeader(s, c) },
+    ],
+  },
+  // B3: depois de 4 anos os generais podem negociar a volta aos quartéis. É a única saída regular da Ditadura Militar
+  juntaExit: {
+    cooldown: 24,
+    options: [
+      {
+        act: (s, c) => {
+          const a = c.axes, free = pConst(c) >= 0.45 || c.era >= 1, r = localRng(s, c);
+          a.mil = 0.28;
+          a.pol = free ? 0.52 : 0.35;
+          a.lib = free ? 0.46 : 0.35;
+          a.leg = r.next() < 0.55 ? 0.35 : 0.6;
+          c.pol!.leader.gain = 0;
+          a.pers = 0.25;
+          c.policy.rates.censorship = Math.min(30, c.policy.rates.censorship);
+          swapLeader(s, c, r);
+        },
+      },
+      { psi: 0.08, loy: { IE: -0.1, SIN: -0.1, FA: 0.05 }, act: (_, c) => shiftTrust(c, -0.04) },
+    ],
+  },
   // Cards informativos do país do jogador: só "Continuar"
   revolution: { cooldown: 0, options: [{}] },
   bonaparte: { cooldown: 0, options: [{}] },
+  militaryCoup: { cooldown: 0, options: [{}] },
 };

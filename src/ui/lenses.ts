@@ -2,6 +2,7 @@
 // Lentes categóricas de mapa usam no máximo 3 cores (limite validado para "todos os pares"); o resto vira cinza.
 import { ERA1_THETA, ERA2 } from '../engine/economy/industry.ts';
 import { seen, seenPol } from '../engine/observed.ts';
+import { TITLE } from '../engine/systems/regime.ts';
 import { minorityShare } from '../engine/systems/society.ts';
 import type { Geometry, World } from '../engine/types.ts';
 
@@ -60,8 +61,10 @@ function mix(a: string, b: string, t: number) {
   return '#' + [0, 1, 2].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * t).toString(16).padStart(2, '0')).join('');
 }
 
-const regimeGroup = (r: string) =>
-  r.startsWith('Monarquia Limitada') || r.startsWith('Monarquia Eletiva') ? 1 : r.startsWith('República') ? 2 : r.startsWith('Monarquia') || r.startsWith('Império') ? 0 : -1;
+/** Regimes em que alguém além do governante conta, sem chegar a democracia; e as democracias. O resto dos 17 rótulos é autocracia fechada. */
+const HYBRID = ['Monarquia Limitada', 'Monarquia Eletiva', 'República Oligárquica', 'República Censitária', 'República Revolucionária', 'Autocracia Eleitoral'];
+const DEMOCRATIC = ['Monarquia Constitucional', 'Democracia Parlamentar', 'República Presidencial'];
+const regimeGroup = (r: string) => (DEMOCRATIC.includes(r) ? 2 : HYBRID.includes(r) ? 1 : r in TITLE ? 0 : -1);
 
 export function paint(lens: Lens, world: World, political: string[], seed: number, year: number): LensPaint {
   const { provinces: P, countries: C } = world;
@@ -149,9 +152,9 @@ export function paint(lens: Lens, world: World, political: string[], seed: numbe
           return g < 0 ? NEUTRAL : CAT[g];
         }),
         legend: [
-          { color: CAT[0], label: 'Monarquia absoluta' },
-          { color: CAT[1], label: 'Monarquia limitada/eletiva' },
-          { color: CAT[2], label: 'República oligárquica' },
+          { color: CAT[0], label: 'Autocracia fechada' },
+          { color: CAT[1], label: 'Limitado ou híbrido' },
+          { color: CAT[2], label: 'Democracia' },
           { color: NEUTRAL, label: 'Sem soberania' },
         ],
       };

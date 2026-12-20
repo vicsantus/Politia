@@ -38,7 +38,7 @@ const FREE = { lib: 0.8, leg: 0.7 };
 /** Todas as crises travadas, menos uma. */
 const only = (c: Country, id: CrisisId) => (c.pol!.cooldown = Object.fromEntries(Object.keys(CRISES).filter((k) => k !== id).map((k) => [k, 1e9])));
 const enact = (s: GameState, c: Country, id: DecreeId) => {
-  expect(decree(s, c, id), id).toBe(true);
+  expect(decree(s, c, id, true), id).toBe(true); // negocia: quem perde com o decreto pode vetar (regime4b.test.ts)
   s.tickIndex = c.policy.pending.find((p) => p.id === id)!.due;
   enactDue(s, c);
 };
@@ -406,7 +406,7 @@ describe('"Por quê?" da 4a', () => {
   });
 });
 
-describe('save v8 → v9', () => {
+describe('save v8 → v10', () => {
   const old = (s: GameState): any => ({ ...stripInstitutions(JSON.parse(serialize(s))), schemaVersion: 8 });
 
   it('mesma partida e mesma receita, 3 séries novas, Ψ sem salto, carência das crises e nenhum NaN', () => {
@@ -415,7 +415,7 @@ describe('save v8 → v9', () => {
     for (let m = 0; m < 240; m++) (me.pol!.crisis = null), step(s, []);
     const v8 = old(s), m = migrate(structuredClone(v8)), psi = 1 + SERIES.indexOf('psi');
     const c = m.world.countries[m.playerId];
-    expect([m.schemaVersion, m.quarters]).toEqual([9, []]);
+    expect([m.schemaVersion, m.quarters]).toEqual([10, []]);
     m.world.countries.forEach((x, i) => {
       const o = v8.world.countries[i];
       expect([x.gdpPerCap, x.wageRatio, x.debtPct, x.cest, x.fiscal.revenue, x.pol?.psi]).toEqual([o.gdpPerCap, o.wageRatio, o.debtPct, o.cest, o.fiscal.revenue, o.pol?.psi ?? undefined]);

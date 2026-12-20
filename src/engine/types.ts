@@ -6,7 +6,8 @@
 // v7: coortes, escola, cidades, povos e GER (Fase 3b)
 // v8: crédito, desemprego, conta externa, reservas e Padrão-Ouro (Fase 3c)
 // v9: integridade, valores por coorte, confiança, crime, servidão e censura (Fase 4a)
-export const SCHEMA_VERSION = 9;
+// v10: traços do líder, golpes, janela de reforma, junta e sufrágio (Fase 4b)
+export const SCHEMA_VERSION = 10;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
@@ -38,13 +39,16 @@ export type Tax = 'land' | 'tithe' | 'customs' | 'excise' | 'income';
 /** Alavancas −/+ (alíquotas e gastos, em p.p. do PIB ou da base; a censura vai de 0 a 100%). */
 export type LeverId = Tax | 'army' | 'cadastre' | 'canals' | 'schools' | 'censorship';
 export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry' | 'promoteEnclosures' | 'banEnclosures' | 'autonomy' | 'lolr' | 'adoptGold' | 'leaveGold'
-  | 'abolishTaxFarming' | 'civilService' | 'bigBangReform' | 'abolishSerfdom' | 'revokeAutonomy';
+  | 'abolishTaxFarming' | 'civilService' | 'bigBangReform' | 'abolishSerfdom' | 'revokeAutonomy'
+  | 'grantConstitution' | 'expandSuffrage' | 'formalizeSuccession' | 'groomSuccessor' | 'purgeCircle';
 
 /** 8 grupos de interesse (doc 2 §2, doc 9 B3). O GER (regiões) pesa 0 sem minorias. */
 export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE' | 'GER';
-export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'corruptionScandal' | 'ethnicCivilWar' | 'cascade' | 'revolution' | 'bonaparte';
+/** Quem veta um decreto: um grupo ou o Congresso (LEG), só na República Presidencial. */
+export type VetoBy = GroupId | 'LEG';
+export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'corruptionScandal' | 'ethnicCivilWar' | 'cascade' | 'wave1848' | 'impeachment' | 'autogolpe' | 'juntaExit' | 'revolution' | 'bonaparte' | 'militaryCoup';
 
-/** Líder (doc 9 A6). Os outros traços entram quando alguém os ler (Fases 4 e 5). */
+/** Líder (doc 9 A6). A ideologia entra na 4c, e o traço de guerra na Fase 5. */
 export interface Leader {
   name: string;
   age: number; // anos
@@ -52,6 +56,12 @@ export interface Leader {
   heir: 0 | 1 | 2; // 0 sem herdeiro, 1 colateral, 2 filho
   tEdu: number; // competência econômica, −1 a 1
   since: number; // tickIndex da posse
+  tMil: number; // carreira militar, 0–1
+  tWest: number; // formação ocidental, 0–1
+  tChar: number; // carisma, −1 a 1
+  tPers: number; // vontade de concentrar poder, 0–1
+  tDyn: number; // legitimidade dinástica, 0–1
+  gain: number; // quanto do eixo `pers` é deste líder: sai com ele
 }
 
 /** Crise aberta. `trigger` guarda os valores que a dispararam. */
@@ -67,12 +77,25 @@ export interface Politics {
   cooldown: Partial<Record<CrisisId, number>>; // tickIndex até o qual a crise não reabre
   vacuumUntil: number; // janela de vácuo sucessório; −1 = nenhuma
   revSince: number; // tickIndex da 1789; −1 = nenhuma janela bonapartista
+  lastCoup: number; // tickIndex do último golpe vitorioso; −1 = nenhum
+  reformWindowUntil: number; // janela de reforma depois da morte do autocrata; −1 = fechada
+  juntaSince: number; // tickIndex em que os militares assumiram; −1 = governo civil
+  suffrageUntil: number; // até quando o sufrágio não volta a crescer; −1 = livre
+  groomed: boolean; // sucessor preparado
 }
 
-export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree' | 'era';
+export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree' | 'era' | 'regime' | 'coupFailed' | 'junta' | 'wave' | 'veto';
 /** Era de Perez do país (B2): 0 orgânica, 1 mecanização, 2 vapor e ferrovias. */
 export type Era = 0 | 1 | 2;
-export interface GameEvent { t: number; c: number; kind: EventKind; decree?: DecreeId; crisis?: CrisisId; option?: number; leader?: string; old?: string; reign?: number; era?: Era; first?: boolean } // first: pioneiro do mundo
+export interface GameEvent {
+  t: number; c: number; kind: EventKind;
+  decree?: DecreeId; crisis?: CrisisId; option?: number;
+  leader?: string; old?: string; reign?: number;
+  era?: Era; first?: boolean; // first: pioneiro do mundo
+  debt?: number; // p.p. do PIB que o decreto somou à dívida
+  regime?: string; // rótulo novo
+  by?: VetoBy[]; // quem vetou; ausente = o governante recusou; vazio = o decreto caducou
+}
 
 /** Vetor contínuo de 9 eixos (doc 2, Tabela B3.1), todos 0–1. */
 export interface Axes { pol: number; lib: number; leg: number; pers: number; mil: number; part: number; cler: number; olig: number; her: number }
@@ -181,7 +204,8 @@ export interface Fiscal {
 export interface Policy {
   rates: Record<LeverId, number>; // p.p.
   subsidy: boolean;
-  pending: { id: DecreeId; due: number }[]; // decretos com prazo (tickIndex de efeito)
+  // Decretos com prazo (tickIndex de efeito). `friction`: contra a vontade do governante; `veto*`: preço da negociação
+  pending: { id: DecreeId; due: number; friction?: true; vetoDebt?: number; vetoIq?: number }[];
   target: Record<LeverId, number>; // alíquotas iniciais: alvo da IA e referência da FA
 }
 

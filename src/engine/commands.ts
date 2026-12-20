@@ -5,7 +5,7 @@ import type { DecreeId, LeverId, Policy } from './types.ts';
 export type CommandBody =
   | { kind: 'noop' }
   | { kind: 'setLever'; lever: LeverId; value: number }
-  | { kind: 'decree'; id: DecreeId }
+  | { kind: 'decree'; id: DecreeId; negotiate?: boolean } // negotiate: paga para passar por um veto (policy.ts)
   | { kind: 'crisisChoice'; option: number };
 export type Command = CommandBody & { tickIndex: number };
 
@@ -21,14 +21,17 @@ const quarterly = (b: CommandBody) => b.kind === 'setLever' || (b.kind === 'decr
 const sameOrder = (a: CommandBody, b: CommandBody) =>
   (a.kind === 'setLever' && b.kind === 'setLever' && a.lever === b.lever) || (a.kind === 'decree' && b.kind === 'decree' && a.id === b.id);
 
+const negotiates = (b: CommandBody) => b.kind === 'decree' && !!b.negotiate;
+
 /**
  * Ordem do jogador. Substitui a da mesma alavanca e a do decreto oposto; voltar ao valor vigente ou repetir o decreto na fila cancela.
+ * Passar a negociar o decreto que já está na fila (ou deixar de negociar) troca a ordem.
  * `rates` são as alíquotas em vigor.
  */
 export function issue(queue: Command[], body: CommandBody, tick: number, rates: Policy['rates']) {
   const i = queue.findIndex((q) => sameOrder(q, body));
-  if (i >= 0) queue.splice(i, 1);
-  if (body.kind === 'setLever' ? body.value === rates[body.lever] : i >= 0) return;
+  const old = i >= 0 ? queue.splice(i, 1)[0] : undefined;
+  if (body.kind === 'setLever' ? body.value === rates[body.lever] : old && negotiates(old) === negotiates(body)) return;
   const rival = body.kind === 'decree' ? queue.findIndex((q) => q.kind === 'decree' && q.id === RIVAL[body.id]) : -1;
   if (rival >= 0) queue.splice(rival, 1);
   enqueue(queue, { ...body, tickIndex: quarterly(body) ? Math.ceil(tick / 3) * 3 : tick });

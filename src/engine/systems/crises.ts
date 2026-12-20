@@ -4,13 +4,14 @@ import { DECREE_SHOCK } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
-import { MINORITY, SABOTAGE, type Ctx } from '../unlock.ts';
+import { isDemocracy, MINORITY, SABOTAGE, type Ctx } from '../unlock.ts';
 import type { Axes, Country, CrisisId, GameState, GroupId } from '../types.ts';
 import { aiChoose } from './ai.ts';
 import { shock } from './groups.ts';
 import { decree } from './policy.ts';
 import { psiShock } from './psi.ts';
-import { youthShare } from './society.ts';
+import { oPol, syncRegime } from './regime.ts';
+import { affPol, youthShare } from './society.ts';
 import { adjustDebt } from './state.ts';
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
@@ -44,9 +45,10 @@ function applyOption(s: GameState, c: Country, id: CrisisId, k: number) {
   for (const [a, d] of Object.entries(o.axes ?? {}) as [keyof Axes, number][]) c.axes[a] = clip(c.axes[a] + d);
   if (o.psi) psiShock(c, o.psi);
   if (o.debt) adjustDebt(c, o.debt);
-  if (o.decree) decree(s, c, o.decree);
+  if (o.decree) decree(s, c, o.decree, false, true);
   if (o.bread) c.policy.subsidy = true;
   o.act?.(s, c);
+  syncRegime(s, c);
   if (CRISES[id].cooldown) p.cooldown[id] = s.tickIndex + CRISES[id].cooldown;
   logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id, option: k }, c.id === s.playerId);
 }
@@ -100,9 +102,21 @@ export function checkCrises(s: GameState, c: Country, r: Rng) {
   const S = c.soc, censorship = c.policy.rates.censorship, ger = p.groups.GER.loy, hi = exclusion(c);
   if (ready('cascade') && censorship >= 70 && p.psi.v > 0.65) return open('cascade', { cens: censorship, psi: p.psi.v });
   if (ready('ethnicCivilWar') && S.minority >= 0.15 && S.rq > 0.7 && hi > 0.45 && S.cc < 0.45 && ger < SABOTAGE) return open('ethnicCivilWar', { rq: S.rq, hi, cc: S.cc, loy: ger });
+  // A onda de 1848 passa por quem está fechado e agitado (doc 9 B3); quem já está em revolução não a sente
+  const L = p.leader, loy = p.coalition.map((g) => p.groups[g].loy), worst = Math.min(...loy), mean = loy.reduce((a, b) => a + b, 0) / loy.length;
+  const democracy = isDemocracy(c), opening = oPol(c), split = affPol(c);
+  if (ready('wave1848') && s.world.global.globalWaveRev > 0.5 && opening < 0.35 && p.psi.v > 0.45 && !democracy && p.revSince < 0 && r.next() < 0.45)
+    return open('wave1848', { opening, psi: p.psi.v });
+  // Escândalo nos últimos 12 meses: o cooldown dele é de 48
+  const scandal = (p.cooldown.corruptionScandal ?? 0) > t + 36;
+  if (ready('impeachment') && c.regime === 'República Presidencial' && (worst < 0.48 || mean < 0.58) && split > 0.35 && (x.gap < -0.02 || p.psi.v > 0.42 || scandal || L.tChar < -0.2))
+    return open('impeachment', { loy: worst, split, scandal: +scandal });
+  if (ready('autogolpe') && democracy && L.tPers > 0.65 && split > 0.42 && (p.psi.v > 0.3 || x.gap < -0.015 || f.iq < 0.52) && r.next() < 0.06) return open('autogolpe', { pers: L.tPers, split });
   if (ready('riot') && p.psi.v > 0.6) return open('riot', { psi: p.psi.v, mass: p.psi.mass, elite: p.psi.elite, state: p.psi.state });
   if (ready('regional') && S.minority >= MINORITY && ger < SABOTAGE) return open('regional', { minority: 100 * S.minority, loy: ger });
   if (s.month !== 1) return;
+  const junta = p.juntaSince < 0 ? 0 : t - p.juntaSince;
+  if (ready('juntaExit') && c.regime === 'Ditadura Militar' && junta >= 48 && r.next() < 0.25 + (p.psi.v > 0.45 ? 0.1 : 0)) return open('juntaExit', { years: Math.floor(junta / 12), psi: p.psi.v });
   const harvest = 0.6 + (0.6 * m.harvest) / 100;
   if (ready('subsistence') && harvest < 0.8 && c.wageRatio < 1) return open('subsistence', { harvest, wr: c.wageRatio });
   const rise = f.revHist[2] - f.revHist[0];

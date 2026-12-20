@@ -222,7 +222,7 @@ describe('"Por quê?" e histórico', () => {
     expect(deserialize(serialize(s))).toEqual(s);
   });
 
-  it('migração v4→v9 preserva a partida com o histórico vazio', () => {
+  it('migração v4→v10 preserva a partida com o histórico vazio', () => {
     const { s } = start(11);
     run(s, 30);
     const { history, quarters, ...v4 } = stripSociety(stripIndustry(JSON.parse(serialize(s))));
@@ -236,7 +236,7 @@ describe('"Por quê?" e histórico', () => {
       }
       return x;
     };
-    expect(same(stripSociety(stripIndustry(structuredClone(m))))).toEqual(same({ ...v4, schemaVersion: 9, history: [], quarters: [] }));
+    expect(same(stripSociety(stripIndustry(structuredClone(m))))).toEqual(same({ ...v4, schemaVersion: 10, history: [], quarters: [] }));
     step(m, []);
     expect(m.history).toHaveLength(1);
   });

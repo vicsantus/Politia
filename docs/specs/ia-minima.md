@@ -1,4 +1,4 @@
-# Mini-spec — IA mínima dos países (Fases 2 a 4a)
+# Mini-spec — IA mínima dos países (Fases 2 a 4b)
 
 PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Esta é a versão mínima, antes da Fase 2. A completa (alianças, guerra, colônias, blocos) vem antes da Fase 5.
 
@@ -60,6 +60,14 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
    - promulga o pacote anticorrupção com chance de 3% por ano na armadilha da corrupção;
    - censura, 1 passo por ano: sobe com Ψ > 0,55 e Lib < 0,30; desce com Lib ≥ 0,50 (até 20%) ou com Ψ < 0,45 (até o costume);
    - nunca revoga a autonomia. Lê sempre Ψ e lealdades reais, mesmo sob censura.
+
+12. **Regime (4b, `regime-b3.md`).** Em janeiro, depois da regra 11, com as mesmas travas, vetos e vontade do governante que valem para o jogador:
+   - outorga a constituição, negociando o veto, com Leg < 0,50, Pol < 0,90, pressão por constituição ≥ 0,50 e um motivo: competência > 0,30, formação ocidental > 0,50, serviço ≥ 45% da receita ou janela de reforma aberta. Chance de 3,2% por ano, +6 p.p. na janela e +3 p.p. com formação ocidental > 0,50;
+   - amplia o sufrágio, negociando, com Leg ≥ 0,50, Pol < 0,80 e EA ≥ 0,30. Chance de $0{,}22 \cdot \text{press} \cdot \max(0{,}04;\ 1 - \text{Olig}) \cdot \max(0{,}35;\ 1 - w_{EA})$, × 1, 1,4 ou 1,8 por era e × 1,5 na janela, com $\text{press} = 0{,}30\min(1;\ (w_{GC} + w_{SIN})/0{,}45) + 0{,}30\,\text{Lit} + 0{,}25\,\overline{\text{EVI}} + 0{,}15\,T_{\text{west}}$. O 0,22 calibra a democracia do D1;
+   - sem negociar: torna a coroa hereditária (1,2% por ano, com EA ≥ 0,45), prepara um sucessor (4%, com 50 anos ou mais e sem filho herdeiro) e purga o círculo (3%, com Pers entre 0,50 e 0,85, líder personalista e Ψ > 0,50);
+   - na onda revolucionária, outorga a constituição censitária se o exército deixa; senão concede em 90% dos casos e reprime em 10%;
+   - a junta sai com Ψ > 0,35 ou depois de 96 meses; antes disso, 50% de chance;
+   - na tentação autoritária, com integridade e BUR em 0,48 ou mais, as instituições resistem em 35% dos casos; nos outros, metade concentra poder e metade convoca eleição.
 
 ## Fora do escopo
 

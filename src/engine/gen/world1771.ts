@@ -350,19 +350,25 @@ export function initPolitics(world: World, seed: number, year: number, t = 0) {
     if (!sovereign(c)) continue;
     const groups = Object.fromEntries(GROUPS.map((g) => [g, { w: 0, loy: 0 }])) as NonNullable<Country['pol']>['groups'];
     c.pol = {
-      leader: newLeader(r, range(r, 25, 60), hereditary(c), t),
+      leader: null!, // nasce no fim do laço: os traços leem a polarização, que lê Ψ
       groups,
       coalition: COALITION[c.regime],
       psi: { v: 0, mass: 0, elite: 0, state: 0, shock: 0 },
       crisis: null,
       // Carência de 12 meses (design): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca
-      cooldown: Object.fromEntries((['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade'] as const).map((k) => [k, t + 12])),
+      cooldown: Object.fromEntries((['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade', 'wave1848', 'impeachment', 'autogolpe', 'juntaExit'] as const).map((k) => [k, t + 12])),
       vacuumUntil: -1,
       revSince: -1,
+      lastCoup: -1,
+      reformWindowUntil: -1,
+      juntaSince: -1,
+      suffrageUntil: -1,
+      groomed: false,
     };
     weigh({ year, world }, c);
     for (const g of GROUPS) groups[g].loy = target({ year, world }, c, g); // nasce na meta: sem crise no 1º mês
     updatePsi(c);
+    c.pol.leader = newLeader(r, range(r, 25, 60), c, t);
   }
 }
 

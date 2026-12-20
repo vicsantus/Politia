@@ -123,6 +123,7 @@ meter { width: 6em; vertical-align: middle; }
 .spark circle { fill: var(--accent); stroke: var(--surface); stroke-width: 1.5; }
 .why { border-bottom: 1px solid var(--border); font-size: 14px; }
 .why summary { cursor: pointer; list-style: none; }
+.why summary.ind-label { padding: 12px 0; } /* linha só de texto: área de toque de 44 px */
 .why summary::-webkit-details-marker { display: none; }
 .why .ind-label::before { content: '▸ '; }
 .why[open] .ind-label::before { content: '▾ '; }
@@ -147,6 +148,7 @@ meter { width: 6em; vertical-align: middle; }
 .orders { list-style: none; margin: 0; padding: 0; font-size: 14px; }
 .orders li { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .orders p { margin: 2px 0; font-size: 13px; }
+.veto { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
 .lever { display: grid; grid-template-columns: 1fr 44px 3.5em 44px; gap: 6px; align-items: center; }
 .lever strong { text-align: center; font-variant-numeric: tabular-nums; }
 .lever.decree { grid-template-columns: 1fr auto; }

@@ -2,7 +2,7 @@ import { DECREE } from '../engine/content/levers.ts';
 import type { Factor } from '../engine/economy/industry.ts';
 import type { DriverKey, Series } from '../engine/explain.ts';
 import type { TermKey } from '../engine/systems/groups.ts';
-import type { Archetype, ColonyType, CrisisId, Currency, DecreeId, Era, EventKind, GameEvent, GroupId, LeverId } from '../engine/types.ts';
+import type { Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, Era, EventKind, GameEvent, GroupId, LeverId, VetoBy } from '../engine/types.ts';
 
 export const ARCH: Record<Archetype, string> = {
   maritimo: 'Império Marítimo',
@@ -31,16 +31,6 @@ export const fmt = (v: number, digits = 0) => v.toLocaleString('pt-BR', { maximu
 
 // Fase 2b: líderes, grupos, crises e eventos
 
-export const TITLE: Record<string, string> = {
-  'Monarquia Absoluta': 'Rei',
-  'Monarquia Absoluta Mercantil': 'Rei',
-  'Monarquia Limitada': 'Rei',
-  'República Oligárquica': 'Doge',
-  'Monarquia Eletiva': 'Rei Eleito',
-  'Império Patrimonial': 'Imperador',
-  'República Revolucionária': 'Presidente',
-  'Império Bonapartista': 'Imperador',
-};
 export const ERA: Record<Era, string> = {
   0: 'Era 0 · Economia orgânica',
   1: 'Era 1 · Mecanização',
@@ -56,6 +46,31 @@ export const GROUP: Record<GroupId, string> = {
   IR: 'Igreja',
   IE: 'Intelectuais e imprensa',
   GER: 'Regiões e minorias',
+};
+export const VETO: Record<VetoBy, string> = { ...GROUP, LEG: 'Congresso' };
+
+// Fase 4b: regime e governante
+
+/** Os 9 eixos do regime (doc 2, B3.1). */
+export const AXIS: Record<keyof Axes, string> = {
+  pol: 'Participação política',
+  lib: 'Liberdades',
+  leg: 'Força do Legislativo',
+  pers: 'Personalismo',
+  mil: 'Poder militar',
+  part: 'Partido dominante',
+  cler: 'Tutela clerical',
+  olig: 'Oligarquia',
+  her: 'Hereditariedade',
+};
+/** Traços do governante (doc 9 A6). */
+export const TRAIT: Record<'tEdu' | 'tMil' | 'tWest' | 'tChar' | 'tPers' | 'tDyn', string> = {
+  tEdu: 'Competência econômica',
+  tMil: 'Carreira militar',
+  tWest: 'Formação ocidental',
+  tChar: 'Carisma',
+  tPers: 'Personalismo',
+  tDyn: 'Legitimidade dinástica',
 };
 
 const pct = (v: number) => `${fmt(v)}%`;
@@ -92,7 +107,7 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger) => str
   },
   vacuum: {
     name: 'Vácuo sucessório',
-    cause: (t) => `O monarca morreu ${HEIR[t.heir]}; a chance de disputa era de ${pct(t.p)}. Golpes ficam 3× mais prováveis por 12 meses.`,
+    cause: (t) => `O governante morreu ${HEIR[t.heir]}; a chance de disputa era de ${pct(t.p)}. Golpes ficam 3× mais prováveis por 12 meses.`,
     options: ['Reconhecer o pretendente da nobreza (janela cai para 6 meses)', 'Regência do conselho (+burocracia, +Legislativo)', 'Eleição pela nobreza (+oligarquia, −hereditariedade)'],
   },
   riot: {
@@ -167,6 +182,49 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger) => str
       'Alívio econômico (subsídio do pão, dívida +2 p.p., Ψ −0,10)',
     ],
   },
+  wave1848: {
+    name: 'Onda revolucionária',
+    cause: (t) => `Uma revolução numa grande potência encheu as praças daqui. A abertura política é ${n2(t.opening)} e o stress político, ${n2(t.psi)}: o povo exige uma constituição.`,
+    options: [
+      'Outorgar uma constituição censitária (+Legislativo, +liberdades, fim da servidão, Ψ −0,18)',
+      'Conceder (+voto, +liberdades, +Legislativo, privilégio −0,30, fim da servidão, Ψ −0,25)',
+      'Reprimir (com o exército abaixo de 0,55, o regime cai)',
+    ],
+    locked: { 0: 'exige exército com lealdade de 0,55 ou mais' },
+  },
+  impeachment: {
+    name: 'Processo de impeachment',
+    cause: (t) => `A base do governo se desfez: o aliado menos leal está em ${n2(t.loy)}, num país com polarização ${n2(t.split)}.${t.scandal ? ' Um escândalo recente deu o motivo.' : ''} O Congresso abre o processo.`,
+    options: [
+      'Recompor a base com cargos e verbas (dívida +1,5 p.p., integridade −0,05, −Legislativo)',
+      'Aceitar a saída (governante novo, Ψ −0,12, confiança cai)',
+      'Fechar o Congresso (falha se o exército hesitar ou a integridade for de 0,55 ou mais)',
+    ],
+    locked: { 2: 'exige exército com lealdade de 0,50 ou mais e um governante personalista' },
+  },
+  autogolpe: {
+    name: 'Tentação autoritária',
+    cause: (t) => `O governante eleito quer mais poder (personalismo ${n2(t.pers)}), e a polarização de ${n2(t.split)} faz metade do país aceitar.`,
+    options: [
+      'Concentrar poder (personalismo +0,18; enfraquece o Legislativo, depois as liberdades, depois o voto)',
+      'Deixar as instituições resistirem (personalismo −0,15, +liberdades, confiança +0,03)',
+      'Convocar eleição antecipada (governante novo, Ψ −0,10)',
+    ],
+    locked: { 1: 'exige integridade ou lealdade da burocracia de 0,40 ou mais' },
+  },
+  juntaExit: {
+    name: 'Volta aos quartéis',
+    cause: (t) => `Os militares governam há ${t.years} anos, e o stress político está em ${n2(t.psi)}. Parte dos generais quer negociar a saída.`,
+    options: ['Negociar a transição (governo civil, censura até 30%, governante novo)', 'Prolongar o regime (Ψ +0,08, confiança −0,04, exército +0,05)'],
+  },
+  militaryCoup: {
+    name: 'Golpe militar',
+    cause: (t) =>
+      t.failed
+        ? `Oficiais tentaram derrubar o governo e falharam. O governante sai com mais poder (personalismo +0,10), e a confiança nas instituições cai.${t.war ? ' Parte da tropa não se rendeu: começou uma guerra civil de 2 anos.' : ''}`
+        : 'Uma junta de generais tomou o poder: Legislativo fechado, voto quase suspenso e censura de 70% ou mais. Depois de 4 anos, os militares podem negociar a saída.',
+    options: ['Continuar'],
+  },
   revolution: {
     name: 'Revolução',
     cause: (t) => `Serviço da dívida em ${pct(t.svc)} da receita, privilégio ${n2(t.priv)}, Ψ ${n2(t.psi)} e exército desleal (${n2(t.fa)}): o Antigo Regime caiu. Privilégios e guildas foram abolidos.`,
@@ -198,7 +256,15 @@ export function eventText(e: GameEvent, country: string): string {
     case 'bonaparte': return `${country}: golpe bonapartista; ${e.leader} se faz imperador.`;
     case 'consolidated': return `${country}: a república revolucionária se consolida.`;
     case 'era': return `${country} ${e.first ? 'é o primeiro país do mundo a entrar' : 'entra'} na ${ERA[e.era!]}.`;
-    case 'decree': return `${country}: entra em vigor o decreto “${DECREE[e.decree!].label}”.`;
+    case 'decree': return `${country}: entra em vigor o decreto “${DECREE[e.decree!].label}”${e.debt ? ` (dívida ${signed(e.debt, 1)} p.p. do PIB)` : ''}.`;
+    case 'regime': return `${country}: novo regime, ${e.regime}${e.leader ? `. Assume ${e.leader}` : ''}.`;
+    case 'coupFailed': return `${country}: golpe militar fracassa; ${e.leader} continua no poder, mais forte.`;
+    case 'junta': return `${country}: uma junta militar derruba ${e.old}; assume ${e.leader}.`;
+    case 'wave': return `${country}: a revolta corre o mundo e agita os países fechados.`;
+    case 'veto': {
+      const why = !e.by ? 'o governante recusou' : e.by.length ? `veto: ${e.by.map((g) => VETO[g]).join(', ')}` : 'o regime mudou antes do prazo';
+      return `${country}: o decreto “${DECREE[e.decree!].label}” não passou (${why}).`;
+    }
   }
 }
 
@@ -311,7 +377,7 @@ export const LEVER_HINT: Record<LeverId, string> = {
   cadastre: 'Agrada a burocracia e melhora a arrecadação aos poucos. Acima de 0,40 de cadastro, a terra passa de 5%.',
   schools: 'Ensina primeiro os jovens: a média dos adultos leva décadas. Rende mais com capacidade estatal. Irrita um pouco as regiões.',
   canals: 'Deixa o carvão mais acessível aos poucos. Rende 50% mais na Era 2, com as ferrovias.',
-  censorship: 'Anda 10 p.p. por trimestre. Subir acalma as massas e esconde escândalos, mas irrita os intelectuais e favorece a corrupção. Acima de 50% você também deixa de ver o stress e as lealdades reais; a partir de 70%, o descontentamento pode estourar de uma vez.',
+  censorship: 'Anda 10 p.p. por trimestre. Subir acalma as massas e esconde escândalos, mas irrita os intelectuais e favorece a corrupção. Acima de 50% você também deixa de ver o stress e as lealdades reais; a partir de 70%, o descontentamento pode estourar de uma vez. Numa democracia, cada aumento acima de 20% custa confiança e integridade, e com liberdades acima de 0,80 ele não é possível.',
 };
 
 export const DECREE_EFFECT: Record<DecreeId, string> = {
@@ -335,6 +401,11 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   bigBangReform: 'Por 10 anos, a integridade e a confiança se recuperam pelo menos 2× mais rápido e saem da armadilha da corrupção.',
   abolishSerfdom: 'Privilégio −0,20. As cidades crescem 2× mais rápido, e a indústria avança um terço mais.',
   revokeAutonomy: 'A capital volta a receber todo o imposto da terra. As regiões se revoltam com facilidade.',
+  grantConstitution: 'Liberdades +0,20, Legislativo +0,25, personalismo −0,25, privilégio −0,40, censura até 50% e stress −0,20. Evita a revolução, mas o Legislativo passa a dar veto ao maior grupo fora do governo.',
+  expandSuffrage: 'Participação +0,13, liberdades +0,04 e stress −0,10. Só pode se repetir depois de 15 anos. Com participação de 0,50 e liberdades de 0,40, o país vira democracia.',
+  formalizeSuccession: 'A coroa deixa de ser eletiva: menos disputa a cada morte e menos golpes.',
+  groomSuccessor: 'A próxima sucessão tem um quarto do risco de disputa e agrada o exército e a burocracia. Vale uma vez.',
+  purgeCircle: 'Personalismo +0,15 e fim do vácuo sucessório: menos golpes, mais atentados. Custa capacidade do Estado −0,08, Legislativo −0,08, integridade −0,05 e confiança −0,04. Um exército desleal perde em vez de ganhar.',
 };
 
 /** Fatores da decolagem (engine/economy/industry.ts) e o que mexe em cada um. */
@@ -348,5 +419,5 @@ export const FACTOR: Record<Factor, { label: string; hint: string }> = {
   capital: { label: 'Capital para investir', hint: 'Crédito, riqueza mercantil e banco de fomento. Não muda o retorno, mas o ritmo.' },
 };
 
-/** Acontecimentos do país do jogador (e o pioneiro de cada era, de qualquer país) que viram aviso na tela, sem pausar. As crises já abrem um card. */
-export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era'];
+/** Acontecimentos do país do jogador (e o pioneiro de cada era e a onda revolucionária, de qualquer país) que viram aviso na tela, sem pausar. As crises já abrem um card. */
+export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto'];

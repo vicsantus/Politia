@@ -1,3 +1,6 @@
+import { REGIME_DECREES } from '../src/engine/content/levers.ts';
+import { COALITION } from '../src/engine/systems/groups.ts';
+
 /** Tira de um save os campos da v6 (decolagem industrial), para testar as migrações. Devolve o próprio objeto. */
 export function stripIndustry(s: any) {
   delete s.world.global.mach;
@@ -10,8 +13,22 @@ export function stripIndustry(s: any) {
   return s;
 }
 
-/** Tira de um save os campos da v9 (integridade, cultura, servidão e censura). */
+/** Tira de um save os campos da v10 (traços do líder, golpes, junta e sufrágio). Os rótulos novos voltam a um que os saves antigos tinham. */
+export function stripRegimes(s: any) {
+  for (const { pol, policy, ...c } of s.world.countries) {
+    if (!pol) continue;
+    for (const k of ['tMil', 'tWest', 'tChar', 'tPers', 'tDyn', 'gain']) delete pol.leader[k];
+    for (const k of ['lastCoup', 'reformWindowUntil', 'juntaSince', 'suffrageUntil', 'groomed']) delete pol[k];
+    for (const k of ['wave1848', 'impeachment', 'autogolpe', 'juntaExit']) delete pol.cooldown[k];
+    policy.pending = policy.pending.filter((p: any) => !REGIME_DECREES.includes(p.id));
+    if (!(c.regime in COALITION)) Object.assign(s.world.countries[c.id], { regime: 'República Oligárquica' }), (pol.coalition = [...COALITION['República Oligárquica']]);
+  }
+  return s;
+}
+
+/** Tira de um save os campos da v9 (integridade, cultura, servidão e censura), e os da v10. */
 export function stripInstitutions(s: any) {
+  stripRegimes(s);
   for (const c of s.world.countries) {
     for (const k of ['iq', 'iq0', 'taxFarming', 'civilService', 'bigBangUntil']) delete c.fiscal[k];
     delete c.fiscal.spending.war;

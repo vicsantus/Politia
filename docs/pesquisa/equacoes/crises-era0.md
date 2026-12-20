@@ -256,3 +256,51 @@ A parada súbita fica perto do piso e é rara sob o Padrão-Ouro (102 em 300 rod
 | Guerras que recomeçam em até 24 meses | 0 | 0 |
 
 A abolição do arrendamento alivia o Tesouro, e a crise da Coroa saiu do teto. Em 100 sementes de 100 anos, por soberano a cada 50 anos: cascata 0,10, escândalo 0,16 e guerra civil 0,04.
+
+## Crises da 4b (regime)
+
+Gatilhos do doc 9 (B3 e A6) e dos docs 2 e 7; os números que eles não dão são **design (Politia)**. Código em `src/engine/content/crises.ts` e `systems/crises.ts`. As quatro primeiras têm 12 meses de carência no começo da partida e na migração de um save antigo.
+
+| Crise | Gatilho | Cooldown |
+|---|---|---|
+| Onda revolucionária (`wave1848`) | onda mundial > 0,50, abertura política < 0,35, Ψ > 0,45, autocracia fora de janela revolucionária; 45% ao mês | 120 meses |
+| Impeachment | República Presidencial; aliado menos leal < 0,48 ou média da coalizão < 0,58; polarização > 0,35; e um estopim: hiato < −2%, Ψ > 0,42, escândalo nos últimos 12 meses ou carisma < −0,20 | 60 meses |
+| Tentação autoritária (`autogolpe`) | democracia, personalismo do líder > 0,65, polarização > 0,42 e Ψ > 0,30, hiato < −1,5% ou integridade < 0,52; 6% ao mês | 36 meses |
+| Volta aos quartéis (`juntaExit`) | janeiro, junta com 48 meses ou mais; 25% ao ano, 35% com Ψ > 0,45 | 24 meses |
+| Golpe militar (`militaryCoup`) | aviso para o jogador, quando a junta assume ou o golpe falha | — |
+
+**Quem acende a onda.** Uma 1789 num império marítimo ou continental com 6 milhões de habitantes ou mais, ou uma revolta numa autocracia com Ψ > 0,65 e 12 milhões. Nos dois casos, o país precisa estar entre os 5 maiores PIB. A onda some em 24 meses.
+
+**Opções:**
+
+1. **Onda.**
+   - Constituição censitária (exige FA ≥ 0,55): Lib e Leg +0,10, Pol +0,03, Ψ −0,18.
+   - Conceder: Pol +0,12, Lib +0,15, Leg +0,20, Pers −0,25, privilégio −0,30, Ψ −0,25.
+   - Reprimir: com FA ≥ 0,55, censura +20 p.p., Ψ −0,05 e confiança −0,06. Com menos, o regime cai e vira uma república.
+   - As duas primeiras e a queda acabam com a servidão. Qualquer saída dá 12 meses sem motim.
+2. **Impeachment.**
+   - Recompor a base: dívida +1,5 p.p. do PIB, integridade e Leg −0,05.
+   - Aceitar a saída: governante novo, Ψ −0,12, confiança −0,02 (−0,06 com polarização > 0,60).
+   - Fechar o Congresso (exige FA ≥ 0,50 e personalismo ≥ 0,40): com FA ≥ 0,55 e integridade < 0,55, a democracia acaba. Senão falha, e o governante cai.
+3. **Tentação autoritária.**
+   - Concentrar poder: Pers +0,18 e um degrau por vez, primeiro o Legislativo, depois as liberdades, depois o voto.
+   - As instituições resistem (exige integridade ou BUR em 0,40 ou mais): Pers −0,15, Lib +0,05, confiança +0,03.
+   - Eleição antecipada: governante novo, Ψ −0,10.
+4. **Volta aos quartéis.**
+   - Transição: governo civil, Mil 0,28, censura até 30%. Com pressão por constituição ≥ 0,45 ou Era 1, nasce uma democracia.
+   - Prolongar: Ψ +0,08, confiança −0,04, FA +0,05.
+
+**Resultado** (100 anos; lotes 1000+ × 100, 5000+ × 50 e 9000+ × 50; a Coroa e a 1789 de 50 anos vêm de 1000+ × 50):
+
+| Medida | Alvo | Resultado |
+|---|---|---|
+| Crise fiscal da Coroa por soberano, nas rodadas de 50 anos | até 1,55 | 1,38 |
+| Crise fiscal da Coroa por soberano a cada 50 anos, em 100 anos | até 1,55 | 1,23 / 1,22 / 1,22 |
+| 1789 nas rodadas de 50 anos | ≥ 25% | 54%, máximo 2 |
+| 1789 nas rodadas de 100 anos | ≥ 25% | 68 / 70 / 66%, máximo 4 |
+| Onda por soberano a cada 50 anos | rara | 0,04 / 0,05 / 0,04 |
+| Tentação autoritária; volta aos quartéis | raras | 0,01; 0,02 |
+| Impeachment | raro | 16 em 100 rodadas de 100 anos |
+| Guerras que recomeçam em até 24 meses | 0 | 0 |
+
+A 1789 ficou mais comum que na 4a (52 a 54%). Os golpes voltaram à frequência do doc e cada um desgasta o regime.

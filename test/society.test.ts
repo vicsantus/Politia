@@ -318,7 +318,7 @@ describe('saves (v7)', () => {
     run(s, 720);
     const old: any = { ...stripSociety(JSON.parse(serialize(s))), schemaVersion: 6 }, v6 = structuredClone(old);
     const m = migrate(v6);
-    expect(m.schemaVersion).toBe(9);
+    expect(m.schemaVersion).toBe(10);
     expect(m.world.countries.some((c) => c.econ.theta > 0.1)).toBe(true);
     m.world.countries.forEach((c, i) => {
       const o = old.world.countries[i];

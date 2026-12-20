@@ -4,7 +4,9 @@ import { SERIES, shown, VALUE, type Series } from './explain.ts';
 import { generateGeography } from './gen/geography.ts';
 import { addFinance, addSociety, initPolitics, newGame1771 } from './gen/world1771.ts';
 import { isSeen } from './observed.ts';
+import { mulberry32 } from './rng.ts';
 import { COALITION, target, weigh } from './systems/groups.ts';
+import { traits } from './systems/leaders.ts';
 import { initCulture } from './systems/society.ts';
 import { fillHistory, initInstitutions } from './systems/state.ts';
 import { SCHEMA_VERSION, type Country, type GameState, type World } from './types.ts';
@@ -57,6 +59,16 @@ function addInstitutions(w: World) {
     initInstitutions(c, true);
     if (c.policy.target) c.policy.target.censorship = c.policy.rates.censorship; // a v3 ainda não tem meta
     initCulture(c);
+  }
+}
+
+/** Traços do líder e prazos políticos (4b), com rng próprio. Eixos, PIB, receita e dívida não mudam: o rótulo se ajusta no primeiro tick. A v3 já os ganha em initPolitics. */
+function addRegimes(w: World, seed: number) {
+  const r = mulberry32((seed ^ 0x6c8e9cf5) >>> 0);
+  for (const c of w.countries) {
+    if (!c.pol || c.pol.lastCoup !== undefined) continue;
+    Object.assign(c.pol.leader, traits(r, c, false));
+    Object.assign(c.pol, { lastCoup: -1, reformWindowUntil: -1, juntaSince: -1, suffrageUntil: -1, groomed: false });
   }
 }
 
@@ -135,6 +147,15 @@ const migrations: Record<number, (s: any) => any> = {
     const shift = c ? shown(s, c, 'psi') - VALUE.psi(c) : 0, psi = 1 + SERIES.indexOf('psi');
     const history = s.history.map((row: number[]) => [...row.map((v, i) => (i === psi ? Math.min(1, Math.max(0, v + shift)) : v)), ...now]);
     return { ...s, schemaVersion: 9, history, quarters: [] };
+  },
+  // v9 → v10: mesmas séries; as crises novas ganham a carência do começo da partida
+  9: (s) => {
+    addRegimes(s.world, s.seed);
+    for (const c of s.world.countries as Country[]) {
+      if (!c.pol) continue;
+      for (const id of ['wave1848', 'impeachment', 'autogolpe', 'juntaExit'] as const) c.pol.cooldown[id] = s.tickIndex + 12;
+    }
+    return { ...s, schemaVersion: 10, quarters: [] };
   },
 };
 

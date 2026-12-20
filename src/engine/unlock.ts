@@ -129,12 +129,36 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
     case 'revokeAutonomy':
       need(f, c.soc.autonomy, 'autonomia em vigor');
       break;
+    case 'grantConstitution':
+      need(f, c.axes.leg < 0.5 || c.axes.lib < 0.4, 'Legislativo abaixo de 0,50 ou liberdades abaixo de 0,40');
+      need(f, c.axes.pol < 0.9, 'participação política abaixo de 0,90');
+      break;
+    case 'expandSuffrage':
+      need(f, c.axes.leg >= 0.45, 'Legislativo ≥ 0,45');
+      need(f, c.axes.pol < 0.9, 'participação política abaixo de 0,90');
+      need(f, c.pol!.suffrageUntil < 0, '15 anos desde a última ampliação do voto');
+      break;
+    case 'formalizeSuccession':
+      need(f, c.regime === 'Monarquia Eletiva', 'monarquia eletiva');
+      break;
+    case 'groomSuccessor':
+      need(f, !isDemocracy(c), 'regime autocrático');
+      need(f, !c.pol!.groomed, 'sucessor ainda não preparado');
+      need(f, c.pol!.leader.age >= 40, 'governante com 40 anos ou mais');
+      break;
+    case 'purgeCircle':
+      need(f, !isDemocracy(c), 'regime autocrático');
+      need(f, c.axes.pers < 0.92, 'personalismo abaixo de 0,92');
+      need(f, c.axes.leg <= 0.6 || c.axes.lib <= 0.5, 'Legislativo até 0,60 ou liberdades até 0,50');
+      break;
   }
   return { ok: f.length === 0, falta: f };
 }
 
 /** Colônias e fronteiras cobram tributos, mas não decidem na Fase 2. */
 export const sovereign = (c: Country) => c.archetype !== 'colonia' && c.archetype !== 'fronteira';
+/** Democracia (doc 2, limiares da D1.1): participação e liberdades. */
+export const isDemocracy = (c: Country) => c.axes.pol >= 0.5 && c.axes.lib >= 0.4;
 
 /** Grupo abaixo do limiar de radicalização (doc 2): usa a sua "arma de crise". */
 export const SABOTAGE = 0.3;

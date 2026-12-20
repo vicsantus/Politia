@@ -15,7 +15,7 @@ import { mulberry32 } from '../src/engine/rng.ts';
 import { step } from '../src/engine/tick.ts';
 import type { Country, GameEvent, GameState } from '../src/engine/types.ts';
 import { available } from '../src/engine/unlock.ts';
-import { stripIndustry, stripSociety } from './helpers.ts';
+import { stripIndustry, stripRegimes, stripSociety } from './helpers.ts';
 
 const sov = (s: GameState, ok: (c: Country) => boolean = () => true) => s.world.countries.find((c) => c.pol && ok(c))!;
 const finite = (v: unknown): boolean => (typeof v === 'number' ? Number.isFinite(v) : !v || typeof v !== 'object' || Object.values(v).every(finite));
@@ -251,7 +251,7 @@ describe('agitação ludista', () => {
       step(s, []);
     }
     c.pol!.crisis = null;
-    c.pol!.cooldown = { crownFiscal: 1e9, gresham: 1e9, riot: 1e9, subsistence: 1e9, fiscalRevolt: 1e9, corruptionScandal: 1e9, ethnicCivilWar: 1e9, cascade: 1e9 };
+    c.pol!.cooldown = { crownFiscal: 1e9, gresham: 1e9, riot: 1e9, subsistence: 1e9, fiscalRevolt: 1e9, corruptionScandal: 1e9, ethnicCivilWar: 1e9, cascade: 1e9, wave1848: 1e9, impeachment: 1e9, autogolpe: 1e9 };
     prep(c);
     step(s, []); // janeiro de 1775
     return { s, c };
@@ -307,7 +307,7 @@ describe('"Por quê?" e saves da 3a', () => {
     expect(keys.has('industry')).toBe(true);
   });
 
-  it('migração v5→v9 mantém o produto, ganha a coluna de θ e avança sem NaN', () => {
+  it('migração v5→v10 mantém o produto, ganha a coluna de θ e avança sem NaN', () => {
     const s = newGame1771(12);
     s.playerId = sov(s).id;
     // O save migrado não tem arrendamento fiscal, para a receita não mudar
@@ -318,11 +318,12 @@ describe('"Por quê?" e saves da 3a', () => {
     // Colunas antigas corrigidas pelo desvio da estimativa de hoje; as novas repetem a estimativa de hoje
     const c = s.world.countries[s.playerId], guess = (k: SeenKey) => seen(s.seed, s.year, c, k).value;
     const row = [0, guess('gdp') / c.gdpPerCap, (2 * guess('wage')) / c.wageRatio, 3, 4, 0.5 + seenPol(s.seed, s.year, c, 'psi').value - c.pol!.psi.v, (6 * guess('pop')) / c.pop, 0, guess('urban'), guess('literacy'), guess('tfr'), guess('e0'), guess('unemp'), guess('gini'), c.sfc.credit, c.sfc.res, guess('iq'), guess('trust'), guess('crime')];
-    expect(m.schemaVersion).toBe(9);
+    expect(m.schemaVersion).toBe(10);
     expect(m.history).toHaveLength(1);
     m.history[0].forEach((v, i) => expect(v).toBeCloseTo(row[i], 9));
     expect(m.world.countries.map((c) => [c.gdpPerCap, c.wageRatio])).toEqual(before);
-    expect(m.world).toEqual(s.world); // 1º mês: igual ao mundo que o gerador faz hoje
+    // 1º mês: igual ao mundo que o gerador faz hoje, menos os traços do líder (4b), sorteados à parte
+    expect(stripRegimes(structuredClone(m)).world).toEqual(stripRegimes(structuredClone(s)).world);
     for (let i = 0; i < 15; i++) step(m, []);
     expect(finite(m)).toBe(true);
   });

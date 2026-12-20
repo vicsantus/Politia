@@ -41,10 +41,17 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
   bigBangReform: { label: 'Pacote anticorrupção (Big Bang)', delay: 12 },
   abolishSerfdom: { label: 'Abolir a servidão', delay: 12 },
   revokeAutonomy: { label: 'Revogar a autonomia regional', delay: 6 },
+  grantConstitution: { label: 'Outorgar constituição', delay: 12 },
+  expandSuffrage: { label: 'Ampliar o sufrágio', delay: 12 },
+  formalizeSuccession: { label: 'Tornar a coroa hereditária', delay: 12 },
+  groomSuccessor: { label: 'Preparar um sucessor', delay: 12 },
+  purgeCircle: { label: 'Purgar o círculo do poder', delay: 0 },
 };
 
+/** Decretos que mudam o próprio regime: caducam se, no prazo, ele já for outro (policy.ts). */
+export const REGIME_DECREES: DecreeId[] = ['grantConstitution', 'expandSuffrage', 'formalizeSuccession', 'groomSuccessor', 'purgeCircle'];
 /** Decretos da aba Política; os outros ficam no Tesouro. */
-export const POLITICAL_DECREES: DecreeId[] = ['civilService', 'bigBangReform', 'abolishSerfdom', 'autonomy', 'revokeAutonomy'];
+export const POLITICAL_DECREES: DecreeId[] = [...REGIME_DECREES, 'civilService', 'bigBangReform', 'abolishSerfdom', 'autonomy', 'revokeAutonomy'];
 /** Custo de um decreto quando entra em vigor, em p.p. do PIB somados à dívida (design). */
 export const DECREE_DEBT: Partial<Record<DecreeId, number>> = { abolishTaxFarming: 2, bigBangReform: 2 };
 
@@ -72,6 +79,11 @@ export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, numb
   bigBangReform: { EA: -0.2, GC: -0.15, BUR: -0.1, IE: 0.15, SIN: 0.1 },
   abolishSerfdom: { EA: -0.3, SIN: 0.15, IE: 0.1 },
   revokeAutonomy: { GER: -0.35, BUR: 0.05, EA: 0.05 },
+  grantConstitution: { EA: -0.2, IR: -0.15, GC: 0.15, IE: 0.2, SIN: 0.1 },
+  expandSuffrage: { EA: -0.12, SIN: 0.15, IE: 0.12 },
+  formalizeSuccession: { EA: -0.15, GER: -0.1, BUR: 0.1 },
+  groomSuccessor: { EA: -0.12, GC: -0.08, BUR: 0.08, FA: 0.05 },
+  purgeCircle: { BUR: -0.15, EA: -0.1, IE: -0.15, FA: 0.1 }, // com o exército desleal, FA −0,10 (policy.ts)
 };
 
 /** Alíquotas de partida (p.p.) por arquétipo: o gerador escala os impostos até a receita-alvo. Também é o alvo da IA mínima. */

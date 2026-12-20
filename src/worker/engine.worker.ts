@@ -29,6 +29,7 @@ const postClock = (map = false) =>
     type: 'snapshot',
     clock: { tickIndex: state.tickIndex, year: state.year, month: state.month, running, speed },
     countries: state.world.countries,
+    global: state.world.global,
     ...(map && { provinces: state.world.provinces }),
     events: state.events,
     queue,

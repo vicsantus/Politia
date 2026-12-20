@@ -74,8 +74,32 @@ O termo de soldos atrasados na FA é o que liga a crise fiscal ao exército desl
 | Pacote anticorrupção (4a) | EA −0,20, GC −0,15, BUR −0,10, IE +0,15, SIN +0,10 | design |
 | Abolir a servidão (4a) | EA −0,30, SIN +0,15, IE +0,10 | design |
 | Revogar a autonomia (4a) | GER −0,35, BUR +0,05, EA +0,05 | design |
+| Outorgar constituição (4b) | EA −0,20, IR −0,15, GC +0,15, IE +0,20, SIN +0,10 | design |
+| Ampliar o sufrágio (4b) | EA −0,12, SIN +0,15, IE +0,12 | design |
+| Tornar a coroa hereditária (4b) | EA −0,15, GER −0,10, BUR +0,10 | design |
+| Preparar um sucessor (4b) | EA −0,12, GC −0,08, BUR +0,08, FA +0,05 | design |
+| Purgar o círculo do poder (4b) | BUR −0,15, EA −0,10, IE −0,15, FA +0,10 (−0,10 com FA abaixo de 0,45) | design |
 
 Uma opção de crise que promulga um decreto não repete o choque: ele vem só do `enactDue`.
+
+**Desde a 4b, os choques também decidem o veto.** Quem perde 0,10 ou mais com o decreto, está abaixo de 0,45 de lealdade e tem poder de veto barra o decreto (`regime-b3.md`). Promulgado contra a vontade do governante, o decreto custa 50% a mais em cada choque negativo.
+
+## Coalizões dos rótulos novos (4b, `coalitionOf`)
+
+`ind` vale com θ ≥ 0,15 ou com o SIN maior que a EA. Design, a partir da B3.1.
+
+| Rótulo | Coalizão |
+|---|---|
+| República Censitária | GC, BUR, IE |
+| Monarquia Constitucional, Democracia Parlamentar | com `ind`: GC, SIN, IE; sem: GC, IE, EA |
+| República Presidencial | GC, BUR e, com `ind`, SIN; sem, EA |
+| Autocracia Eleitoral | BUR, FA e o maior entre GC e EA |
+| Ditadura Militar | FA, BUR e o maior entre GC e EA |
+| Ditadura Personalista | FA, BUR |
+| Estado de Partido Único | BUR, SIN, FA |
+| Teocracia | IR, FA, BUR |
+
+O GER sai quando não há minoria. O pacto de autonomia regional mantém o GER na coalizão depois de uma troca de regime, menos sob generais (Mil > 0,8) ou com Pers ≥ 0,65.
 
 ## Sabotagem (lealdade < 0,30)
 

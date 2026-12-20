@@ -11,7 +11,7 @@ import { monthGroups, weigh } from './systems/groups.ts';
 import { monthLeader, tfpEffect, yearLeader } from './systems/leaders.ts';
 import { decree, enactDue, setLever } from './systems/policy.ts';
 import { updatePsi } from './systems/psi.ts';
-import { checkRegime } from './systems/regime.ts';
+import { checkRegime, syncRegime } from './systems/regime.ts';
 import { quarterCities, socialTfp, yearRegions, yearSociety } from './systems/society.ts';
 import { yearFiscal } from './systems/state.ts';
 import type { GameState } from './types.ts';
@@ -27,7 +27,7 @@ function apply(s: GameState, cmd: Command) {
       setLever(s, c, cmd.lever, cmd.value);
       return;
     case 'decree':
-      decree(s, c, cmd.id);
+      decree(s, c, cmd.id, cmd.negotiate);
       return;
   }
 }
@@ -44,14 +44,17 @@ export function step(s: GameState, cmds: Command[]) {
   const coastal = (c: (typeof countries)[number]) => provinces[c.capital].coastal;
   const sov = countries.filter((c) => c.pol);
   const jan = s.month === 1, quarter = s.tickIndex % 3 === 0;
+  // 0. Jogador: a escolha de crise vem antes de tudo, como o Worker faz entre dois ticks (replay = partida ao vivo)
+  for (const cmd of cmds) if (cmd.kind === 'crisisChoice') resolveCrisis(s, cmd.option);
   // Prazos que vencem neste mês: quem os lê testa só >= 0
-  for (const { fiscal, soc } of sov) {
+  for (const { fiscal, soc, pol } of sov) {
     if (s.tickIndex >= fiscal.bigBangUntil) fiscal.bigBangUntil = -1;
     if (s.tickIndex >= soc.civilWarUntil) soc.civilWarUntil = -1;
+    if (s.tickIndex >= pol!.reformWindowUntil) pol!.reformWindowUntil = -1;
+    if (s.tickIndex >= pol!.suffrageUntil) pol!.suffrageUntil = -1;
   }
-  // 0. Jogador: a escolha de crise vem antes, como o Worker faz entre dois ticks (replay = partida ao vivo). As ordens
-  // valem antes da economia para o custo e o salário do subsídio do pão mudarem no mesmo trimestre
-  for (const cmd of cmds) if (cmd.kind === 'crisisChoice') resolveCrisis(s, cmd.option);
+  g.globalWaveRev = Math.max(0, g.globalWaveRev - 1 / 24); // a onda de 1848 some em 2 anos
+  // As ordens valem antes da economia para o custo e o salário do subsídio do pão mudarem no mesmo trimestre
   for (const cmd of cmds) apply(s, cmd);
   // 1. Economia e demografia
   g.globalMetallicRatio += 0.01 * (15.5 - g.globalMetallicRatio) + 0.05 * normal(r); // ρ_mkt (economia-era0.md)
@@ -100,6 +103,7 @@ export function step(s: GameState, cmds: Command[]) {
     monthLeader(s, c, r);
     checkCrises(s, c, r);
   }
+  for (const c of sov) syncRegime(s, c); // quem mudou de eixos fora de decreto e crise
   record(s);
   s.rng = r.state;
   s.tickIndex++;

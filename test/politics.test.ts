@@ -349,7 +349,7 @@ describe('determinismo e saves (2b)', () => {
     expect(serialize(a)).toBe(serialize(b));
   });
 
-  it('migração v3→v9 preserva a partida, preenche os históricos e cria a política', () => {
+  it('migração v3→v10 preserva a partida, preenche os históricos e cria a política', () => {
     const now = newGame1771(21);
     const v3: any = JSON.parse(serialize(now));
     Object.assign(v3, { schemaVersion: 3, year: 1790, month: 6, tickIndex: 233, playerId: 4 });
@@ -365,7 +365,7 @@ describe('determinismo e saves (2b)', () => {
       delete c.fiscal.ratesHist;
     }
     const s = migrate(v3);
-    expect([s.schemaVersion, s.year, s.month, s.tickIndex, s.playerId]).toEqual([9, 1790, 6, 233, 4]);
+    expect([s.schemaVersion, s.year, s.month, s.tickIndex, s.playerId]).toEqual([10, 1790, 6, 233, 4]);
     expect([s.events, s.history, s.quarters]).toEqual([[], [], []]);
     for (const c of s.world.countries) {
       expect(c.fiscal.revHist).toHaveLength(3);

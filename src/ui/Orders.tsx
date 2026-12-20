@@ -1,11 +1,12 @@
 import type { CommandBody } from '../engine/commands.ts';
-import { DECREE, DECREE_DEBT, DECREE_SHOCK, LEVER } from '../engine/content/levers.ts';
-import { leverRange } from '../engine/systems/policy.ts';
+import { DECREE, DECREE_DEBT, LEVER } from '../engine/content/levers.ts';
+import { censored, seenPol } from '../engine/observed.ts';
+import { agencyOf, decreeShock, leverRange, VETO_DELAY, vetoCheck, type Read } from '../engine/systems/policy.ts';
 import { forecast } from '../engine/systems/state.ts';
 import { available, rateCap } from '../engine/unlock.ts';
 import type { Country, DecreeId, GroupId, LeverId, Policy } from '../engine/types.ts';
 import type { PlayerView } from './Indicator.tsx';
-import { DECREE_EFFECT, fmt, GROUP, LEVER_HINT, n2, signed, tickDate } from './text.ts';
+import { DECREE_EFFECT, fmt, GROUP, LEVER_HINT, n2, signed, tickDate, VETO } from './text.ts';
 
 type OnOrder = (body: CommandBody) => void;
 
@@ -58,27 +59,43 @@ const DONE: Partial<Record<DecreeId, (c: Country) => boolean>> = {
   banEnclosures: (c) => c.econ.enclosing === 'banned',
   civilService: (c) => c.fiscal.civilService,
   bigBangReform: (c) => c.fiscal.bigBangUntil >= 0,
+  groomSuccessor: (c) => c.pol!.groomed,
 };
 
 export function Decrees({ ids, view, onOrder }: { ids: DecreeId[]; view: PlayerView; onOrder: OnOrder }) {
   const { world, clock, c } = view, ctx = { year: clock.year, world }, { due } = queued(view);
+  const read: Read = (k) => seenPol(view.seed, clock.year, c, k).value; // o que o governo sabe: sob censura, o aviso pode errar
   return (
     <ul className="orders">
+      {censored(c) && <li className="muted">Os avisos de veto e recusa usam os relatórios do governo. Com esta censura, podem estar errados.</li>}
       {ids.map((id) => {
         const { ok, falta } = available(ctx, c, id), pending = c.policy.pending.find((p) => p.id === id), done = !!DONE[id]?.(c);
         const isBread = id === 'breadSubsidy', waiting = due[id] !== undefined, debt = DECREE_DEBT[id];
-        const shock = Object.entries(DECREE_SHOCK[id] ?? {}) as [GroupId, number][];
+        const shock = Object.entries(decreeShock(c, id, read)) as [GroupId, number][];
+        const order = view.data.queue.find((q) => q.kind === 'decree' && q.id === id), negotiating = order?.kind === 'decree' && !!order.negotiate;
+        const open = ok && !done && !pending && !isBread, will = open ? agencyOf(c, id, read) : 'aligned', veto = open ? vetoCheck(c, id, read) : null;
+        const vetoed = !!veto?.by.length, send = (negotiate: boolean) => onOrder({ kind: 'decree', id, ...(negotiate && { negotiate }) });
         return (
           <li key={id}>
             <div className="lever decree">
               <span>{isBread ? `Subsídio do pão: ${c.policy.subsidy ? 'ligado' : 'desligado'}` : DECREE[id].label}</span>
               {!done && !pending && (
-                <button disabled={!ok} onClick={() => onOrder({ kind: 'decree', id })}>
+                <button disabled={!ok} onClick={() => send(negotiating)}>
                   {waiting ? 'Cancelar' : isBread ? (c.policy.subsidy ? 'Desligar' : 'Ligar') : 'Promulgar'}
                 </button>
               )}
             </div>
-            {waiting && <p className="due">Na fila: {DECREE[id].delay ? 'promulgado' : 'vale'} em {tickDate(due[id]!)}.</p>}
+            {waiting && <p className="due">Na fila{negotiating && ', com negociação'}: {DECREE[id].delay ? 'promulgado' : 'vale'} em {tickDate(due[id]!)}.</p>}
+            {will === 'blocked' && <p className="due">Bloqueado: o governante não divide o poder sem pressão. Ajudam stress político ou dívida altos, pressão por constituição a partir de 0,50 ou outro governante.</p>}
+            {will === 'friction' && <p className="due">Atrito: contra a vontade do governante, o prazo e as perdas de lealdade crescem 50%, a confiança cai 0,04 e a integridade, 0,03.</p>}
+            {vetoed && will !== 'blocked' && (
+              <div className="veto">
+                <p className="due">
+                  Veto: {veto!.by.map((g) => VETO[g]).join(', ')}. Negociar custa dívida {signed(veto!.debt, 1)} p.p. do PIB, integridade {signed(-veto!.iq, 2)} e {VETO_DELAY} meses a mais.
+                </p>
+                <button aria-pressed={negotiating} onClick={() => send(!negotiating)}>Negociar</button>
+              </div>
+            )}
             {pending && <p className="due">Em andamento: vale em {tickDate(pending.due)}.</p>}
             <p className="muted">
               {DECREE_EFFECT[id]}

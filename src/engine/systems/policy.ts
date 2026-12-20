@@ -1,10 +1,25 @@
-// Execução de alavancas e decretos (A1, B1, B3, A3). Mesmas regras para jogador e IA.
-import { DECREE, DECREE_DEBT, DECREE_SHOCK, LEVER, RIVAL } from '../content/levers.ts';
+// Execução de alavancas e decretos (A1, B1, B3, A3), vontade do governante e veto (doc 2, doc 9 A6). Mesmas regras para jogador e IA.
+import { DECREE, DECREE_DEBT, DECREE_SHOCK, LEVER, POLITICAL_DECREES, REGIME_DECREES, RIVAL } from '../content/levers.ts';
+import { signals } from '../economy/adapter.ts';
 import { logEvent } from '../events.ts';
-import { available, rateCap, sovereign } from '../unlock.ts';
-import type { Country, DecreeId, GameState, LeverId } from '../types.ts';
-import { shock } from './groups.ts';
-import { adjustDebt } from './state.ts';
+import { available, isDemocracy, rateCap, sovereign } from '../unlock.ts';
+import type { Country, DecreeId, GameState, GroupId, LeverId, VetoBy } from '../types.ts';
+import { FA_CRIT, GROUPS, shock } from './groups.ts';
+import { personalize } from './leaders.ts';
+import { psiShock } from './psi.ts';
+import { icn, pConst, syncRegime } from './regime.ts';
+import { affPol } from './society.ts';
+import { adjustDebt, atWar } from './state.ts';
+
+const clip = (v: number) => Math.min(1, Math.max(0, v));
+/** Confiança e integridade perdidas por uma decisão, com o piso de 0,05 das duas. */
+const erode = (c: Country, trust: number, iq: number) => {
+  c.soc.trustGen = Math.max(0.05, c.soc.trustGen - trust);
+  c.fiscal.iq = Math.max(0.05, c.fiscal.iq - iq);
+};
+
+/** Censura (%) que uma democracia tolera. */
+const FREE_PRESS = 20;
 
 /**
  * Menor e maior valor que uma ordem de hoje alcança. A censura anda 1 passo por trimestre (design): solta, cairia só para o jogador
@@ -12,43 +27,112 @@ import { adjustDebt } from './state.ts';
  */
 export function leverRange(c: Country, lever: LeverId): [number, number] {
   const { max, step } = LEVER[lever], cap = rateCap(c, lever, max), now = c.policy.rates[lever];
-  return lever === 'censorship' ? [Math.max(0, now - step), Math.min(cap, now + step)] : [0, cap];
+  if (lever !== 'censorship') return [0, cap];
+  const free = isDemocracy(c) && c.axes.lib > 0.8; // democracia plena: acima de FREE_PRESS, a censura só desce
+  return [Math.max(0, now - step), Math.min(cap, now + step, free ? Math.max(now, FREE_PRESS) : cap)];
 }
 
 /** Ajusta uma alavanca −/+ dentro do passo, do teto e dos pré-requisitos. Devolve false se recusada. */
 export function setLever(s: GameState, c: Country, lever: LeverId, value: number): boolean {
   const def = LEVER[lever];
   if (!sovereign(c) || !available(s, c, lever).ok || !Number.isFinite(value)) return false;
-  const stepped = Math.round(value / def.step) * def.step, [lo, hi] = leverRange(c, lever);
-  c.policy.rates[lever] = Math.min(hi, Math.max(lo, +stepped.toFixed(2)));
+  const stepped = Math.round(value / def.step) * def.step, [lo, hi] = leverRange(c, lever), before = c.policy.rates[lever];
+  const now = (c.policy.rates[lever] = Math.min(hi, Math.max(lo, +stepped.toFixed(2))));
+  if (lever === 'censorship' && now > before && now > FREE_PRESS && isDemocracy(c)) erode(c, 0.02, 0.01);
   return true;
 }
 
-/** Promulga um decreto: entra na fila com o prazo do decreto. O subsídio do pão é liga/desliga imediato. */
-export function decree(s: GameState, c: Country, id: DecreeId): boolean {
+/** Como o leitor conhece Ψ e as lealdades: o motor, os valores reais; a tela, os relatórios (`seenPol`). */
+export type Read = (k: 'psi' | GroupId) => number;
+const real = (c: Country): Read => (k) => (k === 'psi' ? c.pol!.psi.v : c.pol!.groups[k].loy);
+
+/** Choque do decreto em cada grupo. Na purga, um exército desleal perde em vez de ganhar. */
+export const decreeShock = (c: Country, id: DecreeId, read = real(c)): Partial<Record<GroupId, number>> =>
+  id === 'purgeCircle' && read('FA') < FA_CRIT ? { ...DECREE_SHOCK[id], FA: -0.1 } : (DECREE_SHOCK[id] ?? {});
+
+/**
+ * Vontade do governante (A6). Quem concentra o poder não o divide sem pressão: `blocked` recusa o decreto; `friction` o aceita contra a
+ * vontade, com prazo e perdas 50% maiores, e custa confiança e integridade.
+ */
+export function agencyOf(c: Country, id: DecreeId, read = real(c)): 'aligned' | 'friction' | 'blocked' {
+  const { pers } = c.axes, L = c.pol!.leader, svc = signals(c).fiscalStress / 100, reform = id === 'grantConstitution' || id === 'expandSuffrage';
+  if (id === 'grantConstitution' && pers > 0.7 && read('psi') < 0.5 && pConst(c) < 0.5 && L.tEdu <= 0.3 && L.tWest <= 0.5 && svc < 0.45) return 'blocked';
+  if (id === 'expandSuffrage' && pers > 0.65 && read('psi') < 0.45 && L.tWest <= 0.5) return 'blocked';
+  if (reform && pers > 0.55 && read('psi') < 0.45 && L.tEdu <= 0.3 && L.tWest <= 0.5) return 'friction';
+  if (id === 'consolidateDebt' && pers > 0.75 && svc < 0.3 && L.tEdu < 0) return 'friction';
+  if (id === 'revokeAutonomy' && isDemocracy(c) && !atWar(c)) return 'friction';
+  return 'aligned';
+}
+
+/** Meses que negociar o veto soma ao prazo. */
+export const VETO_DELAY = 6;
+
+/** Grupos com poder de barrar um decreto (doc 2: veto players): a coalizão e quem os eixos do regime armam. */
+export function vetoPlayers(c: Country): GroupId[] {
+  const a = c.axes, p = c.pol!, who = new Set<GroupId>(p.coalition);
+  if (a.olig >= 0.65) who.add(c.regime === 'República Oligárquica' ? 'GC' : 'EA');
+  if (a.cler >= 0.5) who.add('IR');
+  if (a.mil >= 0.5) who.add('FA');
+  // O Legislativo dá voz ao maior grupo fora do governo
+  if (a.leg >= 0.5) who.add(GROUPS.filter((g) => !p.coalition.includes(g) && g !== 'FA' && g !== 'BUR').reduce((x, y) => (p.groups[y].w > p.groups[x].w ? y : x)));
+  return [...who];
+}
+
+/**
+ * Quem barra o decreto e o preço de negociar: dívida em p.p. do PIB e integridade. Veta quem tem poder para isso, perde com o decreto e já
+ * está insatisfeito. Na República Presidencial, um Congresso fragmentado também veta.
+ */
+export function vetoCheck(c: Country, id: DecreeId, read = real(c)): { by: VetoBy[]; debt: number; iq: number } {
+  const p = c.pol!, loss = decreeShock(c, id, read);
+  const by: VetoBy[] = vetoPlayers(c).filter((g) => (loss[g] ?? 0) <= -0.1 && read(g) < 0.45);
+  const presidential = c.regime === 'República Presidencial', conflict = presidential ? icn(c) : 0;
+  if (conflict > 35 && POLITICAL_DECREES.includes(id) && p.coalition.reduce((t, g) => t + read(g), 0) / p.coalition.length < 0.5) by.push('LEG');
+  return { by, debt: +Math.min(1, 0.4 + 0.25 * by.length + 0.01 * conflict).toFixed(2), iq: +(0.02 * (0.5 + affPol(c))).toFixed(3) };
+}
+
+/**
+ * Promulga um decreto: entra na fila com o prazo do decreto. O subsídio do pão é liga/desliga imediato. O governante pode recusar, e quem
+ * perde com o decreto pode vetar, a menos que se negocie (`negotiate`). Opções de crise (`fromCrisis`) passam por cima dos dois.
+ */
+export function decree(s: GameState, c: Country, id: DecreeId, negotiate = false, fromCrisis = false): boolean {
   if (!sovereign(c) || !available(s, c, id).ok || c.policy.pending.some((p) => p.id === id)) return false;
   if (id === 'breadSubsidy') {
     c.policy.subsidy = !c.policy.subsidy;
     return true;
   }
+  const will = fromCrisis ? 'aligned' : agencyOf(c, id), { by, debt, iq } = fromCrisis ? { by: [], debt: 0, iq: 0 } : vetoCheck(c, id);
+  if (will === 'blocked' || (by.length && !negotiate)) {
+    if (c.id === s.playerId) logEvent(s, { t: s.tickIndex, c: c.id, kind: 'veto', decree: id, ...(will !== 'blocked' && { by }) });
+    return false;
+  }
   // Decretos opostos (cercamentos, ouro) se substituem, inclusive na fila
   c.policy.pending = c.policy.pending.filter((p) => p.id !== RIVAL[id]);
-  c.policy.pending.push({ id, due: s.tickIndex + DECREE[id].delay });
+  c.policy.pending.push({
+    id,
+    due: s.tickIndex + DECREE[id].delay * (will === 'friction' ? 1.5 : 1) + (by.length ? VETO_DELAY : 0),
+    ...(will === 'friction' && { friction: true as const }),
+    ...(by.length > 0 && { vetoDebt: debt, vetoIq: iq }),
+  });
   if (DECREE[id].delay === 0) enactDue(s, c);
   return true;
 }
-
-const clip = (v: number) => Math.min(1, Math.max(0, v));
 
 /** Aplica os decretos cujo prazo venceu, com o choque imediato nos grupos (DECREE_SHOCK). */
 export function enactDue(s: GameState, c: Country) {
   const due = c.policy.pending.filter((p) => p.due <= s.tickIndex);
   if (!due.length) return;
   c.policy.pending = c.policy.pending.filter((p) => p.due > s.tickIndex);
-  for (const { id } of due) {
-    shock(c, DECREE_SHOCK[id] ?? {});
-    adjustDebt(c, DECREE_DEBT[id] ?? 0);
-    logEvent(s, { t: s.tickIndex, c: c.id, kind: 'decree', decree: id }, c.id === s.playerId);
+  for (const { id, friction, vetoDebt = 0, vetoIq = 0 } of due) {
+    // Uma revolução ou um golpe no meio do prazo: a república não coroa ninguém, e a junta não amplia o voto
+    if (REGIME_DECREES.includes(id) && !available(s, c, id).ok) {
+      logEvent(s, { t: s.tickIndex, c: c.id, kind: 'veto', decree: id, by: [] }, c.id === s.playerId);
+      continue;
+    }
+    const loss = Object.entries(decreeShock(c, id)) as [GroupId, number][], debt = (DECREE_DEBT[id] ?? 0) + vetoDebt;
+    shock(c, Object.fromEntries(loss.map(([g, v]) => [g, friction && v < 0 ? 1.5 * v : v])));
+    adjustDebt(c, debt);
+    erode(c, friction ? 0.04 : 0, vetoIq + (friction ? 0.03 : 0));
+    logEvent(s, { t: s.tickIndex, c: c.id, kind: 'decree', decree: id, ...(debt && { debt }) }, c.id === s.playerId);
     switch (id) {
       case 'consolidateDebt': // B1: exige ceder o orçamento ao Legislativo (ConfLeg +0,20)
         c.fiscal.consolidated = true;
@@ -116,6 +200,37 @@ export function enactDue(s: GameState, c: Country) {
         c.soc.autonomy = false;
         c.soc.cc = Math.max(0.1, c.soc.cc - 0.05);
         break;
+      case 'grantConstitution': // B3: o caminho de cima, antes da revolução
+        c.axes.lib = clip(c.axes.lib + 0.2);
+        c.axes.leg = clip(c.axes.leg + 0.25);
+        c.axes.pers = clip(c.axes.pers - 0.25);
+        c.privest = clip(c.privest - 0.4);
+        c.policy.rates.censorship = Math.min(50, c.policy.rates.censorship);
+        psiShock(c, -0.2);
+        break;
+      case 'expandSuffrage': // um passo por geração: 15 anos até o próximo
+        c.axes.pol = clip(c.axes.pol + 0.13);
+        c.axes.lib = clip(c.axes.lib + 0.04);
+        c.axes.olig = clip(c.axes.olig - 0.08);
+        c.pol!.suffrageUntil = s.tickIndex + 180;
+        psiShock(c, -0.1);
+        break;
+      case 'formalizeSuccession':
+        c.axes.her = Math.max(c.axes.her, 0.75);
+        c.axes.olig = clip(c.axes.olig - 0.15);
+        c.pol!.leader.tDyn = Math.max(c.pol!.leader.tDyn, 0.85);
+        break;
+      case 'groomSuccessor':
+        c.pol!.groomed = true;
+        break;
+      case 'purgeCircle':
+        personalize(c, 0.15);
+        c.axes.leg = clip(c.axes.leg - 0.08);
+        c.cest = Math.min(c.cest, Math.max(0.2, c.cest - 0.08));
+        erode(c, 0.04, 0.05);
+        c.pol!.vacuumUntil = -1; // o expurgo encerra a disputa pela sucessão
+        break;
     }
   }
+  if (c.pol) syncRegime(s, c); // consolidar a dívida, a constituição, o voto, a coroa e a purga mexem nos eixos
 }

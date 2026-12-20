@@ -1,9 +1,11 @@
 import { coalAccess } from '../engine/economy/industry.ts';
 import { censored, seen, seenPol, type SeenKey } from '../engine/observed.ts';
 import { groupsOf } from '../engine/systems/groups.ts';
+import { leaderTitle } from '../engine/systems/regime.ts';
 import { RATION_YEARS, rationed, spending, treasury } from '../engine/systems/state.ts';
 import type { GroupId, World } from '../engine/types.ts';
-import { ARCH, band, COLONY, CURRENCY, ERA, fmt, GROUP, HEIR, INDICATOR, TITLE } from './text.ts';
+import { isDemocracy } from '../engine/unlock.ts';
+import { ARCH, band, COLONY, CURRENCY, ERA, fmt, GROUP, HEIR, INDICATOR } from './text.ts';
 
 /** `compact`: no painel do jogador, sem o que as outras abas e os indicadores já mostram. */
 export function CountryCard({ world, id, seed, year, compact }: { world: World; id: number; seed: number; year: number; compact?: boolean }) {
@@ -18,7 +20,7 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
   const L = c.pol?.leader;
   const rows: [string, string][] = [
     ['Regime', c.regime],
-    ...(L && !compact ? ([[TITLE[c.regime] ?? 'Governante', `${L.name}, ${Math.floor(L.age)} anos, ${HEIR[L.heir]}`]] as [string, string][]) : []),
+    ...(L && !compact ? ([[leaderTitle(c, world), `${L.name}, ${Math.floor(L.age)} anos${isDemocracy(c) ? '' : `, ${HEIR[L.heir]}`}`]] as [string, string][]) : []),
     ...(compact ? [] : ([['População', guess('pop')], ['PIB per capita, PPC 2021', guess('gdp')], ['Indústria', `${fmt(100 * c.econ.theta, 1)}% · ${ERA[c.era]}`]] as [string, string][])),
     ['Províncias', String(provinces)],
     ['Moeda', CURRENCY[c.currency] + (c.centralBank ? ' + Banco Central' : '') + (c.sfc.lolr ? ' + última instância' : '')],
