@@ -4,7 +4,7 @@ Parte do doc 1 (identidade estoque-fluxo, propensão a consumir por classe, Okun
 
 **É um SFC parcial de propósito.** Inflação, câmbio real, Phillips, multiplicador por regime e o resto do doc 1 são da Fase 6 (`docs/specs/adiado.md`).
 
-Só os soberanos têm SFC. Colônias e fronteiras seguem na economia orgânica do B1 até a Fase 5, com todos os campos em 0.
+Têm SFC os soberanos e, desde a 5a, as colônias. As fronteiras seguem na economia orgânica do B1, com todos os campos em 0. Saves antigos dão às colônias crédito, reservas e desemprego parados na meta.
 
 ## Símbolos
 
@@ -21,6 +21,8 @@ Estoques e fluxos em % do PIB; fluxos por ano.
 | $R_{\text{fx}}$ | Reservas metálicas (image265) | `sfc.res` |
 | $F$ | Dívida externa líquida; negativa em quem empresta | `sfc.ext` |
 | $NX$, $CA$ | Saldo comercial e conta corrente | `sfc.nx`, `sfc.ca` |
+| $Rem$ | Remessas líquidas de emigrantes (5a) | `sfc.remit` |
+| $access$ | Acesso ao comércio, da gravidade bilateral (5a) | `sfc.access` |
 | $u$ | Desemprego aberto na cidade | `sfc.u` |
 | $w$ | Peso da demanda sobre o produto | `weight` |
 
@@ -51,7 +53,7 @@ Todo país nasce com $CR = \overline{CR} = CR^*$. A tendência persegue o crédi
 
 ## Demanda e hiato
 
-$$D = c_1(100 - T + J) + 10\,B_{\text{fin}} + 8\,\theta + 0{,}5\,\Delta CR - 60\,r - 6\,S + G_{\text{pago}} + NX_{t-1}$$
+$$D = c_1(100 - T + J + Rem) + 10\,B_{\text{fin}} + 8\,\theta + 0{,}5\,\Delta CR - 60\,r - 6\,S + G_{\text{pago}} + NX_{t-1}$$
 
 $$\hat y = \text{clip}_{[-0{,}12;\ 0{,}08]}\left(\frac{(D - \bar D)/100}{1 - m}\right), \qquad m = \min\Big(0{,}8;\ c_1\big(1 - \tfrac{T}{100}\big) + \tfrac{G_{\text{pago}}}{100}\Big)$$
 
@@ -79,14 +81,15 @@ $u$ persegue $u^*$ a 35% por trimestre. $J_{\text{obs}}$ são os empregos formai
 
 ## Comércio e metal (uma vez por trimestre, para o mundo)
 
-$$X_i = 100\,open_i\,g_i\,\big[0{,}25(\theta_i - \bar\theta) + 0{,}2(h_i - 1)s_{\text{agr},i} + 0{,}15\tfrac{\tau_i - \tau_{0,i}}{40} - 0{,}6\,w\hat y_i\big] - P_i + 0{,}06\,F_i$$
+$$X_i = 100\,open_i\,access_i\,g_i\,\big[0{,}25(\theta_i - \bar\theta) + 0{,}2(h_i - 1)s_{\text{agr},i} + 0{,}15\tfrac{\tau_i - \tau_{0,i}}{40} - 0{,}6\,w\hat y_i + 0{,}35\,(access_i - 1)\big] - P_i + 0{,}06\,F_i$$
 
 $$P_i = \begin{cases} 0{,}3\,(R_i - R^*_i) & R_i > R^*_i \\ 4\,\ln\big(\max(0{,}02;\ R_i / R^*_i)\big) & R_i \le R^*_i \end{cases}$$
 
 1. $g$ = 1,18 no Padrão-Ouro (doc 9 A2: comércio +15% a +20%), senão 1. $h$ é a safra e $\tau - \tau_0$ a alta da alfândega sobre a de partida.
 2. $P$ é o fluxo metálico de Hume: quem junta metal demais fica caro e perde saldo, e quem fica sem metal barateia. Abaixo da meta ele é em log (os preços seguem a quantidade de metal). Com a forma linear dos dois lados, as cidades-estado sem indústria ficavam com reserva zero por 60 anos; com log dos dois lados, a reserva máxima de 1870 ia de 53% a 91% do PIB.
 3. **O mundo fecha em zero:** a soma mundial de $X_i Y_i$ é repartida entre todos na proporção do volume de comércio.
-4. $CA = X - 3{,}5\%\,F$ (âncora dos Consols).
+   Desde a 5a, o volume é $open_i\,access_i\,Y_i$ (`geopolitica-doc4.md`). $\bar\theta$ continua a média dos **soberanos**: contra a média ponderada dos parceiros, as crises bancárias saíam da faixa.
+4. $CA = X - 3{,}5\%\,F + Rem$ (âncora dos Consols). As remessas do mundo somam zero, e $NX = CA + 3{,}5\%\,F - Rem$.
 5. O déficit é coberto por empréstimo na fração $\phi = (0{,}2 + 0{,}6\,\Phi_{\text{cred}})(1 - S)(1 - \mathcal{A})$, e 0 sob racionamento. O resto sai em metal, até onde houver metal.
 6. Os superavitários recebem exatamente o que os deficitários pagam, na mesma proporção entre empréstimo e metal. Logo $\sum CA_i Y_i = 0$ e $\sum F_i Y_i = 0$ em todo trimestre.
 7. O metal do mundo cresce 1% ao ano (design: mineração).
@@ -127,7 +130,7 @@ Pesos e o piso de 5% do déficit são do doc. $K_{\text{open}}$ é 1 no Padrão-
 | Padrão-Ouro / IR / emprestador de última instância em 1870 | emergentes | 10% / 16% / 7% dos soberanos |
 | 200 anos, 20 sementes | sem `NaN` | nenhum; reservas ≤ 68% e dívida externa ≤ 19% do PIB |
 
-As crises financeiras estão em `crises-era0.md`.
+As crises financeiras estão em `crises-era0.md`. Esta tabela é da 3c, antes das colônias e do comércio bilateral; as medidas da 5a estão em `geopolitica-doc4.md`.
 
 # Economia planificada (modo `PLAN`, Fase 4c)
 

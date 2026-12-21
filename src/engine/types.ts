@@ -8,7 +8,8 @@
 // v9: integridade, valores por coorte, confiança, crime, servidão e censura (Fase 4a)
 // v10: traços do líder, golpes, janela de reforma, junta e sufrágio (Fase 4b)
 // v11: ideologias, árvores de habilidades e modo PLAN (Fase 4c)
-export const SCHEMA_VERSION = 11;
+// v12: comércio bilateral, diplomacia, migração internacional e SFC das colônias (Fase 5a)
+export const SCHEMA_VERSION = 12;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
@@ -38,17 +39,18 @@ export interface Province {
 /** Instrumentos fiscais das Eras 0 a 2 (A1). O dízimo vai para a Igreja, não para o Tesouro; `income` é o IR cedular. */
 export type Tax = 'land' | 'tithe' | 'customs' | 'excise' | 'income';
 /** Alavancas −/+ (alíquotas e gastos, em p.p. do PIB ou da base; a censura vai de 0 a 100%). */
-export type LeverId = Tax | 'army' | 'cadastre' | 'canals' | 'schools' | 'censorship';
+export type LeverId = Tax | 'army' | 'cadastre' | 'canals' | 'schools' | 'censorship' | 'propaganda';
 export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry' | 'promoteEnclosures' | 'banEnclosures' | 'autonomy' | 'lolr' | 'adoptGold' | 'leaveGold'
   | 'abolishTaxFarming' | 'civilService' | 'bigBangReform' | 'abolishSerfdom' | 'revokeAutonomy'
   | 'grantConstitution' | 'expandSuffrage' | 'formalizeSuccession' | 'groomSuccessor' | 'purgeCircle'
-  | 'centralPlanning' | 'marketReform';
+  | 'centralPlanning' | 'marketReform'
+  | 'closePorts' | 'openPorts';
 
 /** 8 grupos de interesse (doc 2 §2, doc 9 B3). O GER (regiões) pesa 0 sem minorias. */
 export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE' | 'GER';
 /** Quem veta um decreto: um grupo ou o Congresso (LEG), só na República Presidencial. */
 export type VetoBy = GroupId | 'LEG';
-export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'corruptionScandal' | 'ethnicCivilWar' | 'cascade' | 'wave1848' | 'impeachment' | 'autogolpe' | 'juntaExit' | 'planStagnation' | 'revolution' | 'bonaparte' | 'militaryCoup';
+export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'corruptionScandal' | 'ethnicCivilWar' | 'cascade' | 'wave1848' | 'impeachment' | 'autogolpe' | 'juntaExit' | 'planStagnation' | 'revolution' | 'bonaparte' | 'militaryCoup' | 'tradeWar' | 'refugeeWave';
 
 /** As 13 famílias da Tabela A4.1 (doc 9). */
 export type IdeologyId =
@@ -103,9 +105,21 @@ export interface Politics {
   ideo: IdeologyState;
 }
 
-export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree' | 'era' | 'regime' | 'coupFailed' | 'junta' | 'wave' | 'veto' | 'ideology' | 'ban' | 'skill';
+export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree' | 'era' | 'regime' | 'coupFailed' | 'junta' | 'wave' | 'veto' | 'ideology' | 'ban' | 'skill' | 'pact' | 'sanction' | 'rival' | 'covert';
 /** Era de Perez do país (B2): 0 orgânica, 1 mecanização, 2 vapor e ferrovias. */
 export type Era = 0 | 1 | 2;
+export type PactKind = 'ally' | 'fta';
+export interface Pact { a: number; b: number; kind: PactKind; since: number } // a < b; since = tickIndex
+export interface Sanction { from: number; to: number; since: number; reason: 'rival' | 'tariff' | 'ideology' }
+/** Relações entre países, esparsas: só guarda o que existe. docs/pesquisa/equacoes/geopolitica-doc4.md. */
+export interface DiplomacyState {
+  pacts: Pact[];
+  sanctions: Sanction[];
+  rivals: [number, number][]; // o menor id primeiro
+  hostility: Record<string, number>; // "de>para", −1 a 1; some abaixo de 0,02
+  diaspora: Record<string, number>; // "origem>destino", milhões; some abaixo de 0,01
+  covertCd: Record<string, number>; // "de>para": tickIndex em que outra operação é possível
+}
 export interface GameEvent {
   t: number; c: number; kind: EventKind;
   decree?: DecreeId; crisis?: CrisisId; option?: number;
@@ -117,6 +131,11 @@ export interface GameEvent {
   ideology?: IdeologyId;
   banned?: boolean; // proscrita ou legalizada
   skill?: string;
+  other?: number; // o segundo país das relações bilaterais
+  pact?: PactKind;
+  ended?: boolean; // o pacto, a sanção ou a rivalidade acabou
+  ok?: boolean; // operação secreta bem-sucedida; false num pacto = o outro país recusou
+  exposed?: boolean; // operação secreta descoberta
 }
 
 /** Vetor contínuo de 9 eixos (doc 2, Tabela B3.1), todos 0–1. */
@@ -151,9 +170,11 @@ export interface Society {
   crime0: number; // o de partida (neutro na PTF e na e0)
   cc: number; // clivagens cruzadas, 0–1
   civilWarUntil: number; // tickIndex do fim da guerra civil; −1 = em paz
+  migRate: number; // taxa líquida anual de migração internacional
+  brainDrain: number; // perda líquida de qualificados, 0–1
 }
 
-/** Crédito, demanda e setor externo (doc 1 + A2), em % do PIB. Tudo 0 fora dos soberanos: docs/pesquisa/equacoes/sfc-3c.md. */
+/** Crédito, demanda e setor externo (doc 1 + A2), em % do PIB. Tudo 0 nas fronteiras: docs/pesquisa/equacoes/sfc-3c.md. */
 export interface Sfc {
   gap: number; // hiato do produto, fração do potencial
   norm: number; // demanda normal
@@ -168,6 +189,8 @@ export interface Sfc {
   ca: number; // conta corrente
   u: number; // desemprego aberto na cidade, 0–0,45
   lolr: boolean; // emprestador de última instância
+  remit: number; // remessas líquidas, % do PIB/ano
+  access: number; // multiplicador de acesso comercial gravitacional (1 na partida)
 }
 
 /** Economia planificada (doc 9 C3): CES normalizada no dia da entrada. docs/pesquisa/equacoes/sfc-3c.md. */
@@ -213,13 +236,14 @@ export interface Econ {
   infant: boolean; // indústria nascente e banco de fomento
   hist: [theta: number, wage: number][]; // θ e salário sem safra nos 4 últimos janeiros, do mais antigo ao atual
   serfdom: boolean; // servidão: prende gente no campo
+  closedPorts: boolean; // portos fechados (B2)
   plan: PlanState | null; // null = economia de mercado
 }
 
 /** Tesouro (A1 + B1). Valores em % do PIB por ano. */
 export interface Fiscal {
   revenue: Record<Tax, number>;
-  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number; plan: number };
+  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number; plan: number; propaganda: number };
   coupon: number; // juro médio da dívida existente
   rSov: number; // juro marginal (B1)
   lAdm: number; // legibilidade administrativa (A1)
@@ -287,12 +311,14 @@ export interface Global {
   normDecolonization: number;
   globalMetallicRatio: number;
   globalWaveRev: number;
+  borderVersion: number; // soma 1 quando uma província troca de dono (systems/geo.ts)
 }
 
 export interface World {
   global: Global;
   countries: Country[];
   provinces: Province[];
+  dip: DiplomacyState;
 }
 
 export interface GameState {

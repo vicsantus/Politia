@@ -1,18 +1,18 @@
 import type { CommandBody } from '../engine/commands.ts';
 import type { GameEvent } from '../engine/types.ts';
 import { CountryCard } from './CountryCard.tsx';
-import { EventFeed } from './EventFeed.tsx';
 import { Industry } from './Industry.tsx';
 import { Indicator, type PlayerView } from './Indicator.tsx';
 import { Politics } from './Politics.tsx';
 import { Society } from './Society.tsx';
 import { Treasury } from './Treasury.tsx';
+import { WorldPanel } from './WorldPanel.tsx';
 
-export type Tab = 'pais' | 'tesouro' | 'industria' | 'sociedade' | 'politica' | 'eventos';
-const TABS: [Tab, string][] = [['pais', 'País'], ['tesouro', 'Tesouro'], ['industria', 'Indústria'], ['sociedade', 'Sociedade'], ['politica', 'Política'], ['eventos', 'Eventos']];
+export type Tab = 'pais' | 'tesouro' | 'industria' | 'sociedade' | 'politica' | 'mundo';
+const TABS: [Tab, string][] = [['pais', 'País'], ['tesouro', 'Tesouro'], ['industria', 'Indústria'], ['sociedade', 'Sociedade'], ['politica', 'Política'], ['mundo', 'Mundo']];
 
 /** Painel do país do jogador, igual no computador e no celular. A aba vive no App para sobreviver à visita a outro país. */
-export function PlayerPanel({ view, events, tab, onTab, onOrder }: { view: PlayerView; events: GameEvent[]; tab: Tab; onTab: (t: Tab) => void; onOrder: (body: CommandBody) => void }) {
+export function PlayerPanel({ view, events, tab, onTab, onOrder, onSelect }: { view: PlayerView; events: GameEvent[]; tab: Tab; onTab: (t: Tab) => void; onOrder: (body: CommandBody) => void; onSelect: (country: number) => void }) {
   return (
     <>
       <nav className="tabs" aria-label="Painel do país">
@@ -36,7 +36,7 @@ export function PlayerPanel({ view, events, tab, onTab, onOrder }: { view: Playe
       {tab === 'industria' && <Industry view={view} />}
       {tab === 'sociedade' && <Society view={view} />}
       {tab === 'politica' && <Politics view={view} onOrder={onOrder} />}
-      {tab === 'eventos' && <EventFeed world={view.world} events={events} playerId={view.c.id} />}
+      {tab === 'mundo' && <WorldPanel view={view} events={events} onOrder={onOrder} onSelect={onSelect} />}
     </>
   );
 }

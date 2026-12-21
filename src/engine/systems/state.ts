@@ -70,7 +70,7 @@ function base(c: Country, k: Tax): number {
     case 'tithe': return agr;
     case 'customs': {
       const r = c.policy.rates.customs, r0 = c.policy.target?.customs ?? r; // sem meta = gerador ainda calibrando: neutro
-      const trade = openness(c) * (c.currency === 'GOLD' ? 1.18 : 1); // A2: o Padrão-Ouro aumenta o comércio em 15% a 20%
+      const trade = openness(c) * (c.sfc?.access ?? 1) * (c.currency === 'GOLD' ? 1.18 : 1); // A2: o Padrão-Ouro aumenta o comércio em 15% a 20%
       return (trade * (1 + 0.5 * e.merc) * (1 - r / K_SMUGGLE)) / (1 - r0 / K_SMUGGLE);
     }
     case 'excise': return c.demo.urban * S_C;
@@ -130,6 +130,7 @@ export function collect(s: Ctx, c: Country) {
   sp.subsidy = c.policy.subsidy ? 100 * c.demo.urban * S_C * (0.05 + Math.max(0, 1 - c.econ.harvest)) : 0;
   sp.debt = f.coupon * c.debtPct;
   sp.war = atWar(c) ? 1.5 : 0;
+  sp.propaganda = c.policy.rates.propaganda;
   sp.plan = c.econ.plan ? planSpending(c, stateSurplus(c)) : 0;
 }
 
@@ -178,8 +179,15 @@ export function quarterFiscal(s: Ctx, c: Country) {
 
 const taxRates = (c: Country) => Object.fromEntries(TAXES.map((k) => [k, c.policy.rates[k]])) as Record<Tax, number>;
 
+/**
+ * Bancos à moda dos industriais, copiados por quem ainda não tem banco central nem vapor (5a). Só começa quando a segunda onda barateia as
+ * máquinas (`mach` > 0). Dado também aos países da Era 2, o crédito deles inflava e as crises bancárias triplicavam.
+ */
+const modernBanks = (c: Country, mach: number) =>
+  sovereign(c) && !c.centralBank && c.era < 2 && mach > 0 ? 0.6 * Math.min(1, Math.sqrt(mach)) * clip(0.25 + 0.75 * c.cest + 0.35 * c.demo.literacy) : 0;
+
 /** Anual: Φ_cred (B1), cadastro (A1), juro médio rumo ao marginal, profundidade bancária, históricos da revolta fiscal, capacidade estatal e integridade. */
-export function yearFiscal(c: Country) {
+export function yearFiscal(c: Country, mach = 0) {
   const f = c.fiscal, e = c.econ, a = c.axes;
   // Meta em média geométrica (design): o produto puro leva a Grã-Bretanha a ~0,18, contra o invariante 3
   c.phiCred += 0.035 * (Math.cbrt(a.leg * a.lib * e.bFin) - c.phiCred);
@@ -187,7 +195,8 @@ export function yearFiscal(c: Country) {
   f.coupon += 0.05 * (f.rSov - f.coupon);
   const kY = e.kMerc / gdp(c);
   // θ na meta: na industrialização kMerc/Y cai, e só com ele os bancos encolheriam nos países industriais
-  e.bFin += 0.02 * (Math.min(0.9, 0.5 * kY + 0.5 * e.theta + (c.centralBank ? 0.2 : 0) + skillMods(c).fin) - e.bFin);
+  const goalFin = Math.min(0.9, 0.5 * kY + 0.5 * e.theta + (c.centralBank ? 0.2 : 0) + modernBanks(c, mach) + skillMods(c).fin);
+  e.bFin += (goalFin > e.bFin && modernBanks(c, mach) ? 0.06 : 0.02) * (goalFin - e.bFin);
   if (sabot(c, 'GC')) e.bFin = Math.max(0, e.bFin - 0.02); // greve de capital (doc 2)
   f.revHist = [...f.revHist.slice(1), treasury(c)];
   f.ratesHist = [...f.ratesHist.slice(1), taxRates(c)];
@@ -224,7 +233,7 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
   c.fiscal = {
     revenue: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0 },
     // Chefias (fronteira) não têm Tesouro: sem corte, sem déficit
-    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0 },
+    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0, propaganda: 0 },
     coupon: 0.025 + 0.05 * (1 - c.phiCred), // GB Φ 0,8 → 3,5% (âncora 3,3%); França Φ 0,2 → 6,5% (âncora 6,8%)
     rSov: 0,
     lAdm: lAdm(c),

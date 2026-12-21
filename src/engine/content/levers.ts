@@ -17,6 +17,7 @@ export const LEVER: Record<LeverId, { label: string; max: number; step: number }
   canals: { label: 'Canais, estradas e prospecção (% do PIB)', max: 3, step: 0.5 },
   schools: { label: 'Escolas (% do PIB)', max: 2, step: 0.1 },
   censorship: { label: 'Censura da imprensa (%)', max: 100, step: 10 }, // anda 1 passo por trimestre (policy.ts)
+  propaganda: { label: 'Propaganda externa (% do PIB)', max: 0.6, step: 0.2 },
 };
 
 /** Prazo em meses até o efeito. */
@@ -48,19 +49,23 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
   purgeCircle: { label: 'Purgar o círculo do poder', delay: 0 },
   centralPlanning: { label: 'Planificação central', delay: 12 },
   marketReform: { label: 'Transição de mercado', delay: 12 },
+  closePorts: { label: 'Fechar os portos', delay: 6 },
+  openPorts: { label: 'Abrir os portos', delay: 6 },
 };
 
 /** Decretos que mudam o próprio regime. */
 export const REGIME_DECREES: DecreeId[] = ['grantConstitution', 'expandSuffrage', 'formalizeSuccession', 'groomSuccessor', 'purgeCircle'];
 /** Decretos que, no fim do prazo, só valem se os pré-requisitos ainda existirem. */
-export const LAPSING: DecreeId[] = [...REGIME_DECREES, 'centralPlanning', 'marketReform'];
+export const LAPSING: DecreeId[] = [...REGIME_DECREES, 'centralPlanning', 'marketReform', 'closePorts'];
+/** Decretos da aba Mundo. */
+export const WORLD_DECREES: DecreeId[] = ['closePorts', 'openPorts'];
 /** Decretos da aba Política; os outros ficam no Tesouro. */
 export const POLITICAL_DECREES: DecreeId[] = [...REGIME_DECREES, 'civilService', 'bigBangReform', 'abolishSerfdom', 'autonomy', 'revokeAutonomy'];
 /** Custo de um decreto quando entra em vigor, em p.p. do PIB somados à dívida (design). */
 export const DECREE_DEBT: Partial<Record<DecreeId, number>> = { abolishTaxFarming: 2, bigBangReform: 2 };
 
 /** Decretos opostos: ordenar um tira o outro da fila e do prazo. */
-export const RIVAL: Partial<Record<DecreeId, DecreeId>> = { promoteEnclosures: 'banEnclosures', banEnclosures: 'promoteEnclosures', adoptGold: 'leaveGold', leaveGold: 'adoptGold', autonomy: 'revokeAutonomy', revokeAutonomy: 'autonomy' };
+export const RIVAL: Partial<Record<DecreeId, DecreeId>> = { promoteEnclosures: 'banEnclosures', banEnclosures: 'promoteEnclosures', adoptGold: 'leaveGold', leaveGold: 'adoptGold', autonomy: 'revokeAutonomy', revokeAutonomy: 'autonomy', closePorts: 'openPorts', openPorts: 'closePorts' };
 
 /** Choque imediato na lealdade dos grupos quando o decreto vale (B3: "−35 pontos" = −0,35; o resto é design). */
 export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, number>>>> = {
@@ -90,6 +95,8 @@ export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, numb
   purgeCircle: { BUR: -0.15, EA: -0.1, IE: -0.15, FA: 0.1 }, // com o exército desleal, FA −0,10 (policy.ts)
   centralPlanning: { GC: -0.35, EA: -0.25, BUR: 0.15, SIN: 0.1 },
   marketReform: { GC: 0.15, BUR: -0.2, SIN: -0.15 },
+  closePorts: { EA: 0.1, IR: 0.1, GC: -0.15 },
+  openPorts: { GC: 0.12, EA: -0.08, IR: -0.08 },
 };
 
 /** Alíquotas de partida (p.p.) por arquétipo: o gerador escala os impostos até a receita-alvo. Também é o alvo da IA mínima. */

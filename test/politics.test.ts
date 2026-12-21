@@ -365,7 +365,7 @@ describe('determinismo e saves (2b)', () => {
       delete c.fiscal.ratesHist;
     }
     const s = migrate(v3);
-    expect([s.schemaVersion, s.year, s.month, s.tickIndex, s.playerId]).toEqual([11, 1790, 6, 233, 4]);
+    expect([s.schemaVersion, s.year, s.month, s.tickIndex, s.playerId]).toEqual([12, 1790, 6, 233, 4]);
     expect([s.events, s.history, s.quarters]).toEqual([[], [], []]);
     for (const c of s.world.countries) {
       expect(c.fiscal.revHist).toHaveLength(3);

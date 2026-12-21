@@ -1,5 +1,5 @@
 import type { CommandBody } from '../engine/commands.ts';
-import { DECREE, FISCAL_LEVERS, POLITICAL_DECREES } from '../engine/content/levers.ts';
+import { DECREE, FISCAL_LEVERS, POLITICAL_DECREES, WORLD_DECREES } from '../engine/content/levers.ts';
 import { interest, pressure } from '../engine/economy/sfc.ts';
 import { SUDDEN_STOP } from '../engine/systems/crises.ts';
 import { CASH_MAX, forecast, RATION_YEARS, rationed, saving, spending, stateSurplus, treasury } from '../engine/systems/state.ts';
@@ -9,7 +9,7 @@ import { Decrees, Levers, queued } from './Orders.tsx';
 import { CURRENCY, fmt, n2, signed } from './text.ts';
 
 const pct = (v: number) => `${fmt(v, 1)}%`;
-const DECREES = (Object.keys(DECREE) as DecreeId[]).filter((id) => !POLITICAL_DECREES.includes(id));
+const DECREES = (Object.keys(DECREE) as DecreeId[]).filter((id) => ![...POLITICAL_DECREES, ...WORLD_DECREES].includes(id));
 /** Linhas do orçamento, em % do PIB por ano. `rare`: só aparece quando não é zero. */
 const BUDGET: [string, (c: Country) => number, ('total' | 'rare')?][] = [
   ['Terra', (c) => c.fiscal.revenue.land],
@@ -24,6 +24,7 @@ const BUDGET: [string, (c: Country) => number, ('total' | 'rare')?][] = [
   ['Canais e ferrovias', (c) => c.fiscal.spending.canals],
   ['Escolas', (c) => c.fiscal.spending.schools],
   ['Subsídio do pão', (c) => c.fiscal.spending.subsidy],
+  ['Propaganda externa', (c) => c.fiscal.spending.propaganda, 'rare'],
   ['Juros da dívida', (c) => c.fiscal.spending.debt],
   ['Guerra civil', (c) => c.fiscal.spending.war, 'rare'],
   ['Investimento do plano', (c) => c.fiscal.spending.plan, 'rare'],
@@ -35,7 +36,7 @@ export function Treasury({ view, onOrder }: { view: PlayerView; onOrder: (body: 
   const { world, clock, c } = view, ctx = { year: clock.year, world };
   const { rates, due } = queued(view);
   const bread = due.breadSubsidy === undefined ? c.policy.subsidy : !c.policy.subsidy;
-  const changed = bread !== c.policy.subsidy || FISCAL_LEVERS.some((k) => due[k] !== undefined);
+  const changed = bread !== c.policy.subsidy || [...FISCAL_LEVERS, 'propaganda' as const].some((k) => due[k] !== undefined);
   const next = changed ? forecast(ctx, c, rates, bread) : null;
   const shown = next ?? c;
   const balance = treasury(shown) - spending(shown);
@@ -63,7 +64,7 @@ export function Treasury({ view, onOrder }: { view: PlayerView; onOrder: (body: 
           </tr>
         </thead>
         <tbody>
-          {BUDGET.filter(([, f, kind]) => kind !== 'rare' || f(c) > 0).map(([label, f, kind]) => (
+          {BUDGET.filter(([, f, kind]) => kind !== 'rare' || f(c) > 0 || (next && f(next) > 0)).map(([label, f, kind]) => (
             <tr key={label} className={kind === 'total' ? 'total' : ''}>
               <th scope="row">{label}</th>
               <td>{pct(f(c))}</td>
@@ -113,7 +114,7 @@ export function Treasury({ view, onOrder }: { view: PlayerView; onOrder: (body: 
       <Levers ids={FISCAL_LEVERS} view={view} onOrder={onOrder} />
 
       <h3>Decretos</h3>
-      <p className="muted">Serviço civil, anticorrupção, servidão e autonomia ficam na aba Política, com a censura.</p>
+      <p className="muted">Serviço civil, anticorrupção, servidão e autonomia ficam na aba Política, com a censura. Portos e propaganda ficam na aba Mundo.</p>
       <Decrees ids={DECREES} view={view} onOrder={onOrder} />
     </section>
   );

@@ -1,17 +1,20 @@
 import { initIndustry } from './economy/industry.ts';
 import { NO_INDUSTRY } from './economy/organic.ts';
+import { initSfc } from './economy/sfc.ts';
 import { SERIES, shown, VALUE, type Series } from './explain.ts';
 import { generateGeography } from './gen/geography.ts';
 import { addFinance, addSociety, initPolitics, newGame1771 } from './gen/world1771.ts';
 import { isSeen } from './observed.ts';
 import { mulberry32 } from './rng.ts';
+import { emptyDip } from './systems/diplomacy.ts';
 import { COALITION, target, weigh } from './systems/groups.ts';
 import { initIdeology } from './systems/ideology.ts';
 import { traits } from './systems/leaders.ts';
 import { initCulture } from './systems/society.ts';
 import { fillHistory, initInstitutions } from './systems/state.ts';
 import { SCHEMA_VERSION, type Country, type GameState, type World } from './types.ts';
-import type { Ctx } from './unlock.ts';
+import { trading } from './systems/trade.ts';
+import { sovereign, type Ctx } from './unlock.ts';
 
 /** Campos da decolagem (3a), todos em zero: o produto do save não muda. */
 function addIndustry(w: World) {
@@ -44,6 +47,7 @@ function addPeople(w: World, seed: number) {
  */
 function addSfc(s: Ctx) {
   if (s.world.countries[0].sfc) return;
+  addDiplomacy(s);
   for (const c of s.world.countries) {
     for (const r of [c.policy.rates, c.policy.target, c.fiscal.revenue, ...(c.fiscal.ratesHist ?? [])]) if (r) r.income = 0; // a v3 não tem meta nem histórico
   }
@@ -84,6 +88,23 @@ function addIdeologies(w: World) {
     if (!c.pol) continue;
     c.pol.leader.ideology ??= 'conservatism';
     c.pol.ideo ??= initIdeology(c);
+  }
+}
+
+/**
+ * Diplomacia, portos, propaganda e o crédito das colônias (5a). O mundo começa sem pactos nem rivais, como em 1771, e nada do que existia muda
+ * nos soberanos. O crédito das colônias nasce parado na meta. Pode rodar mais de uma vez.
+ */
+function addDiplomacy(s: Ctx) {
+  s.world.global.borderVersion ??= 0;
+  s.world.dip ??= emptyDip();
+  for (const c of s.world.countries) {
+    c.econ.closedPorts ??= false;
+    for (const r of [c.policy.rates, c.policy.target, c.fiscal.spending]) if (r) r.propaganda ??= 0;
+    if (c.soc) (c.soc.migRate ??= 0), (c.soc.brainDrain ??= 0);
+    if (!c.sfc || c.sfc.access !== undefined) continue;
+    if (trading(c) && !sovereign(c)) initSfc(s, c);
+    else Object.assign(c.sfc, { remit: 0, access: 1 });
   }
 }
 
@@ -180,6 +201,12 @@ const migrations: Record<number, (s: any) => any> = {
     addIdeologies(s.world);
     for (const c of s.world.countries as Country[]) if (c.pol) c.pol.cooldown.planStagnation = s.tickIndex + 12;
     return { ...s, schemaVersion: 11, quarters: [] };
+  },
+  // v11 → v12: mesmas séries; as crises novas ganham a carência do começo da partida
+  11: (s) => {
+    addDiplomacy(s);
+    for (const c of s.world.countries as Country[]) if (c.pol) c.pol.cooldown.tradeWar = c.pol.cooldown.refugeeWave = s.tickIndex + 12;
+    return { ...s, schemaVersion: 12, quarters: [] };
   },
 };
 

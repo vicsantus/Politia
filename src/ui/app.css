@@ -137,6 +137,7 @@ meter { width: 6em; vertical-align: middle; }
 .budget td, .budget thead th:not(:first-child) { text-align: right; }
 .budget .total > * { border-top: 1px solid var(--border); color: var(--text); font-weight: 600; }
 .budget .changed { color: var(--accent); }
+.partners button { width: 100%; min-height: 44px; text-align: left; }
 /* Fase 3b: pirâmide etária */
 .ages { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .ages caption { text-align: left; color: var(--text-2); font-size: 13px; font-weight: 600; padding: 12px 0 4px; }

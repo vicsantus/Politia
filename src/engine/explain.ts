@@ -49,7 +49,7 @@ export const EXPLAINED = ['gdp', 'wage', 'revenue', 'psi'] as const;
 export type Explained = (typeof EXPLAINED)[number];
 export type DriverKey =
   | 'harvest' | 'subsidy' | 'pop' | 'tech' | 'crafts' | 'trade' | 'industry' | 'ghost' | 'urban'
-  | 'land' | 'customs' | 'excise' | 'legibility' | 'privilege' | 'structure' | 'boycott' | 'institutions'
+  | 'land' | 'customs' | 'tradeAccess' | 'excise' | 'legibility' | 'privilege' | 'structure' | 'boycott' | 'institutions'
   | 'commons' | 'autonomy' | 'cohorts' | 'literacy'
   | 'cycle' | 'income' | 'gold' | 'finance' | 'integrity' | 'censorship'
   | 'wages' | 'elites' | 'service' | 'trust' | 'shock' | 'other';
@@ -81,7 +81,7 @@ const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: S
     swaps: [
       // Antes das alíquotas: a era e a alfabetização destravam o IR, e o imposto subido no mesmo ano é da alíquota
       ['institutions', (x, b) => ((x.cest = b.cest), (x.axes = b.axes), (x.era = b.era), (x.demo.literacy = b.demo.literacy))],
-      rate('land'), rate('customs'), rate('excise'), rate('income'),
+      rate('land'), rate('customs'), ['tradeAccess', (x, b) => (x.sfc.access = b.sfc.access)], rate('excise'), rate('income'),
       ['legibility', (x, b) => (x.fiscal.lAdm = b.fiscal.lAdm)],
       ['integrity', (x, b) => ((x.fiscal.iq = b.fiscal.iq), (x.fiscal.taxFarming = b.fiscal.taxFarming))],
       ['privilege', (x, b) => (x.privest = b.privest)],

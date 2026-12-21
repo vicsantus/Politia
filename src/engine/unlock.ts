@@ -43,6 +43,11 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
     case 'army':
     case 'censorship':
       break;
+    case 'propaganda':
+      need(f, !c.econ.closedPorts, 'portos abertos');
+      need(f, c.cest > 0.25, 'capacidade estatal > 0,25');
+      need(f, c.era >= 1 || c.demo.literacy >= 0.25, 'Era 1 ou alfabetização ≥ 25%');
+      break;
     case 'consolidateDebt':
       need(f, !c.fiscal.consolidated, 'dívida ainda não consolidada');
       need(f, c.econ.bFin > 0.3, 'profundidade bancária > 0,30');
@@ -155,6 +160,17 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       break;
     case 'marketReform':
       need(f, !!c.econ.plan, 'planificação central em vigor');
+      break;
+    case 'closePorts':
+      need(f, !c.econ.closedPorts, 'portos ainda abertos');
+      need(f, c.era === 0, 'Era 0 (orgânica)');
+      need(f, c.axes.lib < 0.3, 'liberdades abaixo de 0,30');
+      need(f, c.axes.leg < 0.35, 'Legislativo abaixo de 0,35');
+      need(f, c.econ.theta < 0.08, 'indústria abaixo de 8%');
+      need(f, !c.centralBank, 'nenhum banco central');
+      break;
+    case 'openPorts':
+      need(f, c.econ.closedPorts, 'portos fechados');
       break;
     case 'purgeCircle':
       need(f, !isDemocracy(c), 'regime autocrático');

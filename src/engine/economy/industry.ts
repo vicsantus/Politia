@@ -4,7 +4,7 @@ import type { Country, GameState, World } from '../types.ts';
 import { sovereign, type Ctx } from '../unlock.ts';
 import { skillMods } from '../systems/skills.ts';
 import { efficiency } from '../systems/state.ts';
-import { nascent, THETA2, THETA_MAX, wageBase } from './organic.ts';
+import { nascent, reach, THETA2, THETA_MAX, wageBase } from './organic.ts';
 import { quarterPlan, yearPlan } from './plan.ts';
 import { capital, interest } from './sfc.ts';
 
@@ -36,13 +36,13 @@ export function takeoff(s: Ctx, c: Country): Takeoff {
   const e = c.econ, a = c.axes;
   const omega = clip(c.wageRatio / (1.3 - 0.75 * coalAccess(c)), 0.2, 10);
   const prot = (a.leg + a.lib + c.cest) / 3;
-  const dTech = s.world.global.mach * (0.5 * Math.min(1, 2 * e.open) + 0.5 * c.uknow);
+  const dTech = s.world.global.mach * (0.5 * Math.min(1, 2 * reach(c)) + 0.5 * c.uknow);
   const irr = 0.06 * omega ** 0.75 * (0.4 + 0.6 * 0.8 * c.wageRatio) * (1 - 0.45 * c.gguild) * (0.5 + 0.5 * prot) + 0.08 * dTech + skillMods(c).irr;
   const hurdle = interest(c) + 0.1 - (nascent(c) ? 0.02 : 0);
   // Terra cercada libera braços para a fábrica; proibir cercamentos os prende no campo (doc 9: bloqueia a decolagem), e a servidão também
   const hands = (e.enclosing === 'banned' ? 0.6 : 1 + 0.2 * e.enclosure) * (e.serfdom ? 0.75 : 1);
   // Limita o ritmo e não o retorno: quem decola já tem capital de sobra, e na barreira ele nunca pesava
-  const funding = sovereign(c) ? Math.min(1, capital(c) / NEED) : 1; // sem SFC, o capital das colônias não é medido
+  const funding = sovereign(c) ? Math.min(1, capital(c) / NEED) : 1; // a metrópole financia a colônia
   const dTheta = clip(PSI * hands * funding * Math.max(0, irr - hurdle) * c.uknow ** 0.6 * (1 + 0.35 * e.ga) * (1 - e.theta), -0.005, 0.025);
   return { omega, prot, dTech, irr, hurdle, funding, dTheta };
 }
@@ -71,10 +71,10 @@ export function quarterIndustry(s: GameState) {
     const e = c.econ, theta = e.plan ? quarterPlan(c) : clip(e.theta + takeoff(s, c).dTheta / 4, 0, THETA_MAX);
     e.theta = theta;
     const patents = e.patents ? (c.era < 1 ? 0.015 : 0.03) : 0;
-    c.uknow = clip(c.uknow + ((0.006 * c.demo.literacy + patents) * (1 - c.uknow) + 0.02 * Math.min(1, 2 * e.open) * (topKnow - c.uknow)) / 4);
+    c.uknow = clip(c.uknow + ((0.006 * c.demo.literacy + patents) * (1 - c.uknow) + 0.02 * Math.min(1, 2 * reach(c)) * (topKnow - c.uknow)) / 4);
     e.canals = clip(e.canals + (0.015 * efficiency(c) * (1 + skillMods(c).infra) * c.policy.rates.canals * (c.era >= 2 ? 1.5 : 1) - 0.01 * e.canals) / 4);
     // Desindustrialização: a fábrica do líder quebra o artesão de quem abre o comércio sem se proteger
-    const exposure = (e.plan ? 0 : e.open) * (1 - 0.7 * e.merc) * Math.max(0, topTheta - theta);
+    const exposure = (e.plan ? 0 : reach(c)) * (1 - 0.7 * e.merc) * Math.max(0, topTheta - theta);
     e.kMerc *= 1 - (0.12 * exposure) / 4;
     e.aMan *= 1 - (0.03 * exposure) / 4;
     e.aInd *= 1 + 0.006 / 4;

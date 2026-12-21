@@ -3,6 +3,7 @@ import type { GameEvent, Geometry, World } from '../engine/types.ts';
 import type { Clock, FromWorker, PlayerData, SaveMeta, SlotKey, Speed, ToWorker } from '../worker/protocol.ts';
 import { CountryCard } from './CountryCard.tsx';
 import { CrisisCard } from './CrisisCard.tsx';
+import { Diplomacy } from './Diplomacy.tsx';
 import { LENSES, paint, politicalColors, type Lens } from './lenses.ts';
 import { WorldMap } from './Map.tsx';
 import { PlayerPanel, type Tab } from './PlayerPanel.tsx';
@@ -58,10 +59,10 @@ export function App() {
         setClock(m.clock);
         setEvents(m.events);
         setMine({ queue: m.queue, history: m.history, quarters: m.quarters });
-        const fresh = m.events.filter((e) => e.t >= seen.current && (e.c === me.current || e.first || e.kind === 'wave') && NEWS.includes(e.kind));
+        const fresh = m.events.filter((e) => e.t >= seen.current && (e.c === me.current || e.other === me.current || e.first || e.kind === 'wave') && NEWS.includes(e.kind));
         if (fresh.length) setNews(fresh);
         seen.current = m.clock.tickIndex;
-        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries, global: m.global, provinces: m.provinces ?? d.world.provinces } });
+        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries, global: m.global, dip: m.dip, provinces: m.provinces ?? d.world.provinces } });
       }
       else if (m.type === 'saves') setSaves(m.saves);
       else setError(m.message);
@@ -136,7 +137,7 @@ export function App() {
       <main className="main">
         {data ? (
           <div className="map-area">
-            <WorldMap seed={data.seed} year={clock?.year ?? 1771} geometry={data.geometry} world={data.world} lens={lens} selected={selected} onSelect={select} />
+            <WorldMap seed={data.seed} year={clock?.year ?? 1771} geometry={data.geometry} world={data.world} lens={lens} selected={selected} focus={selected >= 0 ? selected : playerId} onSelect={select} />
             <div className="lenses" role="group" aria-label="Lente do mapa">
               {LENSES.map((l) => (
                 <button key={l.id} aria-pressed={lens === l.id} onClick={() => setLens(l.id)}>
@@ -146,7 +147,7 @@ export function App() {
             </div>
             <div className="notice" role="status">
               {news.map((e, i) => (
-                <p key={i}>{eventText(e, data.world.countries[e.c].name)}</p>
+                <p key={i}>{eventText(e, data.world.countries[e.c].name, data.world.countries[e.other ?? -1]?.name)}</p>
               ))}
             </div>
             {legend.length > 0 && (
@@ -238,7 +239,11 @@ export function App() {
               tab={tab}
               onTab={(t) => (setTab(t), side.current?.scrollTo(0, 0))}
               onOrder={(body) => send({ type: 'command', body })}
+              onSelect={select}
             />
+          )}
+          {data && player && clock && foreign && player.pol && data.world.countries[selected].pol && (
+            <Diplomacy view={{ seed: data.seed, world: data.world, clock, c: player, data: mine }} other={data.world.countries[selected]} onOrder={(body) => send({ type: 'command', body })} />
           )}
           {data && foreign && <CountryCard world={data.world} id={selected} seed={data.seed} year={clock?.year ?? 1771} />}
           {inGame && data && foreign && (

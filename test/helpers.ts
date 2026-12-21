@@ -13,8 +13,29 @@ export function stripIndustry(s: any) {
   return s;
 }
 
-/** Tira de um save os campos da v11 (ideologias, habilidades e planificação). */
+/** Tira de um save os campos da v12 (diplomacia, portos, propaganda, migração e o crédito das colônias). Aceita um mundo só com países. */
+export function stripDiplomacy(s: any) {
+  delete s.world.dip;
+  delete s.world.global?.borderVersion;
+  const born = ['closePorts', 'openPorts'];
+  for (const c of s.world.countries) {
+    delete c.econ.closedPorts;
+    delete c.fiscal.spending.propaganda;
+    for (const r of [c.policy?.rates, c.policy?.target]) if (r) delete r.propaganda;
+    if (c.policy) c.policy.pending = c.policy.pending.filter((p: any) => !born.includes(p.id));
+    for (const k of ['migRate', 'brainDrain']) delete c.soc?.[k];
+    for (const k of ['tradeWar', 'refugeeWave']) delete c.pol?.cooldown[k];
+    if (!c.sfc) continue;
+    delete c.sfc.remit;
+    delete c.sfc.access;
+    if (!c.pol) c.sfc = { gap: 0, norm: 0, credit: 0, trend: 0, stress: 0, cash: 0, res: 0, prev: [0, 0], ext: 0, nx: 0, ca: 0, u: 0, lolr: false };
+  }
+  return s;
+}
+
+/** Tira de um save os campos da v11 (ideologias, habilidades e planificação), e os da v12. */
 export function stripIdeologies(s: any) {
+  stripDiplomacy(s);
   for (const { pol, econ, fiscal, policy } of s.world.countries) {
     delete econ.plan;
     delete fiscal.spending.plan;

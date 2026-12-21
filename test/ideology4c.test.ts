@@ -13,13 +13,15 @@ import { mulberry32, type Rng } from '../src/engine/rng.ts';
 import { deserialize, migrate, serialize } from '../src/engine/save.ts';
 import { checkCrises, resolveCrisis } from '../src/engine/systems/crises.ts';
 import { GROUPS, terms, weigh } from '../src/engine/systems/groups.ts';
-import { banIdeology, canBan, culturalProx, ideoStatus, inPulse, peoplesOf, pickIdeology, pulseRevolution, yearIdeologies } from '../src/engine/systems/ideology.ts';
+import { banIdeology, canBan, culturalProx, ideoStatus, inPulse, pickIdeology, pulseRevolution, yearIdeologies } from '../src/engine/systems/ideology.ts';
+import { peoplesOf } from '../src/engine/systems/geo.ts';
 import { hazards, monthLeader } from '../src/engine/systems/leaders.ts';
 import { decree, decreeDelay, enactDue, leverRange, setLever, vetoCheck } from '../src/engine/systems/policy.ts';
 import { leaderTitle, pConst, regimeLabel, syncRegime } from '../src/engine/systems/regime.ts';
 import { buySkill, canBuySkill, GOALS, skillMods, yearSkills } from '../src/engine/systems/skills.ts';
 import { adultMean, secMean } from '../src/engine/systems/society.ts';
 import { treasury } from '../src/engine/systems/state.ts';
+import { trading } from '../src/engine/systems/trade.ts';
 import { step } from '../src/engine/tick.ts';
 import type { Country, CrisisId, Era, GameEvent, GameState, IdeologyId } from '../src/engine/types.ts';
 import { available, rateCap } from '../src/engine/unlock.ts';
@@ -388,7 +390,7 @@ describe('planificação (estado forçado: o motor para na Era 2)', () => {
       for (let m = 0; m < 12; m++) {
         enthrone(c, 'leninism', 0.9);
         step(s, []);
-        const ca = sovs(s).map((x) => (x.sfc.ca * gdp(x)) / 100), scale = sovs(s).reduce((t, x) => t + gdp(x), 0);
+        const all = s.world.countries.filter(trading), ca = all.map((x) => (x.sfc.ca * gdp(x)) / 100), scale = all.reduce((t, x) => t + gdp(x), 0);
         expect(Math.abs(ca.reduce((t, v) => t + v, 0)) / scale).toBeLessThan(1e-12);
         expect(c.pol!.crisis?.id).not.toBe('bankingCrisis'); // não existe na planificação, mesmo com a carência vencida
         c.pol!.crisis = null;
@@ -446,7 +448,7 @@ describe('determinismo e save v11', () => {
       if (player) s.playerId = me.id;
       for (let m = 0; m < 240; m++) (me.pol!.crisis = null), step(s, []);
       const v10 = { ...stripIdeologies(JSON.parse(serialize(s))), schemaVersion: 10 }, m = migrate(structuredClone(v10));
-      expect([m.schemaVersion, m.quarters, m.history]).toEqual([11, [], v10.history]);
+      expect([m.schemaVersion, m.quarters, m.history]).toEqual([12, [], v10.history]);
       m.world.countries.forEach((x, i) => {
         const { pol, econ, fiscal } = structuredClone(x), o = v10.world.countries[i];
         expect(stripIdeologies({ world: { countries: [{ ...structuredClone(x), pol, econ, fiscal }] } }).world.countries[0]).toEqual(o);
@@ -463,7 +465,7 @@ describe('determinismo e save v11', () => {
     const s = newGame1771(1002);
     for (let m = 0; m < 24; m++) step(s, []);
     const v5: any = { ...stripSociety(stripIndustry(JSON.parse(serialize(s)))), schemaVersion: 5 }, m = migrate(v5);
-    expect([m.schemaVersion, finite(m)]).toEqual([11, true]);
+    expect([m.schemaVersion, finite(m)]).toEqual([12, true]);
     for (const c of sovs(m)) expect(c.pol!.leader.ideology).toBe('conservatism');
     for (let t = 0; t < 60; t++) step(m, []);
     expect(finite(m)).toBe(true);

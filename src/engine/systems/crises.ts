@@ -3,11 +3,13 @@ import { CRISES } from '../content/crises.ts';
 import { DECREE_SHOCK } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
 import { planKY, stagnant } from '../economy/plan.ts';
+import { reserveGoal } from '../economy/sfc.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
 import { isDemocracy, MINORITY, SABOTAGE, type Ctx } from '../unlock.ts';
 import type { Axes, Country, CrisisId, GameState, GroupId } from '../types.ts';
 import { aiChoose, STRONGMAN } from './ai.ts';
+import type { TradeWar } from './diplomacy.ts';
 import { shock } from './groups.ts';
 import { isPopulist } from './leaders.ts';
 import { decree } from './policy.ts';
@@ -15,6 +17,7 @@ import { psiShock } from './psi.ts';
 import { oPol, syncRegime } from './regime.ts';
 import { affPol, youthShare } from './society.ts';
 import { adjustDebt } from './state.ts';
+import { gravity } from './trade.ts';
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -38,10 +41,20 @@ export function openCrisis(s: GameState, c: Country, id: CrisisId, trigger: Reco
     logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id });
     return;
   }
-  applyOption(s, c, id, aiChoose(s, c, id, r));
+  applyOption(s, c, id, aiChoose(s, c, id, r), trigger);
 }
 
-function applyOption(s: GameState, c: Country, id: CrisisId, k: number) {
+/** Contágio (doc 4 §5): a quebra de um país assusta os bancos de quem faz com ele 10% do PIB ou mais, menos onde sobram reservas. */
+function contagion(s: GameState, c: Country) {
+  const { dep, idx } = gravity(s);
+  for (const o of s.world.countries) {
+    if (!o.pol || o === c || o.econ.plan) continue;
+    const d = dep[idx[o.id]][idx[c.id]];
+    if (d >= 0.1) o.sfc.stress += 0.12 * Math.min(1.5, d / 0.15) * Math.max(0.3, clip(1.2 - o.sfc.res / reserveGoal(o)));
+  }
+}
+
+function applyOption(s: GameState, c: Country, id: CrisisId, k: number, trigger: Record<string, number>) {
   const o = CRISES[id].options[k], p = c.pol!;
   if (o.loy) shock(c, o.loy);
   for (const [a, d] of Object.entries(o.axes ?? {}) as [keyof Axes, number][]) c.axes[a] = clip(c.axes[a] + d);
@@ -49,7 +62,8 @@ function applyOption(s: GameState, c: Country, id: CrisisId, k: number) {
   if (o.debt) adjustDebt(c, o.debt);
   if (o.decree) decree(s, c, o.decree, false, true);
   if (o.bread) c.policy.subsidy = true;
-  o.act?.(s, c);
+  o.act?.(s, c, trigger);
+  if (id === 'bankingCrisis' || id === 'suddenStop') contagion(s, c);
   syncRegime(s, c);
   if (CRISES[id].cooldown) p.cooldown[id] = s.tickIndex + CRISES[id].cooldown;
   logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id, option: k }, c.id === s.playerId);
@@ -59,9 +73,9 @@ function applyOption(s: GameState, c: Country, id: CrisisId, k: number) {
 export function resolveCrisis(s: GameState, option: number): boolean {
   const c = s.world.countries[s.playerId], p = c?.pol;
   if (!p?.crisis || !Number.isInteger(option) || !optionOk(s, c, p.crisis.id, option)) return false;
-  const id = p.crisis.id;
+  const { id, trigger } = p.crisis;
   p.crisis = null;
-  applyOption(s, c, id, option);
+  applyOption(s, c, id, option, trigger);
   return true;
 }
 
@@ -77,8 +91,15 @@ const SLUMP = 0.017;
 export const exclusion = (c: Country) =>
   clip((c.pol!.coalition.includes('GER') ? 0 : 0.55 * (1 - c.pol!.groups.GER.loy)) + 0.6 * c.soc.ineq - (c.soc.autonomy ? 0.25 : 0));
 
+/** O que janeiro trouxe de fora: refugiados do ano (fração da população) e a disputa comercial de cada país. */
+export interface Abroad { refugees: number[]; tradeWars: Map<number, TradeWar> }
+/** Entrada de refugiados em um ano que abre a crise. */
+const REFUGEES = 0.005;
+/** Chance anual de a IA tratar uma tarifa agressiva como guerra comercial (design). O jogador sempre decide. */
+const P_TRADE_WAR = 0.3;
+
 /** Mensal (fase 5): no máximo uma crise por país por vez, fora do cooldown. */
-export function checkCrises(s: GameState, c: Country, r: Rng) {
+export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
   const p = c.pol!, t = s.tickIndex, m = signals(c), f = c.fiscal;
   if (p.crisis) return;
   const ready = (id: CrisisId) => (p.cooldown[id] ?? -1) <= t;
@@ -132,6 +153,10 @@ export function checkCrises(s: GameState, c: Country, r: Rng) {
   if (ready('company') && m.company > 60 && c.econ.companyLoss >= 3) return open('company', { comp: m.company / 100, years: c.econ.companyLoss });
   if (ready('corruptionScandal') && f.iq < 0.55 && r.next() < 0.3 * (0.55 - f.iq) * (1 - censorship / 100) * (0.3 + 0.7 * c.axes.lib))
     return open('corruptionScandal', { iq: f.iq, cens: censorship });
+  if (!abroad) return;
+  const refugees = abroad.refugees[c.id], war = abroad.tradeWars.get(c.id);
+  if (ready('refugeeWave') && refugees >= REFUGEES) return open('refugeeWave', { refugees: 100 * refugees });
+  if (ready('tradeWar') && war && (c.id === s.playerId || r.next() < P_TRADE_WAR)) return open('tradeWar', { other: war.other, dep: 100 * war.dep, own: +war.own });
 }
 
 /** Custo militar colonial (B1) como fração do exército: a parte da população do império que está nas colônias. */

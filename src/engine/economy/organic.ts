@@ -37,8 +37,10 @@ export const nascent = (c: Country) => c.econ.infant && c.econ.theta < THETA2;
 export const potentialGdp = (c: Country) => c.econ.yAgr + c.econ.yMan + c.econ.yMerc + c.econ.yInd;
 /** PIB efetivo: o potencial movido pelo hiato (sfc.ts). O gerador ainda não tem `sfc`. */
 export const gdp = (c: Country) => potentialGdp(c) * (1 + (c.sfc?.gap ?? 0));
-/** Comércio exterior / PIB de fato: o monopólio estatal da planificação corta à metade, e as habilidades ampliam. */
-export const openness = (c: Country) => c.econ.open * (c.econ.plan ? 0.5 : 1) * (1 + skillMods(c).trade);
+/** Abertura que sobra com os portos fechados. */
+export const reach = (c: Country) => c.econ.open * (c.econ.closedPorts ? 0.15 : 1);
+/** Comércio exterior / PIB de fato: portos fechados deixam 15%, o monopólio estatal da planificação corta à metade, e as habilidades ampliam. */
+export const openness = (c: Country) => reach(c) * (c.econ.plan ? 0.5 : 1) * (1 + skillMods(c).trade);
 const rMerc = (c: Country, coastal: boolean) => 0.08 * (1 + (coastal ? 0.3 * c.econ.merc : 0));
 
 /** Com subsídio do pão a quebra de safra pesa metade no salário real. */
@@ -47,7 +49,7 @@ const harvestPull = (c: Country) => (c.policy.subsidy && c.econ.harvest < 1 ? Ma
 export const wageBase = (c: Country) => c.wageRatio / harvestPull(c);
 
 /** Estoques guardados em % do PIB. */
-const STOCKS = ['cash', 'res', 'ext', 'credit', 'trend'] as const;
+const STOCKS = ['cash', 'res', 'ext', 'credit', 'trend', 'remit'] as const;
 
 /** Recalcula produção, PIB/cap e salário a partir dos estoques. É o único ponto que reajusta ao novo PIB o que é medido em % dele. */
 export function output(c: Country, coastal: boolean, gap?: number) {
@@ -82,7 +84,7 @@ export function initEconomy(c: Country, provinces: Province[], coastal: boolean,
   const agrLabor = Math.min(0.97, Math.max(0.1, 1 - c.demo.urban - s.proto));
   const la = c.pop * agrLabor;
   const hArt = (0.012 * c.gguild * (1 - 0.5 * c.gguild)) / DELTA_H; // estado estacionário
-  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure: 0, enclosing: 'free', companyLoss: 0, serfdom: false, plan: null, ...NO_INDUSTRY };
+  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure: 0, enclosing: 'free', companyLoss: 0, serfdom: false, closedPorts: false, plan: null, ...NO_INDUSTRY };
   const yAgr = s.sAgr * Y;
   c.econ.kMerc = Math.min(s.kY * Y, (0.5 * (1 - s.sAgr) * Y) / rMerc(c, coastal));
   const yMan = Y - yAgr - rMerc(c, coastal) * c.econ.kMerc;

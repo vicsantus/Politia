@@ -19,7 +19,6 @@ Por que este arquivo existe: a Fase 3 foi dividida em 3a (indústria), 3b (socie
 | Tributos: IR progressivo, IVA, imposto corporativo, LVT, grandes fortunas | Matriz de Tributos | Fase 6 | NÃO implementado |
 | Gastos: transferências (Gtrans), consumo público (Gcons), saúde (Ghealth), seguro-desemprego, subsídios a indústria e energia | Matriz de Gastos | Fase 6 | NÃO implementado |
 | Regulação: salário mínimo, EPL, encargos, sindicatos, juros de política, controles de capital, fiscalização digital | Matriz de Regulações | Fase 6 | NÃO implementado |
-| SFC das colônias e fronteiras: crédito, hiato, desemprego, reservas e conta externa. A 3c deixa tudo em 0 fora dos soberanos, e o comércio mundial só soma eles | 19 variáveis | Fase 5, com a relação com a metrópole | NÃO implementado |
 | Filtro HP do hiato de crédito. A 3c usa média móvel (`sfc.ts`, `shortcut:`) | Hiato de crédito | quando houver histórico de crédito por país | NÃO implementado |
 
 A 3c trouxe o que as Eras 0 a 2 usam do doc 1: `docs/pesquisa/equacoes/sfc-3c.md`.
@@ -28,9 +27,8 @@ A 3c trouxe o que as Eras 0 a 2 usam do doc 1: `docs/pesquisa/equacoes/sfc-3c.md
 
 | Item | Seção do doc | Vai para | Situação |
 |---|---|---|---|
-| Secessão e mudança de dono de província. A revolta regional da 3b e a guerra civil da 4a não mexem no mapa | §2 | Fase 5 | NÃO implementado |
+| Secessão e mudança de dono de província. A revolta regional da 3b e a guerra civil da 4a não mexem no mapa. Quem implementar soma 1 a `global.borderVersion` a cada troca (`geo.ts`) | §2 | 5b | NÃO implementado |
 | Educação feminina separada na fecundidade | §1 | Fase 6 | NÃO implementado |
-| Migração internacional, diásporas e brain drain. A 3b traz só a migração interna (Todaro) | §4 | Fase 5 | NÃO implementado |
 | Baixa fecundidade, eleitor mediano, moradia, voto populista, mídia digital | §1, §2, §4, §5 | Fase 6 | NÃO implementado |
 | Rever o retorno da confiança na produtividade. A 4a usa 0,004 por ano, valor de design para a Era 0 | §3 | Fase 6 | NÃO implementado |
 
@@ -40,9 +38,8 @@ A 4a trouxe integridade, valores por coorte, coesão, confiança, crime, censura
 
 | Item | Vai para | Situação |
 |---|---|---|
-| Remoção externa do governante (A6.1) | Fase 5 | NÃO implementado |
-| Hegemonia e bloco formais na difusão vertical. Hoje o hegemon é o maior PIB aberto já industrializado (`ideology.ts`, `shortcut:`) | Fase 5 | NÃO implementado |
-| Propaganda externa e diplomacia ideológica (0,2% a 0,6% do PIB) | Fase 5 | NÃO implementado |
+| Remoção externa do governante (A6.1) | 5b | NÃO implementado |
+| Hegemonia e bloco formais na difusão vertical. Hoje o hegemon é o maior PIB aberto já industrializado (`ideology.ts`, `shortcut:`) | 5c | NÃO implementado |
 | Choque da estagflação, que destrava o Neoliberalismo | Fase 6, com a inflação | NÃO implementado |
 | Custo do populismo no PIB (−10% em 15 anos) | Fase 6 | NÃO implementado |
 | Alcançar o modo `PLAN` jogando. O código e os testes existem, mas o decreto exige Era 4 e o motor para na Era 2. As 4 fases e 2 ramificações do doc 8 também faltam | Fases 6 e 8 | NÃO implementado |
@@ -55,13 +52,21 @@ A 4c trouxe ideologias, habilidades, IA ideológica e o modo `PLAN`: `docs/pesqu
 
 | Item | Vai para | Situação |
 |---|---|---|
-| Fechar portos, atraso militar de quem não se industrializa, retaliação a tarifas | Fase 5 | NÃO implementado |
+| Atraso militar de quem não se industrializa | 5b | NÃO implementado |
 
 ## Doc 9 B1 — Bancos centrais
 
 | Item | Vai para | Situação |
 |---|---|---|
-| Difusão dos bancos centrais depois de 1870. Sem banco central, a meta de profundidade bancária (`yearFiscal`, em `state.ts`) fica abaixo do 0,40 exigido para fundá-lo, e a difusão para em cerca de 20% dos soberanos em 1870 | Fase 5, antes dos marcos de 1900 e 1913 do D1 | NÃO implementado |
+| Difusão dos bancos centrais em 1913. A 5a fez a difusão depois de 1870 (`modernBanks`, em `state.ts`): 80% das sementes ficam na faixa em 1900, mas só **68% em 1913**, contra a meta de 80%. Subir mais o crédito passa do teto da faixa ou não ajuda (`geopolitica-doc4.md`) | antes de o D1 cobrar o marco de 1913 | PARCIAL |
+
+## Doc 4 — Geopolítica
+
+| Item | Vai para | Situação |
+|---|---|---|
+| Convite de pacto da IA ao jogador. Hoje só o jogador propõe | quando houver uma carta de proposta | NÃO implementado |
+
+A 5a trouxe comércio bilateral, crédito das colônias, pactos, sanções, operações secretas, propaganda, portos fechados e migração internacional: `docs/pesquisa/equacoes/geopolitica-doc4.md` e `docs/specs/ia-completa.md`.
 
 ## Isenções transitórias do D1
 
@@ -69,4 +74,4 @@ Em 1850 e 1870, a regra é no máximo **1 indicador fora entre 9**, e não 2 ent
 
 | Isenção | Por quê | Termina em |
 |---|---|---|
-| `colonial` aparece sem contar | nenhum sistema cria ou perde colônias | Fase 5 |
+| `colonial` aparece sem contar | nenhum sistema cria ou perde colônias | 5c |

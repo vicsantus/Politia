@@ -109,7 +109,7 @@ export function initSociety(c: Country, provinces: Province[]) {
     ineq: 0,
     autonomy: false,
     g0: 0, // initGini
-    sec: [], evi: [], ancSec: 0, ancEvi: 0, trustGen: 0, trust0: 0, crime: 0, crime0: 0, cc: 0, civilWarUntil: -1, // initCulture
+    sec: [], evi: [], ancSec: 0, ancEvi: 0, trustGen: 0, trust0: 0, crime: 0, crime0: 0, cc: 0, civilWarUntil: -1, migRate: 0, brainDrain: 0, // initCulture
   };
   yearRegions(c, provinces);
 }

@@ -84,7 +84,7 @@ Notas:
 | Lei de patentes (decreto, 12 meses) | conhecimento; SIN −0,05, GC +0,05, IE +0,10 | Lib ≥ 0,20 (doc), alfabetização > 15% (design) |
 | Indústria nascente e banco de fomento (decreto, 6 meses) | $Merc$ +0,20; até $\theta = 0{,}22$, barreira −2 p.p. e salário real −5%; capital +0,3 do PIB, sem prazo; SIN −0,05, GC +0,10 | $\theta < 0{,}22$, $B_{\text{fin}} > 0{,}30$ e outro país à frente com $\theta \ge 0{,}10$ |
 
-Bloquear: proteger guildas (B1) e proibir cercamentos (`sociedade-3b.md`). Fechar portos está em `docs/specs/adiado.md`.
+Bloquear: proteger guildas (B1) e proibir cercamentos (`sociedade-3b.md`). Fechar os portos (decreto da 5a, só na Era 0) corta 85% da abertura que entra em $dTech$, na difusão do conhecimento e na desindustrialização: `geopolitica-doc4.md`.
 
 ## Resultado no sim da 3a (100 sementes × 100 anos)
 

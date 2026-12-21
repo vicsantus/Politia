@@ -1,6 +1,6 @@
 # Mini-spec — IA mínima dos países (Fases 2 a 4c)
 
-PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Esta é a versão mínima, antes da Fase 2. A completa (alianças, guerra, colônias, blocos) vem antes da Fase 5.
+PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Esta é a versão mínima, antes da Fase 2. A diplomacia da 5a (regras 14 a 16) está em `ia-completa.md`; guerra, colônias e blocos vêm nas fatias seguintes.
 
 ## Escopo
 
@@ -83,4 +83,4 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
 
 ## Fora do escopo
 
-Diplomacia, guerra, colônias e compra de habilidades.
+Guerra, colônias e compra de habilidades. A diplomacia está em `ia-completa.md`.

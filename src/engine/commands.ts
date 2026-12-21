@@ -1,4 +1,5 @@
 import { RIVAL } from './content/levers.ts';
+import type { DipAction } from './systems/diplomacy.ts';
 import type { DecreeId, IdeologyId, LeverId, Policy } from './types.ts';
 
 /** Ações do jogador. Agem sobre `playerId`; a IA usa as mesmas regras direto no tick. */
@@ -8,6 +9,7 @@ export type CommandBody =
   | { kind: 'decree'; id: DecreeId; negotiate?: boolean } // negotiate: paga para passar por um veto (policy.ts)
   | { kind: 'buySkill'; id: string }
   | { kind: 'banIdeology'; id: IdeologyId } // proscreve ou legaliza
+  | { kind: 'diplomacy'; action: DipAction; target: number }
   | { kind: 'crisisChoice'; option: number };
 export type Command = CommandBody & { tickIndex: number };
 
@@ -21,7 +23,9 @@ export function enqueue(queue: Command[], cmd: Command) {
 /** Imposto, gasto e subsídio do pão só mudam no trimestre, junto com a arrecadação: não dá para oscilar entre dois pagamentos. */
 const quarterly = (b: CommandBody) => b.kind === 'setLever' || (b.kind === 'decree' && b.id === 'breadSubsidy');
 const sameOrder = (a: CommandBody, b: CommandBody) =>
-  (a.kind === 'setLever' && b.kind === 'setLever' && a.lever === b.lever) || (a.kind === b.kind && 'id' in a && 'id' in b && a.id === b.id);
+  (a.kind === 'setLever' && b.kind === 'setLever' && a.lever === b.lever) ||
+  (a.kind === 'diplomacy' && b.kind === 'diplomacy' && a.action === b.action && a.target === b.target) ||
+  (a.kind === b.kind && 'id' in a && 'id' in b && a.id === b.id);
 
 const negotiates = (b: CommandBody) => b.kind === 'decree' && !!b.negotiate;
 

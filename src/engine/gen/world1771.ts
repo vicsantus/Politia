@@ -9,6 +9,7 @@ import { COALITION, GROUPS, target, weigh } from '../systems/groups.ts';
 import { initIdeology } from '../systems/ideology.ts';
 import { hereditary, newLeader } from '../systems/leaders.ts';
 import { updatePsi } from '../systems/psi.ts';
+import { emptyDip } from '../systems/diplomacy.ts';
 import { initCulture, initPeoples, initSociety, tfrFor } from '../systems/society.ts';
 import { initFiscal } from '../systems/state.ts';
 import { sovereign, type Ctx } from '../unlock.ts';
@@ -258,7 +259,7 @@ export function generateWorld1771(seed: number): World {
       debtPct: Math.round(v(s.debt)),
       axes: Object.fromEntries(AXIS_KEYS.map((k, i) => [k, v(AXES[regime][i])])) as unknown as Axes,
       demo: { urban: at(d.urban, uq), literacy: at(d.literacy, uq), tfr: v(d.tfr), e0: v(d.e0), gini: v(d.gini) },
-      policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0, army: 0, cadastre: 0, canals: 0, schools: 0, censorship: 0 }, subsidy: false, pending: [], target: null! },
+      policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0, army: 0, cadastre: 0, canals: 0, schools: 0, censorship: 0, propaganda: 0 }, subsidy: false, pending: [], target: null! },
       pol: null,
       // preenchidos nos passos 6–9, abaixo
       soc: null!,
@@ -298,9 +299,10 @@ export function generateWorld1771(seed: number): World {
   }
 
   const world: World = {
-    global: { perezEra: 0, yFrontier: 4300, mach: 0, normTerritorialIntegrity: 0.15, normDecolonization: 0.05, globalMetallicRatio: 15.5, globalWaveRev: 0 },
+    global: { perezEra: 0, yFrontier: 4300, mach: 0, normTerritorialIntegrity: 0.15, normDecolonization: 0.05, globalMetallicRatio: 15.5, globalWaveRev: 0, borderVersion: 0 },
     countries,
     provinces,
+    dip: emptyDip(),
   };
 
   // Passos 7–9: economia pré-industrial (B1), finanças públicas (A1, A2) e classes sob a IPF (A3)
@@ -357,7 +359,7 @@ export function initPolitics(world: World, seed: number, year: number, t = 0) {
       psi: { v: 0, mass: 0, elite: 0, state: 0, shock: 0 },
       crisis: null,
       // Carência de 12 meses (design): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca
-      cooldown: Object.fromEntries((['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade', 'wave1848', 'impeachment', 'autogolpe', 'juntaExit', 'planStagnation'] as const).map((k) => [k, t + 12])),
+      cooldown: Object.fromEntries((['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade', 'wave1848', 'impeachment', 'autogolpe', 'juntaExit', 'planStagnation', 'tradeWar', 'refugeeWave'] as const).map((k) => [k, t + 12])),
       vacuumUntil: -1,
       revSince: -1,
       lastCoup: -1,

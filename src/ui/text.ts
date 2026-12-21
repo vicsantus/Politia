@@ -2,8 +2,9 @@ import { DECREE } from '../engine/content/levers.ts';
 import { LOYALTY, SCALE, SKILL, type Skill, type SkillKey } from '../engine/content/skills.ts';
 import type { Factor } from '../engine/economy/industry.ts';
 import type { DriverKey, Series } from '../engine/explain.ts';
+import type { DipAction } from '../engine/systems/diplomacy.ts';
 import type { TermKey } from '../engine/systems/groups.ts';
-import type { Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, Era, EventKind, GameEvent, GroupId, IdeologyId, LeverId, VetoBy } from '../engine/types.ts';
+import type { Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, Era, EventKind, GameEvent, GroupId, IdeologyId, LeverId, PactKind, VetoBy } from '../engine/types.ts';
 
 export const ARCH: Record<Archetype, string> = {
   maritimo: 'Império Marítimo',
@@ -125,8 +126,8 @@ const pct = (v: number) => `${fmt(v)}%`;
 export const n2 = (v: number) => fmt(v, 2);
 type Trigger = Record<string, number>;
 
-/** Nome, causa (com os valores do gatilho) e rótulo de cada opção, na ordem de content/crises.ts. */
-export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger) => string; options: string[]; locked?: Record<number, string> }> = {
+/** Nome, causa (com os valores do gatilho e o nome do outro país, se houver) e rótulo de cada opção, na ordem de content/crises.ts. */
+export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, other: string) => string; options: string[]; locked?: Record<number, string> }> = {
   fiscalRevolt: {
     name: 'Revolta fiscal',
     cause: (t) => `A receita subiu ${fmt(t.rise, 1)} p.p. do PIB em 2 anos, com legibilidade administrativa ${n2(t.lAdm)} e sem consentimento do Legislativo (${n2(t.leg)}).`,
@@ -282,6 +283,26 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger) => str
       'Manter o plano (Ψ +0,10; o problema volta)',
     ],
   },
+  tradeWar: {
+    name: 'Guerra comercial',
+    cause: (t, other) => t.own
+      ? `${other} sancionou o país por causa da sua tarifa. O comércio entre os dois vale ${pct(t.dep)} do seu PIB.`
+      : `${other} subiu a tarifa de uma vez. O comércio entre os dois vale ${pct(t.dep)} do seu PIB.`,
+    options: [
+      'Retaliar (alfândega +4 p.p. e sanção; agrada o grande capital, irrita os trabalhadores)',
+      'Recuar (alfândega −4 p.p. e fim da sua sanção; irrita o grande capital)',
+      'Absorver o golpe (dívida +0,5 p.p.)',
+    ],
+  },
+  refugeeWave: {
+    name: 'Onda de refugiados',
+    cause: (t) => `A guerra ou a fome do outro lado da fronteira trouxe ${fmt(t.refugees, 1)}% da população em um ano.`,
+    options: [
+      'Integrar com trabalho (dívida +0,6 p.p., confiança +0,02; irrita os trabalhadores)',
+      'Recolher em campos fechados (dívida +1 p.p., Ψ e crime sobem)',
+      'Fechar a fronteira (irrita os intelectuais, agrada a elite agrária)',
+    ],
+  },
   revolution: {
     name: 'Revolução',
     cause: (t) => `Serviço da dívida em ${pct(t.svc)} da receita, privilégio ${n2(t.priv)}, Ψ ${n2(t.psi)} e exército desleal (${n2(t.fa)}): o Antigo Regime caiu. Privilégios e guildas foram abolidos.`,
@@ -297,7 +318,23 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger) => str
 /** Data de um tick (tick 0 = jan. 1771). */
 export const tickDate = (t: number) => fmtDate(1771 + Math.floor(t / 12), (t % 12) + 1);
 
-export function eventText(e: GameEvent, country: string): string {
+export const PACT: Record<PactKind, string> = { ally: 'aliança', fta: 'acordo de comércio' };
+
+/** Ações sobre outro soberano (engine/systems/diplomacy.ts). */
+export const DIP: Record<DipAction, { label: string; button: string; effect: string }> = {
+  ally: { label: 'Aliança', button: 'Propor', effect: 'Reduz a ameaça entre os dois e esfria a hostilidade. Romper antes de 10 anos com um governo parecido custa credibilidade.' },
+  breakAlly: { label: 'Aliança', button: 'Romper', effect: 'A hostilidade dele sobe. Se a aliança tem menos de 10 anos e os governos são parecidos, a credibilidade cai 0,03.' },
+  fta: { label: 'Acordo de comércio', button: 'Propor', effect: 'O comércio entre os dois cresce por 8 anos. Agrada o grande capital e irrita a elite agrária dos dois lados.' },
+  breakFta: { label: 'Acordo de comércio', button: 'Encerrar', effect: 'O comércio entre os dois volta ao que era.' },
+  rival: { label: 'Rivalidade', button: 'Declarar', effect: 'Encerra o acordo de comércio e abre caminho para sanções e operações secretas. Sobe a hostilidade dos dois.' },
+  endRival: { label: 'Rivalidade', button: 'Encerrar', effect: 'A hostilidade que sobrou esfria 10% ao ano.' },
+  sanction: { label: 'Sanção comercial', button: 'Impor', effect: 'Corta o comércio entre os dois, e custa aos dois. Dura até você levantar. Com três países ou mais contra o alvo, o corte é maior.' },
+  liftSanction: { label: 'Sanção comercial', button: 'Levantar', effect: 'O comércio entre os dois volta.' },
+  covert: { label: 'Operação secreta', button: 'Ordenar', effect: 'Dívida +0,5 p.p. Tem 39% de chance de abalar o governo de lá e 70% de vir a público, o que sobe muito a hostilidade.' },
+};
+
+/** `other`: o nome do outro país nos eventos entre dois países. */
+export function eventText(e: GameEvent, country: string, other = 'outro país'): string {
   switch (e.kind) {
     case 'death': return `${country}: morre ${e.old}; assume ${e.leader}.`;
     case 'abdication': return `${country}: ${e.old} abdica; assume ${e.leader}.`;
@@ -324,6 +361,12 @@ export function eventText(e: GameEvent, country: string): string {
     }
     case 'ideology': return `${country}: ${IDEOLOGY[e.ideology!]} passa a disputar o poder.`;
     case 'ban': return `${country}: ${IDEOLOGY[e.ideology!]} ${e.banned ? 'cai na ilegalidade' : 'volta à legalidade'}.`;
+    case 'pact':
+      if (e.ok === false) return `${other} recusa ${PACT[e.pact!]} com ${country}.`;
+      return e.ended ? `${country} rompe ${PACT[e.pact!]} com ${other}.` : `${country} e ${other} assinam ${PACT[e.pact!]}.`;
+    case 'rival': return e.ended ? `${country} e ${other} encerram a rivalidade.` : `${country} declara ${other} seu rival.`;
+    case 'sanction': return e.ended ? `${country} levanta a sanção contra ${other}.` : `${country} impõe sanção comercial a ${other}.`;
+    case 'covert': return `${country}: operação secreta contra ${other} ${e.ok ? 'abala o governo de lá' : 'fracassa'}${e.exposed ? ' e vem a público' : ''}.`;
     case 'skill': return `${country}: nova habilidade, ${SKILL.get(e.skill!)!.label} (${IDEOLOGY[e.ideology!]}).`;
   }
 }
@@ -370,6 +413,7 @@ export const DRIVER: Record<DriverKey, string> = {
   urban: 'Crescimento das cidades',
   land: 'Alíquota da terra',
   customs: 'Alíquota da alfândega (com contrabando)',
+  tradeAccess: 'Acesso ao comércio (sanções, acordos e tarifas dos parceiros)',
   excise: 'Alíquota da excise',
   legibility: 'Legibilidade administrativa',
   privilege: 'Privilégio estamental',
@@ -439,6 +483,7 @@ export const LEVER_HINT: Record<LeverId, string> = {
   cadastre: 'Agrada a burocracia e melhora a arrecadação aos poucos. Acima de 0,40 de cadastro, a terra passa de 5% sem precisar de arrendatários.',
   schools: 'Ensina primeiro os jovens: a média dos adultos leva décadas. Rende mais com capacidade estatal. Irrita um pouco as regiões.',
   canals: 'Deixa o carvão mais acessível aos poucos. Rende 50% mais na Era 2, com as ferrovias.',
+  propaganda: 'Leva mais longe a ideologia no poder e aumenta um pouco o comércio. Irrita as autocracias vizinhas de ideologia oposta.',
   censorship: 'Anda 10 p.p. por trimestre. Subir acalma as massas e esconde escândalos, mas irrita os intelectuais e favorece a corrupção. Acima de 50% você também deixa de ver o stress e as lealdades reais; a partir de 70%, o descontentamento pode estourar de uma vez. Numa democracia, cada aumento acima de 20% custa confiança e integridade, e com liberdades acima de 0,80 ele não é possível.',
 };
 
@@ -469,6 +514,8 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   groomSuccessor: 'A próxima sucessão tem um quarto do risco de disputa e agrada o exército e a burocracia. Vale uma vez.',
   purgeCircle: 'Personalismo +0,15 e fim do vácuo sucessório: menos golpes, mais atentados. Custa capacidade do Estado −0,08, Legislativo −0,08, integridade −0,05 e confiança −0,04. Um exército desleal perde em vez de ganhar.',
   centralPlanning: 'As fábricas passam ao Estado: receita de 45% a 60% do PIB, quase toda reinvestida. Cresce rápido enquanto há gente no campo para virar operário, e depois estagna. Comércio exterior pela metade, salários comprimidos e nenhuma crise bancária.',
+  closePorts: 'Sobram 15% do comércio, e a concorrência das máquinas cai na mesma medida. Encerra os acordos de comércio e a propaganda, e ninguém entra nem sai do país.',
+  openPorts: 'O comércio, a migração e a concorrência das máquinas voltam ao normal.',
   marketReform: 'Devolve as empresas ao mercado e os impostos voltam a ser a única receita. Liberdades +0,08.',
 };
 
@@ -484,4 +531,4 @@ export const FACTOR: Record<Factor, { label: string; hint: string }> = {
 };
 
 /** Acontecimentos do país do jogador (e o pioneiro de cada era e a onda revolucionária, de qualquer país) que viram aviso na tela, sem pausar. As crises já abrem um card. */
-export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto', 'ideology', 'ban', 'skill'];
+export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto', 'ideology', 'ban', 'skill', 'pact', 'rival', 'sanction', 'covert'];

@@ -1,16 +1,18 @@
 // Surgimento e difusão das 13 ideologias (doc 9 A4). Equações, limiares e desvios do doc: docs/pesquisa/equacoes/ideologias-a4.md.
 import { IDEOLOGIES } from '../content/skills.ts';
-import { gdp } from '../economy/organic.ts';
+import { gdp, reach as openTo } from '../economy/organic.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
 import type { Country, GameState, GroupId, IdeologyId, IdeologyState, World } from '../types.ts';
 import { isDemocracy, type Unlock } from '../unlock.ts';
+import { peoplesOf } from './geo.ts';
 import { GROUPS, shock } from './groups.ts';
 import { erode } from './policy.ts';
 import { eviMean, oPol } from './regime.ts';
 import { ruling } from './skills.ts';
 import { affPol, secMean } from './society.ts';
 import { atWar, cens, treasury } from './state.ts';
+import { gravity, propaganda, type Gravity } from './trade.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const sig = (x: number, mid: number, k: number) => 1 / (1 + Math.exp(-k * (x - mid)));
@@ -71,15 +73,8 @@ export function viability(w: World, c: Country): Record<IdeologyId, number> {
   };
 }
 
-type Peoples = Map<number, Set<number>>;
-/** Povos presentes em cada país. */
-export function peoplesOf(w: World): Peoples {
-  const out: Peoples = new Map();
-  for (const p of w.provinces) if (p.owner >= 0) (out.get(p.owner) ?? out.set(p.owner, new Set()).get(p.owner)!).add(p.people);
-  return out;
-}
 /** Proximidade cultural (0–1): um povo nos dois lados da fronteira e valores parecidos. Todo soberano nasce no mesmo continente, então ele não entra. */
-export function culturalProx(a: Country, b: Country, peoples: Peoples): number {
+export function culturalProx(a: Country, b: Country, peoples: Map<number, Set<number>>): number {
   const theirs = peoples.get(b.id), shared = [...(peoples.get(a.id) ?? [])].some((p) => theirs?.has(p));
   const gap = (Math.abs(secMean(a) - secMean(b)) + Math.abs(eviMean(a) - eviMean(b))) / 2;
   return clip(0.45 * +shared + 0.55 * Math.max(0, 1 - gap / 0.25));
@@ -97,22 +92,23 @@ function updateActive(c: Country, wave = false): IdeologyId[] {
 }
 
 /** Janeiro: difusão entre países pelo comércio e pela proximidade, e crescimento pela viabilidade. Todos leem as forças do ano anterior. */
-export function yearIdeologies(s: GameState) {
+export function yearIdeologies(s: GameState, { X, idx }: Gravity = gravity(s)) {
   const w = s.world, t = s.tickIndex, sov = w.countries.filter((c) => c.pol), peoples = peoplesOf(w);
-  const Y = sov.map(gdp), mean = Y.reduce((a, b) => a + b, 0) / Y.length, before = sov.map((c) => ({ ...c.pol!.ideo.share }));
+  const Y = sov.map(gdp), before = sov.map((c) => ({ ...c.pol!.ideo.share }));
   const prox = sov.map((a) => sov.map((b) => (a === b ? 0 : culturalProx(a, b, peoples))));
   // shortcut: hegemon = maior PIB aberto já industrializado; a hegemonia formal é da Fase 5
+  const loud = (o: Country) => 1 + 1.5 * propaganda(o); // a propaganda externa leva a ideologia mais longe
   let lead = -1;
   sov.forEach((c, i) => {
     const weight = (k: number) => Y[k] * (0.4 + sov[k].econ.open);
     if (c.era >= 1 && (lead < 0 || weight(i) > weight(lead))) lead = i;
   });
   sov.forEach((c, i) => {
-    const I = c.pol!.ideo, S = before[i], V = viability(w, c), media = press(c), censor = cens(c), open = c.econ.open;
-    const links = sov.map((o, j) => Math.sqrt(Math.max(0.02, open) * Math.max(0.02, o.econ.open) * (Y[j] / mean)) * prox[i][j]);
+    const I = c.pol!.ideo, S = before[i], V = viability(w, c), media = press(c), censor = cens(c), open = openTo(c), row = idx[c.id];
+    const links = sov.map((o, j) => (X[row][idx[o.id]] + X[idx[o.id]][row]) * prox[i][j] * loud(o));
     const total = links.reduce((a, b) => a + b, 0), reach = total > 0 ? clip(0.35 + 2 * open, 0.35) / total : 0;
     const example = sov.map((o) => (inPulse(o, t) ? 1 + HEURISTIC / (0.25 + oPol(c)) : 1));
-    const pull = lead >= 0 && lead !== i ? (VERTICAL * 0.35 * clip(2 * open) * Y[lead]) / (Y[lead] + Y[i]) : 0;
+    const pull = lead >= 0 && lead !== i ? (VERTICAL * 0.35 * clip(2 * open) * Y[lead] * loud(sov[lead])) / (Y[lead] + Y[i]) : 0;
     const next = {} as IdeologyState['share'];
     for (const m of IDEOLOGIES) {
       const D = links.reduce((a, l, j) => a + l * reach * before[j][m] * example[j], 0) + (pull && pull * before[lead][m]);

@@ -13,6 +13,7 @@ import { aiChoose, aiYear } from '../src/engine/systems/ai.ts';
 import { giniCap, initGini, yearClasses } from '../src/engine/systems/classes.ts';
 import { checkCrises, optionOk, resolveCrisis } from '../src/engine/systems/crises.ts';
 import { target } from '../src/engine/systems/groups.ts';
+import { trading } from '../src/engine/systems/trade.ts';
 import { decree, enactDue, setLever } from '../src/engine/systems/policy.ts';
 import { psiParts, updatePsi } from '../src/engine/systems/psi.ts';
 import { informal } from '../src/engine/systems/society.ts';
@@ -42,12 +43,12 @@ const modern = (c: Country) => {
 
 describe('contas', () => {
   it('o mundo fecha, e cada estoque anda exatamente o que o fluxo manda: 3 sementes × 100 anos, com calotes e crises', () => {
-    const seen = { default: 0, rationed: 0, crisisDebt: 0, decreeDebt: 0, war: 0, overflow: 0 };
+    const seen = { default: 0, rationed: 0, crisisDebt: 0, decreeDebt: 0, covertDebt: 0, war: 0, overflow: 0 };
     let checked = 0, skipped = 0;
     for (const seed of [41, 42, 43]) {
       const s = newGame1771(seed), sov = s.world.countries.filter((c) => c.pol);
-      let crises: GameEvent[] = [], decrees: GameEvent[] = [];
-      eventHook.on = (e) => (e.kind === 'crisis' && crises.push(e), e.kind === 'decree' && decrees.push(e));
+      let crises: GameEvent[] = [], decrees: GameEvent[] = []; // `decrees`: o que o Estado gasta antes do fechamento, com as operações secretas
+      eventHook.on = (e) => (e.kind === 'crisis' && crises.push(e), (e.kind === 'decree' || e.kind === 'covert') && decrees.push(e));
       const halved = (c: Country) => crises.some((e) => e.c === c.id && e.crisis === 'crownFiscal' && e.option === 0);
       // Quem mais paga juros é do jogador: a escolha dele cai entre dois ticks, então o calote se confere sem a conta do trimestre
       const burden = (c: Country) => c.fiscal.spending.debt / treasury(c);
@@ -72,7 +73,7 @@ describe('contas', () => {
           let gov = b.gov, out = b.out, spent = 0;
           // O custo do decreto e o fechamento do Tesouro vêm antes de a demanda do trimestre mexer no PIB
           const Yt = potentialGdp(c) * (1 + b.gap);
-          for (const e of decrees) if (e.c === c.id && e.debt) (gov += (e.debt / 100) * Yt), seen.decreeDebt++;
+          for (const e of decrees) if (e.c === c.id && e.debt) (gov += (e.debt / 100) * Yt), seen[e.kind === 'covert' ? 'covertDebt' : 'decreeDebt']++;
           seen.war += +(c.fiscal.spending.war > 0);
           if (quarter) {
             const deficit = spending(c) - treasury(c);
@@ -99,8 +100,8 @@ describe('contas', () => {
           zero(Math.min(0, f.res, f.cash, f.credit, f.stress, f.u, c.debtPct), `${at} negativo`);
         });
         if (!quarter) continue;
-        const total = sum(sov.map(gdp));
-        for (const k of ['ca', 'ext'] as const) zero(sum(sov.map((c) => c.sfc[k] * gdp(c))) / total, `${seed} mundo ${k}`);
+        const traders = s.world.countries.filter(trading), total = sum(traders.map(gdp));
+        for (const k of ['ca', 'ext', 'remit'] as const) zero(sum(traders.map((c) => c.sfc[k] * gdp(c))) / total, `${seed} mundo ${k}`);
       }
     }
     expect(skipped / checked).toBeLessThan(0.01);
@@ -164,11 +165,11 @@ describe('hiato e desemprego', () => {
     expect(read()).toMatchObject({ unemployment: 0, panic: 0 });
   });
 
-  it('a partida nasce parada; colônias e fronteiras ficam fora', () => {
+  it('a partida nasce parada; as fronteiras ficam fora', () => {
     const s = newGame1771(6);
     for (let m = 0; m < 4; m++) step(s, []);
     for (const c of s.world.countries) {
-      if (c.pol) expect(Math.abs(c.sfc.gap), c.name).toBeLessThan(0.01);
+      if (trading(c)) expect(Math.abs(c.sfc.gap), c.name).toBeLessThan(0.01);
       else expect([c.sfc.gap, c.sfc.credit, c.sfc.res, c.sfc.u, c.sfc.cash, c.sfc.ext], c.name).toEqual([0, 0, 0, 0, 0, 0]);
     }
   });
@@ -256,8 +257,9 @@ describe('indústria, Gini e Ψ', () => {
     expect(pull()).toBeCloseTo(before, 12);
   });
 
-  it('colônia não tem SFC, e por isso o capital não freia a indústria dela', () => {
+  it('a metrópole financia a colônia: a falta de capital não freia a indústria dela', () => {
     const s = newGame1771(3), c = s.world.countries.find((c) => c.colonyType === 'povoamento')!;
+    c.sfc.credit = 0;
     expect(capital(c)).toBeLessThan(0.8);
     expect(takeoff(s, c).funding).toBe(1);
   });
@@ -511,7 +513,7 @@ describe('save v7 → v10', () => {
       step(s, []);
     }
     const v7: any = { ...stripSfc(JSON.parse(serialize(s))), schemaVersion: 7 }, m = migrate(structuredClone(v7));
-    expect(m.schemaVersion).toBe(11);
+    expect(m.schemaVersion).toBe(12);
     m.world.countries.forEach((c, i) => {
       const o = v7.world.countries[i];
       expect([c.gdpPerCap, c.wageRatio, c.debtPct, c.demo.gini, c.pol?.psi]).toEqual([o.gdpPerCap, o.wageRatio, o.debtPct, o.demo.gini, o.pol?.psi ?? undefined]);

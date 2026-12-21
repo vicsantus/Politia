@@ -24,11 +24,11 @@ $$P_i = \text{clip}_{[0{,}08;\,1]}\big(0{,}45\,\text{Lit} + 0{,}35\,(1 - cens)(0
 
 ## Difusão (image66)
 
-$$D_{m,i} = \sum_j w_{ij}\,S_{m,j}\,H_j + 0{,}25 \cdot 0{,}35\,\text{clip}(2\,open_i)\,\frac{Y_h}{Y_h + Y_i}\,S_{m,h}$$
+$$D_{m,i} = \sum_j w_{ij}\,S_{m,j}\,H_j + 0{,}25 \cdot 0{,}35\,\text{clip}(2\,open_i)\,\frac{Y_h\,\pi_h}{Y_h + Y_i}\,S_{m,h}$$
 
-- **Horizontal.** O peso bruto é $\sqrt{\max(0{,}02;\,open_i)\max(0{,}02;\,open_j)\,Y_j/\bar Y} \cdot \text{Prox}_{ij}$. Os pesos de cada país são normalizados e multiplicados por $\text{clip}_{[0{,}35;\,1]}(0{,}35 + 2\,open_i)$: país fechado recebe pouco.
+- **Horizontal.** Desde a 5a, o peso bruto é o comércio bilateral, $(X_{ij} + X_{ji}) \cdot \text{Prox}_{ij} \cdot \pi_j$ (`geopolitica-doc4.md`): sanção e distância também seguram ideias. $\pi = 1 + 1{,}5\,\frac{\text{propaganda}}{0{,}6\%\,\text{do PIB}}$. Os pesos de cada país são normalizados e multiplicados por $\text{clip}_{[0{,}35;\,1]}(0{,}35 + 2\,open_i)$: país fechado recebe pouco. Com os portos fechados, $open$ conta 15%.
 - **Exemplo da revolução.** $H_j = 1 + 1{,}8/(0{,}25 + O_{\text{pol},i})$ nos 12 meses depois de uma revolução em $j$; senão, 1. É a heurística de Weyland: onde há poucos partidos e sindicatos, a revolução do vizinho convence mais.
-- **Vertical.** $h$ é o maior $Y\,(0{,}4 + open)$ entre os países da Era 1 em diante. `shortcut:` a hegemonia formal é da Fase 5.
+- **Vertical.** $h$ é o maior $Y\,(0{,}4 + open)$ entre os países da Era 1 em diante. `shortcut:` a hegemonia formal é da 5c.
 
 **Proximidade cultural** (o doc não dá fórmula):
 

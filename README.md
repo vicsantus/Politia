@@ -23,7 +23,8 @@ npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politic
 6. Na aba **Política**, use a censura e os decretos políticos (serviço civil, anticorrupção, servidão e autonomia). Com a censura acima de 50%, o stress e as lealdades viram estimativas otimistas: você cala a imprensa e perde os olhos.
 7. No bloco **Moeda e crédito** do Tesouro, vigie o crédito (alerta 2 p.p. acima da tendência) e a pressão cambial (perigo acima de 20): são o aviso da crise bancária e da parada súbita.
 8. Em **Política → Ideologias**, veja que famílias disputam o poder e gaste os pontos da família que governa em habilidades. Elas dormem quando o governo muda de família. Proscrever uma rival custa lealdade e pode empurrá-la para a clandestinidade.
-9. Uma crise pausa o jogo até você escolher uma opção.
+9. Na aba **Mundo**, veja de quem o seu comércio depende e quem são seus aliados e rivais. Toque num país do mapa para propor aliança ou acordo, declarar rivalidade, sancionar ou agir em segredo: a tela diz se ele aceitaria e por quê. A lente **Diplomacia** pinta as relações do país escolhido.
+10. Uma crise pausa o jogo até você escolher uma opção.
 
 ## Código
 

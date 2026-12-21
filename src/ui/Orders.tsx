@@ -61,6 +61,7 @@ const DONE: Partial<Record<DecreeId, (c: Country) => boolean>> = {
   bigBangReform: (c) => c.fiscal.bigBangUntil >= 0,
   groomSuccessor: (c) => c.pol!.groomed,
   centralPlanning: (c) => !!c.econ.plan,
+  closePorts: (c) => c.econ.closedPorts,
 };
 
 export function Decrees({ ids, view, onOrder }: { ids: DecreeId[]; view: PlayerView; onOrder: OnOrder }) {

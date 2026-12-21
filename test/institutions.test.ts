@@ -372,7 +372,7 @@ describe('crises', () => {
       for (let m = 0; m < 600; m++) step(s, []);
     }
     for (const id of ['corruptionScandal', 'ethnicCivilWar', 'cascade'] as const) expect(n[id] ?? 0, id).toBeGreaterThan(0);
-  });
+  }, 60_000); // 10 mundos × 50 anos, com os outros arquivos disputando a CPU
 });
 
 describe('"Por quê?" da 4a', () => {
@@ -415,7 +415,7 @@ describe('save v8 → v10', () => {
     for (let m = 0; m < 240; m++) (me.pol!.crisis = null), step(s, []);
     const v8 = old(s), m = migrate(structuredClone(v8)), psi = 1 + SERIES.indexOf('psi');
     const c = m.world.countries[m.playerId];
-    expect([m.schemaVersion, m.quarters]).toEqual([11, []]);
+    expect([m.schemaVersion, m.quarters]).toEqual([12, []]);
     m.world.countries.forEach((x, i) => {
       const o = v8.world.countries[i];
       expect([x.gdpPerCap, x.wageRatio, x.debtPct, x.cest, x.fiscal.revenue, x.pol?.psi]).toEqual([o.gdpPerCap, o.wageRatio, o.debtPct, o.cest, o.fiscal.revenue, o.pol?.psi ?? undefined]);

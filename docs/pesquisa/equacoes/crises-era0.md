@@ -1,13 +1,13 @@
-# Crises das Eras 0 a 2 (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2; doc 3 §1; doc 5)
+# Crises das Eras 0 a 2 (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2; doc 3 §1; doc 4 §4 e §5; doc 5)
 
 Os gatilhos vêm do doc onde a fonte dá número. Opções, efeitos, cooldowns e a carência inicial são **design (Politia)**. Código: `src/engine/content/crises.ts` (dados) e `src/engine/systems/crises.ts` (gatilhos e resolução). Textos: `src/ui/text.ts`.
 
 ## Regras gerais
 
 - Só soberanos. No máximo uma crise aberta por país.
-- Checagem mensal na fase 5 do tick, depois da 1789 e do líder. Ordem: fiscal da Coroa → bancária → parada súbita → Gresham → juvenil → cascata → guerra civil → motim → revolta regional; em janeiro também subsistência → revolta fiscal → agitação ludista → companhia → escândalo de corrupção.
+- Checagem mensal na fase 5 do tick, depois da 1789 e do líder. Ordem: fiscal da Coroa → bancária → parada súbita → Gresham → juvenil → cascata → guerra civil → motim → revolta regional; em janeiro também subsistência → revolta fiscal → agitação ludista → companhia → escândalo de corrupção → refugiados → guerra comercial.
 - No país do jogador a crise fica pendente e o jogo pausa (card). Nos demais, a IA escolhe na hora (`ia-minima.md`, regra 7).
-- Cooldown de 24 meses depois da escolha (36 na revolta regional e nas três da 3c; 48 na cascata e no escândalo e 120 na guerra civil, da 4a). O vácuo e os cards informativos não têm cooldown.
+- Cooldown de 24 meses depois da escolha (36 na revolta regional e nas três da 3c; 48 na cascata e no escândalo e 120 na guerra civil, da 4a; 48 nas duas da 5a). O vácuo e os cards informativos não têm cooldown.
 - Carência de 12 meses no início da partida (e na migração de um save para a versão que traz a crise): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca e não espera.
 - Cada crise guarda `trigger`, os valores que a dispararam. O card mostra esses valores.
 - Opção que equivale a um decreto chama `decree()`; o choque nos grupos vem do `enactDue` e não é repetido.
@@ -119,7 +119,7 @@ Gatilho (mensal): minorias com 10% ou mais da população e lealdade do GER < 0,
 | Conceder autonomia | `decree('autonomy')`: vale em 6 meses; GER +0,25, BUR −0,05, EA −0,05 | autonomia já concedida ou na fila |
 | Baixar o imposto da terra em 2 p.p. | GER +0,15 | terra < 2% |
 
-- Nenhuma província se separa: secessão é da Fase 5 (`docs/specs/adiado.md`).
+- Nenhuma província se separa: secessão é da 5b (`docs/specs/adiado.md`).
 - A IA sorteia entre as opções livres (`ia-minima.md`, regra 7).
 - Frequência: 0,35 por soberano com minoria a cada 50 anos (alvo 0,2 a 0,8).
 
@@ -314,3 +314,33 @@ Só na economia planificada (`sfc-3c.md`). Abre com o K/Y acima de 2,2 vezes o d
 3. Manter o plano: Ψ +0,10, BUR +0,08, FA +0,05. A crise volta em cerca de 4 anos.
 
 A crise bancária não abre sob planificação. As medidas da 4c estão em `regime-b3.md`. A crise fiscal da Coroa fica entre 1,00 e 1,38 por soberano a cada 50 anos, dentro da faixa de 0,30 a 1,55.
+
+## Crises da 5a: guerra comercial e refugiados
+
+As duas abrem só em janeiro. Efeitos e limiares são design; a origem é o doc 4 §4 e §5. Equações: `geopolitica-doc4.md`.
+
+### Guerra comercial (`tradeWar`)
+
+Gatilho: um parceiro de 5% do PIB ou mais subiu a alfândega de uma vez (26% ou mais e 10 p.p. acima da de partida; ou 32% ou mais com Merc ≥ 0,70), ou sancionou o país por causa da tarifa dele. Se há mais de um, conta o parceiro mais caro. A IA trata a tarifa como guerra comercial em 30% dos anos; o jogador sempre recebe a carta.
+
+| Opção | Efeito |
+|---|---|
+| Retaliar | alfândega +4 p.p.; sanção ao parceiro; hostilidade +0,25; GC +0,05, SIN −0,05 |
+| Recuar | alfândega −4 p.p.; levanta a própria sanção de tarifa; hostilidade −0,20; GC −0,08 |
+| Absorver o golpe | dívida +0,5 p.p.; GC −0,05 |
+
+### Onda de refugiados (`refugeeWave`)
+
+Gatilho: refugiados de guerra civil ou fome vizinha somam 0,5% da população ou mais no ano.
+
+| Opção | Efeito |
+|---|---|
+| Integrar com trabalho | dívida +0,6 p.p.; confiança +0,02; SIN −0,08 |
+| Recolher em campos | dívida +1 p.p.; Ψ +0,06; crime +0,03 |
+| Fechar a fronteira | IE −0,10, EA +0,05 |
+
+Quem já entrou fica: a escolha decide como o país os recebe.
+
+Frequência por soberano em 50 anos (6 sementes × 143 anos): guerra comercial 0,01; refugiados 0,05. A guerra comercial é rara: a IA sobe a alfândega no máximo 1 p.p. por ano, e quem costuma dar o salto é o jogador.
+
+**Contágio:** crise bancária e parada súbita também assustam os bancos dos parceiros mais dependentes.

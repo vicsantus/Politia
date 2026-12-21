@@ -7,7 +7,7 @@ import { minorityShare } from '../engine/systems/society.ts';
 import { ruling } from '../engine/systems/skills.ts';
 import type { Geometry, IdeologyId, World } from '../engine/types.ts';
 
-export type Lens = 'politico' | 'relevo' | 'recursos' | 'renda' | 'industria' | 'urbanizacao' | 'identidade' | 'agitacao' | 'regime' | 'ideologia' | 'colonias';
+export type Lens = 'politico' | 'relevo' | 'recursos' | 'renda' | 'industria' | 'urbanizacao' | 'identidade' | 'agitacao' | 'regime' | 'ideologia' | 'colonias' | 'diplomacia';
 export const LENSES: { id: Lens; label: string }[] = [
   { id: 'politico', label: 'Político' },
   { id: 'relevo', label: 'Relevo' },
@@ -20,6 +20,7 @@ export const LENSES: { id: Lens; label: string }[] = [
   { id: 'regime', label: 'Regime' },
   { id: 'ideologia', label: 'Ideologia' },
   { id: 'colonias', label: 'Colônias' },
+  { id: 'diplomacia', label: 'Diplomacia' },
 ];
 
 const CAT = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
@@ -72,7 +73,8 @@ const regimeGroup = (r: string) => (DEMOCRATIC.includes(r) ? 2 : HYBRID.includes
 const FAMILY: Partial<Record<IdeologyId, string>> = { conservatism: CAT[0], nationalism: CAT[1], liberalism: CAT[2] };
 const OTHER = '#a3adba';
 
-export function paint(lens: Lens, world: World, political: string[], seed: number, year: number): LensPaint {
+/** `focus`: o país que a lente Diplomacia toma como centro (−1 = nenhum). */
+export function paint(lens: Lens, world: World, political: string[], seed: number, year: number, focus = -1): LensPaint {
   const { provinces: P, countries: C } = world;
   const byOwner = (f: (ci: number) => string) => P.map((p) => (p.land ? f(p.owner) : ''));
   switch (lens) {
@@ -175,6 +177,22 @@ export function paint(lens: Lens, world: World, political: string[], seed: numbe
           { color: NEUTRAL, label: 'Sem soberania' },
         ],
       };
+    case 'diplomacia': {
+      const { pacts, rivals, sanctions } = world.dip, paired = (a: number, b: number, o: number) => (a === focus && b === o) || (a === o && b === focus);
+      return {
+        fill: byOwner((o) =>
+          o === focus ? CAT[2]
+          : rivals.some(([a, b]) => paired(a, b, o)) || sanctions.some((x) => paired(x.from, x.to, o)) ? CAT[1]
+          : pacts.some((p) => paired(p.a, p.b, o)) ? CAT[0]
+          : NEUTRAL),
+        legend: [
+          { color: CAT[2], label: 'País escolhido' },
+          { color: CAT[0], label: 'Aliado ou com acordo' },
+          { color: CAT[1], label: 'Rival ou com sanção' },
+          { color: NEUTRAL, label: 'Sem relação especial' },
+        ],
+      };
+    }
     case 'colonias': {
       const metros = C.filter((c) => c.archetype === 'maritimo');
       const hue = new Map(metros.map((m, k) => [m.id, CAT[k]]));

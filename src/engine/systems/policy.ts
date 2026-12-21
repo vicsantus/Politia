@@ -5,6 +5,7 @@ import { activatePlan, deactivatePlan } from '../economy/plan.ts';
 import { logEvent } from '../events.ts';
 import { available, isDemocracy, rateCap, sovereign } from '../unlock.ts';
 import type { Country, DecreeId, GameState, GroupId, LeverId, VetoBy } from '../types.ts';
+import { onClosePorts } from './diplomacy.ts';
 import { FA_CRIT, GROUPS, shock } from './groups.ts';
 import { personalize } from './leaders.ts';
 import { psiShock } from './psi.ts';
@@ -243,6 +244,13 @@ export function enactDue(s: GameState, c: Country) {
       case 'marketReform':
         c.axes.lib = clip(c.axes.lib + 0.08);
         deactivatePlan(s, c);
+        break;
+      case 'closePorts':
+        c.econ.closedPorts = true;
+        onClosePorts(s, c);
+        break;
+      case 'openPorts':
+        c.econ.closedPorts = false;
         break;
     }
   }

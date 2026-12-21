@@ -3,7 +3,7 @@ import { affPol, informal, valGap } from '../engine/systems/society.ts';
 import { atWar, inTrap } from '../engine/systems/state.ts';
 import { MINORITY } from '../engine/unlock.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
-import { band, fmt, n2, tickDate } from './text.ts';
+import { band, fmt, n2, signed, tickDate } from './text.ts';
 
 const pct = (v: number) => `${fmt(100 * v)}%`;
 const AGES = ['0–14', '15–24', '25–44', '45–64', '65+'];
@@ -17,6 +17,7 @@ export function Society({ view }: { view: PlayerView }) {
   // Os três somam 100%: o desemprego é a estimativa, e o emprego formal, o resto
   const inf = informal(c), idle = Math.min(1 - inf, seen(seed, clock.year, c, 'unemp').value), divided = S.minority > 0;
   const blind = censored(c), ger = seenPol(seed, clock.year, c, 'GER');
+  const abroad = Object.entries(view.world.dip.diaspora).filter(([k]) => k.startsWith(`${c.id}>`)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]): [number, number] => [Number(k.split('>')[1]), n]);
   return (
     <section className="card" aria-label="Sociedade">
       <p className="muted">Estimativas do governo: a faixa pequena mostra entre que valores o número real está. Com estatística ruim, parte do sobe e desce é erro.</p>
@@ -141,6 +142,23 @@ export function Society({ view }: { view: PlayerView }) {
       ) : (
         <p className="muted">Todas as províncias são do mesmo povo da capital.</p>
       )}
+
+      <h3>Migração internacional</h3>
+      <dl>
+        <div>
+          <dt>Saldo no último ano</dt>
+          <dd>{signed(100 * S.migRate, 2)}% da população</dd>
+        </div>
+        <div>
+          <dt>Fuga de cérebros</dt>
+          <dd><meter min={0} max={1} value={S.brainDrain} aria-label="Fuga de cérebros" /> {n2(S.brainDrain)}</dd>
+        </div>
+        <div>
+          <dt>Emigrantes lá fora</dt>
+          <dd>{abroad.length ? abroad.map(([id, n]) => `${view.world.countries[id].name} (${fmt(n, 2)} mi)`).join(', ') : 'poucos'}</dd>
+        </div>
+      </dl>
+      <p className="muted">Quem emigra manda dinheiro de volta. Acima de 0,20, a fuga de cérebros tira conhecimento útil do país.</p>
 
       <h3>Qualidade dos dados</h3>
       <dl>

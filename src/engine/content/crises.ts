@@ -1,7 +1,8 @@
-// As 20 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2, §4 e §5; doc 3; doc 5). Efeitos de design:
+// As 22 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2, §4 e §5; doc 3; doc 4 §4 e §5; doc 5). Efeitos de design:
 // docs/pesquisa/equacoes/crises-era0.md. Os textos ficam na UI (src/ui/text.ts).
 import { signals } from '../economy/adapter.ts';
 import { deactivatePlan } from '../economy/plan.ts';
+import { addHostility, doDip, sanctionOf } from '../systems/diplomacy.ts';
 import { FA_CRIT, shock } from '../systems/groups.ts';
 import { pulseRevolution } from '../systems/ideology.ts';
 import { swapLeader } from '../systems/leaders.ts';
@@ -22,7 +23,7 @@ export interface CrisisOption {
   bread?: true; // liga o subsídio do pão (o decreto alterna; aqui só liga)
   relief?: number; // alívio do serviço da dívida (a IA pesa na crise fiscal da Coroa)
   ok?: (s: Ctx, c: Country) => boolean; // trava
-  act?: (s: GameState, c: Country) => void; // efeito que não cabe nos campos acima
+  act?: (s: GameState, c: Country, trigger: Record<string, number>) => void; // efeito que não cabe nos campos acima
 }
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
@@ -386,6 +387,38 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
         },
       },
       { psi: 0.1, loy: { BUR: 0.08, FA: 0.05 }, act: (_, c) => c.econ.plan && (c.econ.plan.low = 2) },
+    ],
+  },
+  // Doc 4 §4: a retaliação custa aos dois, e o parceiro neutro ganha o comércio desviado
+  tradeWar: {
+    cooldown: 48,
+    options: [
+      {
+        loy: { GC: 0.05, SIN: -0.05 },
+        act: (s, c, { other }) => {
+          c.policy.rates.customs = Math.min(LEVER.customs.max, c.policy.rates.customs + 4);
+          doDip(s, c.id, other, 'sanction', null, 'tariff');
+          addHostility(s.world, c.id, other, 0.25);
+        },
+      },
+      {
+        loy: { GC: -0.08 },
+        act: (s, c, { other }) => {
+          c.policy.rates.customs = Math.max(0, c.policy.rates.customs - 4);
+          if (sanctionOf(s.world, c.id, other)?.reason === 'tariff') doDip(s, c.id, other, 'liftSanction', null);
+          addHostility(s.world, c.id, other, -0.2);
+        },
+      },
+      { debt: 0.5, loy: { GC: -0.05 } },
+    ],
+  },
+  // Doc 4 §5: os refugiados atravessam a fronteira da guerra ou da fome
+  refugeeWave: {
+    cooldown: 48,
+    options: [
+      { debt: 0.6, loy: { SIN: -0.08 }, act: (_, c) => shiftTrust(c, 0.02) },
+      { debt: 1, psi: 0.06, act: (_, c) => (c.soc.crime = Math.min(0.95, c.soc.crime + 0.03)) },
+      { loy: { IE: -0.1, EA: 0.05 } },
     ],
   },
   // Cards informativos do país do jogador: só "Continuar"

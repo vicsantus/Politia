@@ -7,6 +7,7 @@ import type { Rng } from '../rng.ts';
 import { available, isDemocracy, rateCap, SABOTAGE } from '../unlock.ts';
 import type { Country, CrisisId, GameState, GroupId, IdeologyId, LeverId, Tax } from '../types.ts';
 import { optionLoy, optionOk } from './crises.ts';
+import { accepts, addHostility, canDip, cinc, commonThreat, doDip, hostilityOf, ideoDistance, isRival, pactCount, pactOf, rivalCount, RUPTURE, sanctionOf, tariffSurge, threat } from './diplomacy.ts';
 import { FA_CRIT, strongest } from './groups.ts';
 import { banIdeology } from './ideology.ts';
 import { isPopulist } from './leaders.ts';
@@ -14,9 +15,12 @@ import { decree, setLever } from './policy.ts';
 import { eviMean, pConst } from './regime.ts';
 import { ruling } from './skills.ts';
 import { inTrap, rationed, revenueOf, spending, treasury } from './state.ts';
+import { gravity, type Gravity } from './trade.ts';
 
 /** Chance anual, por era, de fundar o banco central quando ele está liberado (design; calibra o BC% do D1). */
 const P_BANK = [0.007, 0.02, 0.02];
+/** Depois que as máquinas baratas se espalham (`mach`), o banco central vira moda (regra 14; design, calibra 1900 e 1913). */
+const MODERN_WORLD = 0.15, P_CONSOLIDATE = 0.14, P_BANK_MODERN = 0.04;
 /** Chance anual de criar o emprestador de última instância e de adotar o ouro quando liberados (design). */
 const P_LOLR = 0.3, P_GOLD = 0.15;
 /** Chance anual de ampliar o voto com pressão máxima (design; calibra a faixa de democracias do D1 em 1850 e 1870). */
@@ -44,8 +48,8 @@ const P_PEACE = 0.18, P_THAW = 0.6;
 /** Teto do gasto com escolas (% do PIB) por era (design; com mais, a alfabetização de 1870 passa da faixa do D1). */
 const SCHOOLS = [0.1, 0.2, 0.6];
 
-/** Regras 1–6 e 8–13, em janeiro, depois da economia. */
-export function aiYear(s: GameState, c: Country, r: Rng) {
+/** Regras 1–6 e 8–16, em janeiro, depois da economia. */
+export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), power = cinc(s.world)) {
   const rates = c.policy.rates, T = c.policy.target, g = c.pol!.groups;
   const m = signals(c);
   const svc = m.fiscalStress / 100, deficit = spending(c) - treasury(c);
@@ -74,9 +78,10 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
   // 5. Pressão dos grupos: FA primeiro abaixo de 0,45; depois o mais insatisfeito abaixo do limiar de radicalização
   const pressed = g.FA.loy < FA_CRIT ? 'FA' : (Object.keys(RELIEF) as GroupId[]).filter((k) => g[k].loy < SABOTAGE).sort((a, b) => g[a].loy - g[b].loy)[0];
   if (pressed) move(...RELIEF[pressed]!);
-  // 6. Decretos e cadastro
-  if (svc > 0.3 && available(s, c, 'consolidateDebt').ok) decree(s, c, 'consolidateDebt');
-  if (available(s, c, 'centralBank').ok && r.next() < P_BANK[c.era]) decree(s, c, 'centralBank');
+  // 6. Decretos e cadastro. 14. Bancos centrais modernos
+  const { mach } = s.world.global, late = mach > MODERN_WORLD;
+  if (available(s, c, 'consolidateDebt').ok && (svc > 0.3 || (late && r.next() < P_CONSOLIDATE))) decree(s, c, 'consolidateDebt');
+  if (available(s, c, 'centralBank').ok && r.next() < P_BANK[c.era] + (late ? P_BANK_MODERN * Math.min(1.5, Math.sqrt(mach)) : 0)) decree(s, c, 'centralBank');
   // Cadastro: com folga, ou quando a terra bate no teto de 5% sem cadastro (A1: a reforma que destrava a terra)
   const landCapped = rates.land >= rateCap(c, 'land', LEVER.land.max);
   // Quem ainda arrenda os impostos precisa do cadastro para cobrá-los direto
@@ -137,6 +142,61 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
   if (open && rates.censorship > 20) move('censorship', -1);
   else if (psi > 0.55 && c.axes.lib < 0.3) move('censorship', 1);
   else if ((c.axes.lib >= 0.5 && rates.censorship > 20) || (psi < 0.45 && rates.censorship > T.censorship)) move('censorship', -1);
+  // 15. Portos e propaganda. Fechar custa 85% da alfândega: só a autocracia rural, com o Tesouro em ordem e um industrial à vista
+  const quiet = c.econ.theta < 0.05 && c.econ.open <= 0.14 && svc < 0.25 && deficit <= 0;
+  if (c.econ.closedPorts) {
+    if (a.lib >= 0.35 || c.era >= 1 || svc > 0.45) decree(s, c, 'openPorts');
+  } else if (quiet && a.lib < 0.18 && a.leg < 0.25 && s.world.countries.some((o) => o.econ.theta >= 0.15) && r.next() < 0.015) decree(s, c, 'closePorts');
+  const loud = power.get(c.id)! >= 0.06 && now !== 'conservatism' ? 0.6 : 0.4;
+  if (rates.propaganda > 0 && (svc > 0.3 || deficit > 1.5)) move('propaganda', -1);
+  else if (rates.propaganda < loud && svc < 0.18 && deficit <= -0.5 && !rationed(s, c)) move('propaganda', 1);
+  abroadYear(s, c, r, flows, power, svc);
+}
+
+/**
+ * Regras 15 e 16: acordos, tarifas, alianças, rivais, sanções e operações secretas. Usa as travas do jogador (canDip) e pede o aceite do outro.
+ * Nunca propõe pacto ao jogador: numa guerra, a aliança o arrastaria sem ele ter escolhido.
+ */
+function abroadYear(s: GameState, c: Country, r: Rng, flows: Gravity, power: Map<number, number>, svc: number) {
+  const w = s.world, me = c.id, others = w.countries.filter((o) => o.pol && o !== c), peers = others.filter((o) => o.id !== s.playerId);
+  const act = (o: Country, action: Parameters<typeof doDip>[3], reason?: Parameters<typeof doDip>[5]) => doDip(s, me, o.id, action, r, reason);
+  const dep = (o: Country) => flows.dep[flows.idx[me]][flows.idx[o.id]];
+  // 15. Tarifa agressiva de um parceiro esfria a relação (a crise tradeWar decide a resposta); baixada a tarifa, a sanção cai
+  for (const o of others) {
+    if (tariffSurge(o)) dep(o) >= 0.05 && addHostility(w, me, o.id, 0.12);
+    else if (sanctionOf(w, me, o.id)?.reason === 'tariff') act(o, 'liftSanction');
+  }
+  if (!c.econ.closedPorts && pactCount(w, me, 'fta') < 3 && r.next() < 0.06) {
+    const fit = peers.filter((o) => dep(o) >= 0.02 && canDip(s, c, o, 'fta').ok && accepts(s, o, c, 'fta', power, flows).ok);
+    if (fit.length) act(fit[Math.floor(r.next() * fit.length)], 'fta');
+  }
+  // 16. Balanceamento de Walt: rivaliza com quem mais ameaça e se alia a quem teme o mesmo país
+  const fear = new Map(others.map((o) => [o, threat(s, o, c, power)])), [foe, top] = [...fear].reduce((x, y) => (y[1] > x[1] ? y : x));
+  if (top >= 0.62 && rivalCount(w, me) < 2 && canDip(s, c, foe, 'rival').ok && r.next() < 0.18) act(foe, 'rival');
+  for (const o of others) {
+    if (isRival(w, me, o.id) && ((isDemocracy(c) && isDemocracy(o)) || (fear.get(o)! < 0.38 && hostilityOf(w, me, o.id) < 0.12))) act(o, 'endRival');
+    const pact = pactOf(w, me, o.id, 'ally');
+    if (!pact) continue;
+    const stale = s.tickIndex - pact.since >= 180 && !(top >= 0.55 && o !== foe && threat(s, foe, o, power) >= 0.45);
+    if (ideoDistance(c, o) >= RUPTURE || hostilityOf(w, me, o.id) >= 0.25 || (stale && r.next() < 0.1)) act(o, 'breakAlly');
+  }
+  if (top >= 0.62 && pactCount(w, me, 'ally') < 2 && r.next() < 0.06) {
+    const fit = peers.filter((o) => o !== foe && pactCount(w, o.id, 'ally') < 2 && ideoDistance(c, o) <= 0.15 && canDip(s, c, o, 'ally').ok);
+    // O mais assustado pelo mesmo inimigo assina primeiro
+    const best = fit.map((o) => ({ o, t: accepts(s, o, c, 'ally', power).ok ? (commonThreat(s, o, c, power)?.t ?? 0) : 0 })).reduce((x, y) => (y.t > x.t ? y : x), { o: c, t: 0 });
+    if (best.t > 0) act(best.o, 'ally');
+  }
+  // As 5 maiores potências punem o rival de outra ideologia e agem em segredo
+  const great = [...power.values()].filter((x) => x > power.get(me)!).length < 5, rivals = others.filter((o) => isRival(w, me, o.id)).sort((x, y) => fear.get(y)! - fear.get(x)!);
+  if (great && !c.econ.closedPorts) {
+    const target = rivals.find((o) => ideoDistance(c, o) >= 0.15 && canDip(s, c, o, 'sanction', 'ideology').ok);
+    if (target && r.next() < 0.05) act(target, 'sanction', 'ideology');
+    if (rivals.length && c.cest >= 0.45 && svc < 0.2 && r.next() < 0.025) act(rivals[0], 'covert');
+  }
+  for (const o of others) {
+    const x = sanctionOf(w, me, o.id);
+    if (x && x.reason !== 'tariff' && s.tickIndex - x.since >= 96 && (!isRival(w, me, o.id) || r.next() < 0.15)) act(o, 'liftSanction');
+  }
 }
 
 /**
@@ -144,7 +204,7 @@ export function aiYear(s: GameState, c: Country, r: Rng) {
  * financeiras a lealdade esconde o custo: com emprestador de última instância usa-o, e sob muita pressão suspende o ouro. Na revolta
  * regional todas empatam: pela coalizão, quase ninguém daria autonomia (EA −0,05) e a revolta voltaria a cada 3 anos (design).
  * Na onda de 1848, na saída da junta e no autogolpe decidem a tropa, o tempo no poder e as instituições (regra 12). Na cascata, na guerra
- * civil e na estagnação do plano decide a ideologia (regra 13).
+ * civil e na estagnação do plano decide a ideologia (regra 13), e também na guerra comercial e nos refugiados (regra 15).
  */
 export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng): number {
   if (id === 'bankingCrisis' && optionOk(s, c, id, 0)) return 0;
@@ -159,6 +219,8 @@ export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng): number
     if (open && optionOk(s, c, id, 1) && r.next() < 0.65) return 1;
     return r.next() < (bold ? 0.85 : 0.5) ? 0 : 2;
   }
+  if (id === 'tradeWar') return open ? 1 : HAWKS.includes(now) || c.econ.merc >= 0.6 ? 0 : 2;
+  if (id === 'refugeeWave') return open ? 0 : HAWKS.includes(now) || c.axes.lib < 0.25 ? 2 : 1;
   if (id === 'planStagnation') return now !== 'leninism' ? 1 : p.psi.v > 0.55 || r.next() < 0.5 ? 0 : 2;
   if (id === 'cascade') {
     if (open || disloyal || (pConst(c) >= 0.45 && p.ideo.share.liberalism >= 0.1 && r.next() < P_THAW)) return 0;

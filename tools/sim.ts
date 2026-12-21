@@ -1,6 +1,7 @@
 // Monte Carlo sem UI: N sementes × M anos. Falha com NaN/Infinity, replay não-determinístico, D1 reprovado, contas externas que não
 // fecham, soberano com receita 0, país que nasce com o rótulo errado ou rei que vira primeiro-ministro.
-// Uso: node tools/sim.ts --seeds 20 --years 50 [--from 1000] [--d1] [--replay 5] [--verbose]
+// Uso: node tools/sim.ts --seeds 20 --years 50 [--from 1000] [--d1] [--replay 5] [--verbose]. Com --years 143, o bloco diplomacy5a mede os bancos
+// centrais em 1900 e 1913.
 import { takeDue, type Command } from '../src/engine/commands.ts';
 import { D1_BANDS, indicators, outOfBand, passes, type Indicator } from '../src/engine/d1.ts';
 import { gdp } from '../src/engine/economy/organic.ts';
@@ -13,6 +14,7 @@ import { ideoStatus } from '../src/engine/systems/ideology.ts';
 import { leaderTitle, regimeLabel } from '../src/engine/systems/regime.ts';
 import { affPol, informal } from '../src/engine/systems/society.ts';
 import { inTrap, treasury } from '../src/engine/systems/state.ts';
+import { trading } from '../src/engine/systems/trade.ts';
 import { isDemocracy, MINORITY } from '../src/engine/unlock.ts';
 import { serialize } from '../src/engine/save.ts';
 import { step } from '../src/engine/tick.ts';
@@ -60,6 +62,9 @@ const inst = { marks: {} as Record<number, Record<string, number[]>>, wars: 0, c
 const reg = { mismatch: 0, kings: 0, waves: [] as number[], juntas: 0, failed: 0, autogolpeFalls: 0, military: 0, labels: {} as Record<string, number>, titles: {} as Record<string, number>, start: {} as Record<string, number> };
 // Ideologias (4c): por ano-marco, % dos soberanos em que cada família disputa o poder, só aparece ou governa; e países em PLAN
 const ideo = { marks: {} as Record<number, { n: number; plans: number; active: Record<string, number>; emergent: Record<string, number>; ruling: Record<string, number> }>, reach: {} as Record<string, number> };
+// Diplomacia, comércio e migração (5a): eventos entre países, colônias fora do lugar e bancos centrais por ano-marco (faixas do doc 9; o D1 do jogo para em 1870)
+const CB_BANDS: Record<number, [number, number]> = { 1850: [10, 30], 1870: [15, 40], 1900: [20, 48], 1913: [25, 55] };
+const dip = { events: {} as Record<string, number>, banks: {} as Record<number, number[]>, badColonies: 0, remitters: [] as number[], pactsAtEnd: [] as number[], closed: 0 };
 const CONST = 'Monarquia Constitucional', last = new Map<number, { regime: string; since: number }>();
 let counting = false;
 eventHook.on = (e, s) => {
@@ -79,7 +84,10 @@ eventHook.on = (e, s) => {
       if (e.t - (inst.warEnd.get(e.c) ?? -Infinity) <= 24) inst.chained++;
       inst.warEnd.set(e.c, s.world.countries[e.c].soc.civilWarUntil);
     }
-  } else if (e.kind === 'revolution') pol.rev[pol.rev.length - 1]++;
+  } else if (e.kind === 'pact') inc(dip.events, `${e.pact}${e.ended ? 'Ended' : ''}`);
+  else if (e.kind === 'sanction' || e.kind === 'rival') inc(dip.events, `${e.kind}${e.ended ? 'Ended' : ''}`);
+  else if (e.kind === 'covert') inc(dip.events, `covert${e.ok ? 'Ok' : 'Failed'}${e.exposed ? 'Exposed' : ''}`);
+  else if (e.kind === 'revolution') pol.rev[pol.rev.length - 1]++;
   else if (e.kind === 'bonaparte') pol.bonaparte++;
   else if (e.kind === 'wave') reg.waves[reg.waves.length - 1]++;
   else if (e.kind === 'coupFailed') reg.failed++;
@@ -105,9 +113,11 @@ for (let k = 0; k < seeds; k++) {
   reg.waves.push(0);
   const gini: number[] = [];
   const a = run(seed, (s) => {
-    const sov = s.world.countries.filter((c) => c.pol), Y = sov.map(gdp), total = Y.reduce((x, y) => x + y, 0);
+    const sov = s.world.countries.filter((c) => c.pol), traders = s.world.countries.filter(trading), Y = traders.map(gdp), total = Y.reduce((x, y) => x + y, 0);
     if (s.year === 1771) gini.push(...s.world.countries.map((c) => c.demo.gini));
-    for (const k of ['ca', 'ext'] as const) fin.world = Math.max(fin.world, Math.abs(sov.reduce((x, c, i) => x + c.sfc[k] * Y[i], 0) / total));
+    for (const k of ['ca', 'ext', 'remit'] as const) fin.world = Math.max(fin.world, Math.abs(traders.reduce((x, c, i) => x + c.sfc[k] * Y[i], 0) / total));
+    if (s.year in CB_BANDS) (dip.banks[s.year] ??= []).push((100 * sov.filter((c) => c.centralBank).length) / sov.length);
+    dip.badColonies += traders.filter((c) => !c.pol && (c.era > 0 || !(c.sfc.res > 0))).length;
     fin.years2 += sov.filter((c) => c.era >= 2).length;
     if (MARKS.includes(s.year)) {
       const row = (fin.marks[s.year] ??= {}), add = (k: string, v: number) => (row[k] ??= []).push(v);
@@ -168,6 +178,7 @@ for (let k = 0; k < seeds; k++) {
   const msPerTick = (performance.now() - t) / (years * 12);
   counting = false;
   const sov = a.world.countries.filter((c) => c.pol);
+  dip.pactsAtEnd.push(a.world.dip.pacts.length), dip.remitters.push(a.world.countries.filter((c) => c.sfc.remit > 0.1).length), (dip.closed += sov.filter((c) => c.econ.closedPorts).length);
   for (const c of sov) fin.gini[c.era >= 1 ? 'industrial' : 'agrarian'].push(c.demo.gini - gini[c.id]);
   ind.behind.push(sov.filter((c) => c.econ.theta < 0.1).length / sov.length);
   ind.industrial += sov.filter((c) => c.era >= 1).length;
@@ -193,7 +204,7 @@ const fmt = (xs: number[]) => {
   const q = (p: number) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
   return `${q(0).toFixed(1)} / ${q(0.5).toFixed(1)} / ${q(1).toFixed(1)}`;
 };
-if (fin.world > 1e-6 || inst.noRevenue || reg.mismatch || reg.kings) failed = true;
+if (fin.world > 1e-6 || dip.badColonies || inst.noRevenue || reg.mismatch || reg.kings) failed = true;
 const report = Object.entries(marks).map(([year, m]) => {
   const rate = m.pass / m.runs;
   if (rate < 0.8) failed = true;
@@ -267,11 +278,23 @@ const regime4b = {
   titlesAtEnd: reg.titles,
   labelsAtEnd: reg.labels,
 };
+const diplomacy5a = {
+  perRun: Object.fromEntries(Object.entries(dip.events).map(([k, n]) => [k, +(n / seeds).toFixed(2)])),
+  pactsAtEnd: fmt(dip.pactsAtEnd),
+  remittancesAbove01: fmt(dip.remitters), // países que recebem mais de 0,1% do PIB
+  closedPortsAtEnd: dip.closed,
+  badColonies: dip.badColonies, // colônia industrializada ou sem metal
+  // % dos soberanos com banco central (mínimo / mediana / máximo) e fração das rodadas na faixa
+  centralBanks: Object.fromEntries(Object.entries(dip.banks).map(([y, xs]) => {
+    const [lo, hi] = CB_BANDS[Number(y)];
+    return [y, `${fmt(xs)}  [${lo}–${hi}]  ${(xs.filter((x) => x >= lo && x <= hi).length / xs.length).toFixed(2)}`];
+  })),
+};
 const share = (o: Record<string, number>, n: number) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, +((100 * v) / n).toFixed(1)]));
 const ideology4c = {
   // % das rodadas com a família ativa em algum país em 1870
   runsActive1870: share(ideo.reach, seeds),
   marks: Object.fromEntries(Object.entries(ideo.marks).map(([y, m]) => [y, { plans: m.plans, activePct: share(m.active, m.n), emergentPct: share(m.emergent, m.n), rulingPct: share(m.ruling, m.n) }])),
 };
-console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, regime4b: flag('verbose') ? regime4b : undefined, ideology4c: flag('verbose') ? ideology4c : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
+console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, regime4b: flag('verbose') ? regime4b : undefined, ideology4c: flag('verbose') ? ideology4c : undefined, diplomacy5a: flag('verbose') ? diplomacy5a : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
 process.exit(failed ? 1 : 0);
