@@ -126,7 +126,10 @@ Se o jogador lidera um dos lados, ele decide no card `peaceOffer`. A recusa vale
 
 - Povo, coortes, terra, capital e ofícios se dividem com o território. A técnica e os preços ficam iguais nos dois lados.
 - Crédito, tendência, reservas, caixa e dívida pública se dividem pelo PIB, como na Lombardia em 1859. As contas externas ficam com o Estado que as contraiu.
-- Na união, cada setor passa a produzir a soma do que os dois produziam. Produto, povo, alfabetizados e dívida em dólares se conservam.
+- Na união, cada setor passa a produzir a soma do que os dois produziam. Produto, povo, operários, alfabetizados e dívida em dólares se conservam.
+- **O salário é o do centro.** O país tem um só salário, e é ele que faz a máquina compensar (`industria-b2.md`). Com a média dos dois povos, cada província pobre barateava o operário, e quem conquistava parava de se industrializar. shortcut: o povo anexado passa a contar com o salário do centro, até as províncias terem mercado de trabalho próprio.
+- **O conhecimento útil não cai.** Quem sabe mais fica com o que sabe; quem sabe menos aprende na proporção do povo que entrou.
+- As metas de fecundidade, vida e desigualdade, que leem o salário, são refeitas para somar as dos dois povos. Sem isso saltariam no mês da paz.
 
 **Anexação total.** O vencedor herda dívida, contas externas, diáspora e colônias. O extinto sai de pactos, rivalidades, sanções, tréguas, indenizações e guerras.
 
@@ -145,32 +148,35 @@ O colapso da retaguarda também racha o império exausto: cansaço ≥ 0,80, min
 
 ## Vizinhos
 
-- PTF −1,1 p.p. por ano por vizinho invadido e −0,7 p.p. por vizinho em guerra civil, até −2,2 p.p. somados (doc 4 §5; a soma é design).
+- PTF **de ofícios e fábricas** −1,1 p.p. por ano por vizinho invadido e −0,7 p.p. por vizinho em guerra civil, até −2,2 p.p. somados (doc 4 §5; a soma é design). A lavoura fica de fora: a guerra ao lado corta insumo e comércio, e na terra um ano desses apagava 11 anos de progresso e derrubava o salário de vez. shortcut: na fonte (Federle) a queda é temporária; aqui ela fica.
 - País invadido manda 0,8% do povo por ano como refugiados.
 - O CINC ganhou a 6ª fatia, o efetivo em armas.
 
 ## Medido
 
-150 sementes × 100 anos (3 lotes de 50, das sementes 1000, 5000 e 9000):
+300 sementes × 100 anos (6 lotes de 50, das sementes 1000, 2000, 3000, 5000, 7000 e 9000), já com a correção da industrialização:
 
 | Medida | Alvo | Resultado |
 |---|---|---|
-| D1 por marco, pior lote | ≥ 80% | 80% |
-| D1 em 1771 / 1800 / 1820 / 1850 / 1870, média | ≥ 80% | 100 / 96 / 100 / 94 / 88% |
-| Crise da Coroa por soberano em 50 anos | 0,30–1,55 | **1,55 / 1,55 / 1,48: no limite** |
-| Crise bancária por país da Era 2 em 50 anos | 1,0–2,5 | 1,84 / 2,35 / 1,91 |
-| Rodadas com 1789 | ≥ 25% | 52–84% |
-| Guerras por rodada | 10–40 | 11,8 |
-| Estados extintos por rodada | 1–6 | 1,07 |
-| Secessões por rodada | ≥ 0,5 | 0,55 |
-| Províncias que mudam de dono, por rodada | — | 16,7 |
+| D1 por marco, pior lote | ≥ 80% | 82% |
+| D1 em 1771 / 1800 / 1820 / 1850 / 1870, média | ≥ 80% | 100 / 97 / 98 / 94 / 89% |
+| Partidas com 2 países industriais até 1871 | ≥ 70% | 74% (5a: 78%; na 1ª versão da 5b, 52%) |
+| Partidas com pioneiro | ≥ 95% | 98% |
+| 2º país na Era 2, mediana por lote | perto da 5a (1833–1858) | 1836–1854 |
+| Crise da Coroa por soberano em 50 anos | 0,30–1,55 | média 1,51; lotes de 1,42 a 1,60: **sem folga** |
+| Crise bancária por país da Era 2 em 50 anos | 1,0–2,5 | 1,85 a 2,31 |
+| Rodadas com 1789 | ≥ 25% | 62–72% |
+| Guerras por rodada | 10–40 | 11,5 |
+| Estados extintos por rodada | 1–6 | 0,95 (1,65 em 143 anos) |
+| Secessões por rodada | ≥ 0,5 | 0,62 |
+| Províncias que mudam de dono, por rodada | — | 16,0 |
 | Duração mediana da guerra | — | 1,6 ano; nenhuma acima de 6 |
-| Queda por ano depois de uma derrota: autocracia / democracia | autocracia acima | 9,4% / 0% (em paz, 2,6% / 0,2%) |
-| Soma mundial de conta corrente, passivo externo e remessas | < $10^{-12}$ | $3\cdot10^{-15}$ |
-| Tick / save depois de 100 anos | < 1,0 ms / < 550 KB | 0,80 ms / 400 KB (5a: 0,68 ms / 387 KB) |
+| Queda por ano depois de uma derrota: autocracia / democracia | autocracia acima | 9,2% / 0% (em paz, 2,5% / 0,1%) |
+| Soma mundial de conta corrente, passivo externo e remessas | < $10^{-12}$ | $4\cdot10^{-15}$ |
+| Tick / save depois de 100 anos | < 1,0 ms / < 550 KB | 0,79 ms / 400 KB (5a: 0,68 ms / 387 KB) |
 
-- **Colapso da retaguarda:** 0,05 a 0,09 por soberano em 50 anos.
-- **Espiral da dívida de guerra: nunca abriu nas simulações.** A IA procura a paz antes de a dívida passar de 130% do PIB com Φ < 0,50. O jogador, que pode insistir, ainda chega lá.
-- Em 20 sementes × 143 anos, nenhum valor inválido, 14 a 27 guerras por rodada (mediana por lote) e D1 de 85% em 1850 e 90% em 1870.
+- **Colapso da retaguarda:** 0,06 a 0,10 por soberano em 50 anos.
+- **Espiral da dívida de guerra: quase nunca abre nas simulações** (apareceu em 1 de 12 lotes). A IA procura a paz antes de a dívida passar de 130% do PIB com Φ < 0,50. O jogador, que pode insistir, ainda chega lá.
+- Em 20 sementes × 143 anos, nenhum valor inválido, 15 a 22 guerras por rodada (mediana por lote), 2 países industriais em 90% e D1 de 95% em 1850 e 90% em 1870.
 
-Dois números saíram da calibração com as guerras: o limiar de queda do produto na crise bancária foi de 1,7% para 2,0% (`crises-era0.md`), e a IA só procura guerra com serviço da dívida abaixo de 15% da receita.
+Dois números saíram da calibração com as guerras: o limiar de queda do produto na crise bancária foi de 1,7% para 2,0% (`crises-era0.md`), e a IA só procura guerra com serviço da dívida abaixo de 12% da receita. Com 15%, eram 72,5% e não 76% as partidas com 2 industriais.

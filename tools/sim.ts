@@ -1,5 +1,6 @@
 // Monte Carlo sem UI: N sementes × M anos. Falha com NaN/Infinity, replay não-determinístico, D1 reprovado, contas externas que não
-// fecham, soberano com receita 0, país que nasce com o rótulo errado ou rei que vira primeiro-ministro.
+// fecham, soberano com receita 0, país que nasce com o rótulo errado, rei que vira primeiro-ministro ou, com --d1 e 100 anos, menos de 60% das
+// rodadas com 2 países industriais.
 // O bloco war5b mede guerras, fronteiras e a queda de governantes depois da derrota.
 // Uso: node tools/sim.ts --seeds 20 --years 50 [--from 1000] [--d1] [--replay 5] [--verbose]. Com --years 143, o bloco diplomacy5a mede os bancos
 // centrais em 1900 e 1913.
@@ -270,10 +271,13 @@ const industry = {
   second: entry(1),
   runsWithPioneer: +(ind.era2.filter((ys) => ys.length).length / seeds).toFixed(2),
   pioneers: ind.pioneers,
+  runsWithSecond: +(ind.era2.filter((ys) => ys.length >= 2).length / seeds).toFixed(2), // sem o 2º, as máquinas não barateiam para ninguém
   era2AtEnd: fmt(ind.era2.map((ys) => ys.length)),
   sovereignsBelow10pct: fmt(ind.behind.map((v) => 100 * v)),
   ludditePerIndustrial: +((pol.crises.luddite ?? 0) / Math.max(1, ind.industrial)).toFixed(2),
 };
+// As guerras da 5b já derrubaram isto de 80% para 53% sem ninguém ver
+if (d1 && years >= 100 && industry.runsWithSecond < 0.6) failed = true;
 const society = {
   regionalPerDivided50y: +(((pol.crises.regional ?? 0) / Math.max(1, soc.divided)) * (50 / years)).toFixed(2),
   bornBelow030: soc.bornLow,

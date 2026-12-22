@@ -4,19 +4,20 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { issue, takeDue, type Command, type CommandBody } from '../src/engine/commands.ts';
 import { CRISES } from '../src/engine/content/crises.ts';
 import { indicators } from '../src/engine/d1.ts';
-import { gdp, output } from '../src/engine/economy/organic.ts';
+import { gdp, output, wageBase } from '../src/engine/economy/organic.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { mulberry32, type Rng } from '../src/engine/rng.ts';
 import { deserialize, migrate, serialize } from '../src/engine/save.ts';
 import { openCrisis, resolveCrisis } from '../src/engine/systems/crises.ts';
 import { ambitious, armsRace, honorsAlliance, warCabinet } from '../src/engine/systems/ai.ts';
-import { cinc, hostilityOf, pactOf } from '../src/engine/systems/diplomacy.ts';
+import { incomeBase } from '../src/engine/systems/classes.ts';
+import { cinc, hostilityOf, neighborWarDrag, pactOf } from '../src/engine/systems/diplomacy.ts';
 import { neighborsOf, topology } from '../src/engine/systems/geo.ts';
 import { hazards, removeExternalLeader } from '../src/engine/systems/leaders.ts';
 import { yearMigration } from '../src/engine/systems/migration.ts';
 import { decreeShock } from '../src/engine/systems/policy.ts';
-import { collect, mobCap, netReparations, peaceBudget, startCivilWar, treasury, warTax } from '../src/engine/systems/state.ts';
+import { collect, mobCap, netReparations, peaceBudget, startCivilWar, syncWarState, treasury, warTax } from '../src/engine/systems/state.ts';
 import { breakAway, breakawayBloc, checkSecession, chooseCountry, createState, provincesOf, transferProvinces } from '../src/engine/systems/territory.ts';
 import { gravity } from '../src/engine/systems/trade.ts';
 import { acceptsPeace, canWar, cession, combatPower, monthWars, projection, reparation, setFinance, signPeace, startWar, sueForPeace, terrain, truceOf } from '../src/engine/systems/war.ts';
@@ -153,6 +154,54 @@ describe('território', () => {
     expect(a.capital).not.toBe(capital);
     sane(s);
     sane(run(s, 120));
+  });
+
+  /** Metas de fecundidade, vida e desigualdade que dependem do salário (society.ts, classes.ts), somadas pelo povo. */
+  const goals = (cs: Country[]) => {
+    const mean = (f: (c: Country) => number) => stock(cs, (c) => c.pop * f(c)) / stock(cs, (c) => c.pop), w = wageBase;
+    return [mean((c) => c.soc.kTfr * w(c) ** 0.2 * c.demo.e0 ** -0.3), mean((c) => c.soc.kE0 * w(c) ** 0.25 * (1 + 0.25 * c.uknow)), mean((c) => c.soc.g0 - 0.08 * Math.log(w(c) / incomeBase(c)))];
+  };
+
+  it('quem anexa terra pobre não perde o salário nem o saber do seu centro, e as contas do mundo fecham', () => {
+    const s = run(newGame1771(12), 7), w = s.world, [a, b] = neighbors(s, 1, (a, b) => wageBase(b) > 1.5 * wageBase(a) && b.uknow > a.uknow), two = [a, b];
+    b.econ.theta = 0.1;
+    output(b, w.provinces[b.capital].coastal);
+    const read = () => [stock(two, (c) => c.pop), stock(two, gdp) / 1e4, stock(two, (c) => c.pop * c.econ.theta), stock(two, (c) => c.debtPct * gdp(c)) / 1e4];
+    const wage = wageBase(b), know = b.uknow, before = read(), goal = goals(two);
+    transferProvinces(s, a.id, b.id, provincesOf(w, a.id));
+    expect(wageBase(b)).toBeCloseTo(wage, 9);
+    expect(b.uknow).toBe(know);
+    const [pop, Y, workers, debt] = read();
+    expect(pop).toBeCloseTo(before[0], 9);
+    expect(Y / before[1]).toBeCloseTo(1, 1);
+    expect(workers).toBeCloseTo(before[2], 9);
+    expect(debt).toBeCloseTo(before[3], 9);
+    // Sem isto o salário do centro, posto em todo o povo, faria a fecundidade, a vida e a desigualdade saltarem
+    goals([b]).forEach((v, i) => expect(v / goal[i], String(i)).toBeCloseTo(1, 6));
+    sane(run(s, 60));
+  });
+
+  it('país atrasado que anexa um avançado aprende só na proporção do povo que entrou', () => {
+    const s = run(newGame1771(12), 7), [a, b] = neighbors(s, 1, (a, b) => wageBase(b) < 0.7 * wageBase(a) && b.uknow < a.uknow);
+    const wage = wageBase(b), mean = (a.pop * a.uknow + b.pop * b.uknow) / (a.pop + b.pop);
+    transferProvinces(s, a.id, b.id, provincesOf(s.world, a.id));
+    expect(wageBase(b)).toBeCloseTo(wage, 9);
+    expect(b.uknow).toBeCloseTo(mean, 9);
+  });
+
+  it('a guerra na casa do vizinho custa ofícios e fábricas de quem está em paz, e não a terra', () => {
+    const calm = newGame1771(64), war = newGame1771(64), topo = topology(64, war.world), [x, nb] = neighbors(war, 1);
+    const far = find(war, (c) => c !== x && c !== nb && !topo.adj[nb.id].has(c.id));
+    war.world.war.active.push({ id: 1, kind: 'conquest', started: 0, attackers: [far.id], defenders: [x.id], score: 20, occupied: [], casualties: {}, theater: [x.id], called: [] });
+    syncWarState(war.world);
+    const drag = neighborWarDrag(war, nb);
+    expect(drag).toBe(-0.011);
+    for (const s of [calm, war]) step(s, []);
+    const [was, now] = [calm, war].map((s) => s.world.countries[nb.id]);
+    expect(now.econ.aAgr).toBe(was.econ.aAgr);
+    expect(wageBase(now) / wageBase(was)).toBeCloseTo(1, 3); // só o que os refugiados mudam
+    expect(now.econ.aMan / was.econ.aMan).toBeCloseTo(1 + drag, 9);
+    expect(now.econ.aInd / was.econ.aInd).toBeCloseTo(1 + drag, 9);
   });
 
   it('uma potência industrial não industrializa no mesmo mês o país que anexa', () => {

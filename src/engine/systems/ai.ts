@@ -235,7 +235,7 @@ function abroadYear(s: GameState, c: Country, r: Rng, flows: Gravity, power: Map
     if (x && x.reason !== 'tariff' && s.tickIndex - x.since >= 96 && (!isRival(w, me, o.id) || r.next() < 0.15)) act(o, 'liftSanction');
   }
   // 18. Guerra: só com a casa em ordem e vantagem clara. O sorteio vem antes da procura, que é cara. Democracias não se atacam
-  if (inAnyWar(c) || svc >= 0.15 || rationed(s, c) || c.mil.ww >= 0.25 || c.pol!.psi.v >= 0.62 || w.war.active.length >= MAX_WARS) return;
+  if (inAnyWar(c) || svc >= 0.12 || rationed(s, c) || c.mil.ww >= 0.25 || c.pol!.psi.v >= 0.62 || w.war.active.length >= MAX_WARS) return;
   const L = c.pol!.leader, now = ruling(c), dem = isDemocracy(c), u = r.next();
   // Quem vive de fábrica e crédito perde mais com a guerra na porta de casa, e procura terra além-mar (Fase 5c)
   const mood = P_WAR * (c.era >= 2 ? 0.4 : 1) * (L.tMil > 0.5 ? 1.25 : 1) * (L.tWest > 0.5 && !dem ? 0.7 : 1) * (HAWKS.includes(now) ? 1.35 : OPEN.includes(now) ? 0.65 : 1);

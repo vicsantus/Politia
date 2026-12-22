@@ -60,7 +60,7 @@ export function markov(pi: number[], target: number[], lambda: number): number[]
 }
 
 /** PIB por pessoa sem a safra do ano nem o hiato: a mesma base de `wageBase`. */
-const incomeBase = ({ econ: e, pop }: Country) => (e.yAgr / e.harvest + e.yMan + e.yMerc + e.yInd) / pop;
+export const incomeBase = ({ econ: e, pop }: Country) => (e.yAgr / e.harvest + e.yMan + e.yMerc + e.yInd) / pop;
 
 /**
  * O que move o Gini (design): salário que fica atrás do PIB, indústria, cercamento, privilégio e desemprego concentram; o IR espalha.

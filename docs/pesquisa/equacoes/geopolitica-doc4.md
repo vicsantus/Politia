@@ -77,7 +77,7 @@ Uma operação exposta contra um Estado já frágil (minoria ≥ 15%, clivagens 
 
 **Propaganda externa** (doc 9 A4: 0,2% a 0,6% do PIB). Multiplica por até 2,5 o peso do país na difusão das ideias (`ideologias-a4.md`), aumenta um pouco o comércio e irrita as autocracias vizinhas de ideologia distante (≥ 0,20): até +0,03 de hostilidade por ano.
 
-**Guerra ao lado** (doc 4 §5): −0,7 p.p. de PTF por ano por vizinho em guerra civil. Desde a 5b, −1,1 p.p. por vizinho invadido, até −2,2 p.p. somados.
+**Guerra ao lado** (doc 4 §5): −0,7 p.p. por ano na PTF de ofícios e fábricas por vizinho em guerra civil. Desde a 5b, −1,1 p.p. por vizinho invadido, até −2,2 p.p. somados, e a lavoura fica de fora (`guerra-a5.md`).
 
 **Contágio bancário** (doc 4 §5): crise bancária ou parada súbita em $j$ soma ao estresse de quem depende dele em 10% do PIB ou mais:
 

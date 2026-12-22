@@ -107,9 +107,9 @@ export function quarterEconomy(c: Country, coastal: boolean) {
   output(c, coastal);
 }
 
-/** Efeito do líder na PTF (A6, image142): multiplica as produtividades. Antes de yearEconomy, que recalcula a produção. */
-export function applyTfp(c: Country, dg: number) {
-  c.econ.aAgr *= 1 + dg;
+/** Muda a PTF (efeito do líder: A6, image142): multiplica as produtividades. Antes de yearEconomy, que recalcula a produção. `farm` falso poupa a terra. */
+export function applyTfp(c: Country, dg: number, farm = true) {
+  if (farm) c.econ.aAgr *= 1 + dg;
   c.econ.aMan *= 1 + dg;
   c.econ.aInd *= 1 + dg;
 }

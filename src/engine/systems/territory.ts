@@ -3,13 +3,14 @@
 import { rateCap, available } from '../unlock.ts';
 import { LEVER } from '../content/levers.ts';
 import { ghostAcres } from '../economy/industry.ts';
-import { gdp, output } from '../economy/organic.ts';
+import { gdp, output, wageBase } from '../economy/organic.ts';
 import { planOutput } from '../economy/plan.ts';
 import { keepGap } from '../economy/sfc.ts';
 import { logEvent } from '../events.ts';
 import { makeName } from '../gen/names.ts';
 import type { Rng } from '../rng.ts';
 import type { Archetype, Country, GameState, LeverId, Province, World } from '../types.ts';
+import { incomeBase } from './classes.ts';
 import { dropCrisis, openCrisis } from './crises.ts';
 import { addHostility } from './diplomacy.ts';
 import { neighborsOf } from './geo.ts';
@@ -80,7 +81,11 @@ function carve(w: World, from: Country, provs: number[]): Country {
   return part;
 }
 
-/** Une `add` a `to`: cada setor passa a produzir o que os dois produziam, e um industrial não industrializa no mesmo mês a terra que anexa. */
+/**
+ * Une `add` a `to`: cada setor passa a produzir o que os dois produziam, e um industrial não industrializa no mesmo mês a terra que anexa. O salário e
+ * o saber são os do centro: com a média, uma província pobre barateava o operário, e quem conquistava parava de se industrializar.
+ * shortcut: um só salário por país, então o povo anexado passa a contar com o do centro; rever se as províncias ganharem mercado de trabalho próprio.
+ */
 function absorb(w: World, to: Country, add: Country) {
   const [p1, p2] = [to.pop, add.pop], P = p1 + p2, mean = (x: number, y: number) => (p1 * x + p2 * y) / P;
   // A conta é a de paz: soldados e destruição voltam no fim, na proporção de cada povo
@@ -90,19 +95,23 @@ function absorb(w: World, to: Country, add: Country) {
     output(c, coast(w, c));
   }
   const a = to.econ, b = add.econ, y1 = gdp(to), y2 = gdp(add), byGdp = (x: number, y: number) => (y1 * x + y2 * y) / (y1 + y2);
-  const field = [to, add].map((c) => c.pop * c.econ.agrLabor * (1 - c.econ.theta)), la = sum(field), theta = mean(a.theta, b.theta);
+  const la = sum([to, add].map((c) => c.pop * c.econ.agrLabor * (1 - c.econ.theta))), theta = mean(a.theta, b.theta);
   const craft = [to, add].map((c) => c.pop * (1 - c.econ.agrLabor) * (1 - c.econ.theta));
-  const goal = { yAgr: a.yAgr + b.yAgr, yMan: a.yMan + b.yMan, yInd: a.yInd + b.yInd }, wage = (field[0] * to.wageRatio + field[1] * add.wageRatio) / la;
+  const goal = { yAgr: a.yAgr + b.yAgr, yMan: a.yMan + b.yMan, yInd: a.yInd + b.yInd }, wage = wageBase(to);
   const towns = mean(cityReturn(to) / to.soc.rho0, cityReturn(add) / add.soc.rho0), jobs = mean(to.soc.jobs, add.soc.jobs);
   const out = (p1 * to.demo.urban * to.sfc.u + p2 * add.demo.urban * add.sfc.u) / (p1 * to.demo.urban + p2 * add.demo.urban);
+  // As metas de fecundidade, vida e desigualdade leem o salário (society.ts, classes.ts): somam as dos dois povos e são refeitas no fim
+  const fert = (c: Country) => wageBase(c) ** 0.2 * c.demo.e0 ** -0.3, life = (c: Country) => wageBase(c) ** 0.25 * (1 + 0.25 * c.uknow), lag = (c: Country) => 0.08 * Math.log(wageBase(c) / incomeBase(c));
+  const tfr = mean(to.soc.kTfr * fert(to), add.soc.kTfr * fert(add)), e0 = mean(to.soc.kE0 * life(to), add.soc.kE0 * life(add)), g0 = mean(to.soc.g0 - lag(to), add.soc.g0 - lag(add));
   const extra = [...SPLIT, ...FOREIGN].map((k) => [k, add.sfc[k] * y2] as const), debt = add.debtPct * y2, coupon = add.fiscal.coupon, res = to.sfc.res;
 
   // Povo: cada coorte leva a instrução e os valores
   const S = to.soc, T = add.soc, by = (x: number[], y: number[]) => x.map((v, k) => (S.ages[k] * v + T.ages[k] * y[k]) / (S.ages[k] + T.ages[k]));
   for (const k of ['lit', 'sec', 'evi'] as const) S[k] = by(S[k], T[k]);
-  for (const k of ['kTfr', 'kE0', 'school0', 'g0', 'trustGen', 'trust0', 'crime', 'crime0', 'ancSec', 'ancEvi', 'cc'] as const) S[k] = mean(S[k], T[k]);
+  for (const k of ['school0', 'trustGen', 'trust0', 'crime', 'crime0', 'ancSec', 'ancEvi', 'cc'] as const) S[k] = mean(S[k], T[k]);
   for (const k of ['tfr', 'e0', 'gini'] as const) to.demo[k] = mean(to.demo[k], add.demo[k]);
-  for (const k of ['uknow', 'kcad'] as const) to[k] = mean(to[k], add[k]);
+  to.kcad = mean(to.kcad, add.kcad);
+  to.uknow = Math.max(to.uknow, mean(to.uknow, add.uknow)); // anexar lavradores não faz engenheiro desaprender
   S.ages = S.ages.map((p, k) => p + T.ages[k]);
   to.pop = sum(S.ages);
   to.demo.literacy = sum(S.ages.slice(1).map((p, k) => p * S.lit[k + 1])) / (to.pop - S.ages[0]);
@@ -128,12 +137,14 @@ function absorb(w: World, to: Country, add: Country) {
   if (a.plan) for (const k of ['y0', 'k', 'k0'] as const) a.plan[k] *= goal.yInd / a.yInd;
   else if (a.yInd > 0) a.aInd *= goal.yInd / a.yInd;
   output(to, coast(w, to));
-  a.kappa *= wage / to.wageRatio;
-  const w0 = a.hist[a.hist.length - 1][1];
+  a.kappa *= wage / wageBase(to);
   output(to, coast(w, to));
   S.rho0 = cityReturn(to) / towns;
+  S.kTfr = tfr / fert(to);
+  S.kE0 = e0 / life(to);
+  S.g0 = g0 + lag(to);
   // A revolta ludista lê a alta da indústria em 12 meses: terra nova não conta como máquina nova
-  a.hist = a.hist.map(([t, x]) => [t + dTheta, (x * wage) / w0]);
+  a.hist = a.hist.map(([t, x]) => [t + dTheta, x]);
   to.mil.mob = mob;
   to.mil.warDmg = warDmg;
   output(to, coast(w, to));

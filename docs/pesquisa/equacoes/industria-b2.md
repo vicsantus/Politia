@@ -88,6 +88,8 @@ Bloquear: proteger guildas (B1) e proibir cercamentos (`sociedade-3b.md`). Fecha
 
 ## Resultado no sim da 3a (100 sementes × 100 anos)
 
+Com as guerras da 5b (300 sementes): pioneiro por volta de 1811 (98% das sementes), segundo país em 74% das partidas até 1871, com mediana por lote de 1836 a 1854, e D1 de 1870 em 89%. O `tools/sim.ts --d1` falha com menos de 60% das partidas com dois industriais.
+
 Com o crédito e o comércio da 3c: pioneiro em 1802 / 1811 / 1825 (97% das sementes), segundo país na mediana de 1843, agitação ludista em 0,58 por país industrializado e D1 de 1870 em 97%.
 
 Com a sociedade da 3b: pioneiro em 1803 / 1810 / 1823 (95% das sementes), segundo país na mediana de 1846, agitação ludista em 0,93 por país industrializado e D1 de 1870 em 91%.

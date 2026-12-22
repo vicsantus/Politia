@@ -103,8 +103,11 @@ export function step(s: GameState, cmds: Command[]) {
     const { idx, sanctionLoss } = flows;
     const famines = countries.map((c) => {
       if (!c.alive) return 0;
-      // Competência do líder (A6), capital social (4a), habilidades, guerra ao lado e sanções (5a), antes de recalcular o produto
-      if (c.pol) applyTfp(c, tfpEffect(c) + socialTfp(c) + skillMods(c).tfp + neighborWarDrag(s, c) - 0.03 * sanctionLoss[idx[c.id]] * Math.min(1.2, Math.max(0.25, 2 * c.econ.open)));
+      // Competência do líder (A6), capital social (4a), habilidades e sanções (5a), antes de recalcular o produto
+      if (c.pol) applyTfp(c, tfpEffect(c) + socialTfp(c) + skillMods(c).tfp - 0.03 * sanctionLoss[idx[c.id]] * Math.min(1.2, Math.max(0.25, 2 * c.econ.open)));
+      // A guerra ao lado corta insumo e comércio, não a lavoura: 1,1% por ano na terra apagava 11 anos de progresso agrícola e derrubava o salário de vez.
+      // shortcut: na fonte a queda é temporária, e nos ofícios e fábricas ela fica; rever se um vizinho de guerra longa não se recuperar
+      if (c.pol) applyTfp(c, neighborWarDrag(s, c), false);
       const famine = yearEconomy(c, coastal(c), r);
       yearSociety(c, provinces, famine);
       return famine;

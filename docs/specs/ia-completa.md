@@ -35,7 +35,7 @@ Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas:
     - O orçamento anual (regras 1 a 11) olha a receita e o gasto de paz: a IA não sobe imposto comum para cobrir a guerra.
 
 18. **Guerra e paz.**
-    - Só procura guerra sem nenhuma em curso, com serviço < 15%, crédito, cansaço < 0,25 e Ψ < 0,62, e com menos de 4 guerras no mundo.
+    - Só procura guerra sem nenhuma em curso, com serviço < 12%, crédito, cansaço < 0,25 e Ψ < 0,62, e com menos de 4 guerras no mundo.
     - Chance de 6% por ano: × 0,4 na Era 2; × 1,25 com líder de experiência militar > 0,5; × 0,7 com autocrata de formação ocidental; × 1,35 na linha-dura; × 0,65 na família aberta; × 1,6 contra portos fechados.
     - Exige vantagem de 1,25, com os dois mobilizados e 75% da força dos aliados do alvo ao lado dele. Prefere o rival e o mais odiado. Democracias não se atacam.
     - Honra a aliança defensiva em cerca de 3 de cada 4 chamados. Os termos estão em `guerra-a5.md`.

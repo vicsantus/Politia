@@ -280,6 +280,6 @@ export function yearDiplomacy(s: GameState) {
   }
 }
 
-/** PTF perdida por ano com guerra do outro lado da fronteira: 0,7 p.p. por vizinho em guerra civil, 1,1 p.p. por vizinho invadido, até 2,2 p.p. (doc 4 §5; Federle: −10% do PIB em 5 anos). */
+/** PTF de ofícios e fábricas perdida por ano com guerra do outro lado da fronteira: 0,7 p.p. por vizinho em guerra civil, 1,1 p.p. por vizinho invadido, até 2,2 p.p. (doc 4 §5; Federle: −10% do PIB em 5 anos). */
 export const neighborWarDrag = (s: DipCtx, c: Country) =>
   -Math.min(0.022, sum([...topology(s.seed, s.world).adj[c.id]].map((nb) => (invaded(s.world, nb) ? 0.011 : inCivilWar(s.world.countries[nb]) ? 0.007 : 0))));
