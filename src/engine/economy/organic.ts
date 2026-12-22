@@ -49,7 +49,7 @@ const harvestPull = (c: Country) => (c.policy.subsidy && c.econ.harvest < 1 ? Ma
 export const wageBase = (c: Country) => c.wageRatio / harvestPull(c);
 
 /** Estoques guardados em % do PIB. */
-const STOCKS = ['cash', 'res', 'ext', 'credit', 'trend', 'remit'] as const;
+const STOCKS = ['cash', 'res', 'ext', 'credit', 'trend', 'remit', 'ca', 'nx'] as const;
 
 /** Recalcula produção, PIB/cap e salário a partir dos estoques. É o único ponto que reajusta ao novo PIB o que é medido em % dele. */
 export function output(c: Country, coastal: boolean, gap?: number) {
@@ -59,12 +59,14 @@ export function output(c: Country, coastal: boolean, gap?: number) {
   // A indústria tira gente do campo e dos ofícios por igual: lAgr + lMan + lInd = pop.
   // A ordem dos parênteses mantém o resultado idêntico ao da Era 0 com θ = 0 e ga = ga0.
   const la0 = c.pop * e.agrLabor, la = la0 * (1 - e.theta);
+  // Guerra: quem está em armas não produz, e o palco do combate perde parte da produção. O salário divide o que sobra por todos
+  const civ = 1 - 0.85 * c.mil.mob, keep = 1 - c.mil.warDmg;
   const x = e.x * ((1 + e.ga) / (1 + e.ga0));
-  const trend = e.aAgr * x ** ALPHA * la ** (1 - ALPHA) * (1 + 0.15 * e.enclosure);
+  const trend = e.aAgr * x ** ALPHA * (la * civ) ** (1 - ALPHA) * (1 + 0.15 * e.enclosure) * keep;
   e.yAgr = trend * e.harvest;
-  e.yMan = e.aMan * (1 + e.hArt) * (c.pop - la0) * (1 - e.theta);
-  e.yMerc = rMerc(c, coastal) * e.kMerc;
-  e.yInd = e.plan ? planOutput(c) : e.theta * c.pop * e.aInd;
+  e.yMan = e.aMan * (1 + e.hArt) * (c.pop - la0) * (1 - e.theta) * civ * keep;
+  e.yMerc = rMerc(c, coastal) * e.kMerc * keep;
+  e.yInd = (e.plan ? planOutput(c) : e.theta * c.pop * e.aInd) * civ * keep;
   const y = gdp(c);
   c.gdpPerCap = y / c.pop;
   if (before > 0) {

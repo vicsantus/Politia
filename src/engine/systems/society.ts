@@ -5,7 +5,7 @@ import { mulberry32 } from '../rng.ts';
 import type { Country, Province } from '../types.ts';
 import { sovereign } from '../unlock.ts';
 import { skillMods } from './skills.ts';
-import { atWar, cens, efficiency, inTrap } from './state.ts';
+import { cens, efficiency, inAnyWar, inCivilWar, inTrap } from './state.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
@@ -68,7 +68,7 @@ export function tfrFor([lo, hi]: [number, number], e0: number, growth: number): 
 }
 
 /** Produto por trabalhador fora do campo sobre o salário rural. */
-const cityReturn = (c: Country) => (c.econ.yMan + c.econ.yInd) / (c.pop * (1 - c.econ.agrLabor * (1 - c.econ.theta))) / wageBase(c);
+export const cityReturn = (c: Country) => (c.econ.yMan + c.econ.yInd) / (c.pop * (1 - c.econ.agrLabor * (1 - c.econ.theta))) / wageBase(c);
 /** Todaro: o campo para de mandar gente quando o prêmio urbano esperado iguala `REST` (image8). */
 const PREMIUM = 1.2, REST = 0.4;
 const pull = (premium: number) => (premium - REST) / (1 - REST);
@@ -76,6 +76,12 @@ const pull = (premium: number) => (premium - REST) / (1 - REST);
 const FORMAL = 1 / pull(PREMIUM);
 /** Empregos formais por habitante: os de antes da indústria encolhem com ela, e cada ponto de θ cria 0,6. */
 const formalJobs = (j0: number, theta: number) => j0 * (1 - 0.5 * theta) + 0.6 * theta;
+
+/** Fixa os empregos formais de hoje e o `j0` que os explica (terra que muda de país). */
+export function setJobs(c: Country, jobs: number) {
+  c.soc.j0 = Math.max(0, (jobs - 0.6 * c.econ.theta) / (1 - 0.5 * c.econ.theta));
+  c.soc.jobs = jobs;
+}
 
 /**
  * Fração dos moradores da cidade no setor informal: sem emprego formal e sem estar desempregado (sfc.ts).
@@ -109,7 +115,7 @@ export function initSociety(c: Country, provinces: Province[]) {
     ineq: 0,
     autonomy: false,
     g0: 0, // initGini
-    sec: [], evi: [], ancSec: 0, ancEvi: 0, trustGen: 0, trust0: 0, crime: 0, crime0: 0, cc: 0, civilWarUntil: -1, migRate: 0, brainDrain: 0, // initCulture
+    sec: [], evi: [], ancSec: 0, ancEvi: 0, trustGen: 0, trust0: 0, crime: 0, crime0: 0, cc: 0, civilWarUntil: -1, civilWarSince: -1, migRate: 0, brainDrain: 0, // initCulture
   };
   yearRegions(c, provinces);
 }
@@ -145,7 +151,7 @@ export const crimeTarget = (c: Country, gap = c.sfc.gap) =>
 export const valGap = (c: Country) => c.soc.evi[1] - c.soc.evi[4];
 /** Polarização afetiva dos soberanos (doc 3 §2). Sem memória, então não vai para o estado. */
 export const affPol = (c: Country) =>
-  clip(0.35 * (1 - c.soc.cc) + 0.25 * c.pol!.psi.elite + 0.18 * Math.abs(valGap(c)) + 0.12 * (1 - c.soc.trustGen) + (atWar(c) ? 0.1 : 0));
+  clip(0.35 * (1 - c.soc.cc) + 0.25 * c.pol!.psi.elite + 0.18 * Math.abs(valGap(c)) + 0.12 * (1 - c.soc.trustGen) + (inAnyWar(c) ? 0.1 : 0));
 /** Efeito da confiança (mais forte onde as instituições são fracas, Knack–Keefer) e do crime na PTF, em fração por ano (design). */
 export const socialTfp = (c: Country) =>
   0.004 * (c.soc.trustGen - c.soc.trust0) * (1.2 - 0.6 * c.fiscal.iq) - 0.003 * Math.max(0, c.soc.crime - c.soc.crime0);
@@ -169,10 +175,10 @@ function yearCulture(c: Country) {
   S.sec = S.sec.map((v, k) => v + pace(k) * (sec - v));
   S.evi = S.evi.map((v, k) => v + pace(k) * (evi - v));
   S.cc += 0.06 * (ccTarget(c) - S.cc);
-  const goal = trustTarget(c), war = atWar(c) ? 0.04 : 0;
+  const goal = trustTarget(c), war = inAnyWar(c) ? 0.04 : 0, civil = inCivilWar(c) ? 0.04 : 0;
   S.trustGen += (goal < S.trustGen ? 0.18 : c.fiscal.bigBangUntil >= 0 ? 0.07 : 0.035 * (inTrap(c) ? 0.3 : 1)) * (goal - S.trustGen);
-  // Choques: recessão forte, sem contar de novo os 4% que a guerra tira do produto, e a própria guerra. Safra ruim não entra
-  S.trustGen = clip(S.trustGen - 0.5 * Math.max(0, -c.sfc.gap - war - 0.03) - war, 0.05, 0.95);
+  // Choques: recessão forte, sem contar de novo os 4% que a guerra civil tira do produto, e a própria guerra. Safra ruim não entra
+  S.trustGen = clip(S.trustGen - 0.5 * Math.max(0, -c.sfc.gap - civil - 0.03) - war, 0.05, 0.95);
   S.crime = 0.86 * S.crime + 0.14 * crimeTarget(c);
 }
 

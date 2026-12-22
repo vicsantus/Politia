@@ -4,7 +4,7 @@ import { output } from './economy/organic.ts';
 import { planSurplus } from './economy/plan.ts';
 import { isSeen, seen, seenPol } from './observed.ts';
 import { psiParts } from './systems/psi.ts';
-import { revenueOf, treasury } from './systems/state.ts';
+import { revenueOf, treasury, warTax } from './systems/state.ts';
 import type { Country, GameState } from './types.ts';
 import type { Ctx } from './unlock.ts';
 
@@ -39,7 +39,7 @@ export const shown = (s: Pick<GameState, 'seed' | 'year'>, c: Country, k: Series
 /** No fim do mês, antes de o calendário avançar: guarda o que a tela mostrou, com as estimativas da época. `s.tickIndex` é o tick que acabou de rodar. */
 export function record(s: GameState) {
   const c = s.world.countries[s.playerId], t = s.tickIndex;
-  if (!c) return;
+  if (!c?.pol) return; // o jogador ainda não escolheu, ou o país dele foi anexado neste mês
   s.history = s.history.filter(([h]) => h % 12 === 0 || h > t - 120);
   s.history.push([t, ...SERIES.map((k) => shown(s, c, k))]);
   if (t % 3 === 0) s.quarters = [...s.quarters.slice(-4), structuredClone(c)];
@@ -52,7 +52,7 @@ export type DriverKey =
   | 'land' | 'customs' | 'tradeAccess' | 'excise' | 'legibility' | 'privilege' | 'structure' | 'boycott' | 'institutions'
   | 'commons' | 'autonomy' | 'cohorts' | 'literacy'
   | 'cycle' | 'income' | 'gold' | 'finance' | 'integrity' | 'censorship'
-  | 'wages' | 'elites' | 'service' | 'trust' | 'shock' | 'other';
+  | 'wages' | 'elites' | 'service' | 'trust' | 'shock' | 'war' | 'other';
 export interface CausalDriver { key: DriverKey; delta: number }
 
 /** Troca, no país `x`, um grupo de fatores pelos valores de `b`. */
@@ -62,21 +62,22 @@ const rate = (k: 'land' | 'customs' | 'excise' | 'income'): Swap => [k, (x, b) =
 const groups = (x: Country, b: Country) => (x.pol = b.pol);
 const urban: Swap = ['urban', (x, b) => (x.demo.urban = b.demo.urban)];
 const commons: Swap = ['commons', econ('enclosure')];
+const war: Swap = ['war', (x, b) => (x.mil = b.mil)];
 const recompute = (s: Ctx, x: Country) => output(x, s.world.provinces[x.capital].coastal);
 
 const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: Swap[] }> = {
   gdp: {
     value: (s, x) => (recompute(s, x), x.gdpPerCap),
-    swaps: [['harvest', econ('harvest')], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr', 'aMan', 'aInd')], ['crafts', econ('hArt')], ['trade', econ('kMerc', 'merc')], ['industry', econ('theta', 'plan')], ['ghost', econ('ga')], commons, ['cycle', (x, b) => (x.sfc.gap = b.sfc.gap)]],
+    swaps: [['harvest', econ('harvest')], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr', 'aMan', 'aInd')], ['crafts', econ('hArt')], ['trade', econ('kMerc', 'merc')], ['industry', econ('theta', 'plan')], ['ghost', econ('ga')], commons, war, ['cycle', (x, b) => (x.sfc.gap = b.sfc.gap)]],
   },
   wage: {
     value: (s, x) => (recompute(s, x), x.wageRatio),
-    swaps: [['harvest', econ('harvest')], ['subsidy', (x, b) => (x.policy.subsidy = b.policy.subsidy)], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr')], ['industry', econ('theta', 'infant')], ['ghost', econ('ga')], commons],
+    swaps: [['harvest', econ('harvest')], ['subsidy', (x, b) => (x.policy.subsidy = b.policy.subsidy)], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr')], ['industry', econ('theta', 'infant')], ['ghost', econ('ga')], commons, war],
   },
   revenue: {
     value: (s, x) => {
       const taxes = TAXES.reduce((t, k) => (k === 'tithe' ? t : t + revenueOf(s, x, k)), 0);
-      return taxes + (x.econ.plan ? planSurplus(x, taxes) : 0);
+      return taxes + (x.econ.plan ? planSurplus(x, taxes) : 0) + warTax(x);
     },
     swaps: [
       // Antes das alíquotas: a era e a alfabetização destravam o IR, e o imposto subido no mesmo ano é da alíquota
@@ -90,6 +91,7 @@ const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: S
       ['autonomy', (x, b) => (x.soc = b.soc)],
       ['boycott', groups],
       ['gold', (x, b) => (x.currency = b.currency)],
+      ['war', (x, b) => ((x.mil = b.mil), (x.fiscal.spending.campaign = b.fiscal.spending.campaign))],
     ],
   },
   psi: {

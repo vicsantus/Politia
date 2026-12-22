@@ -1,15 +1,15 @@
 import type { CommandBody } from '../engine/commands.ts';
-import { DECREE, FISCAL_LEVERS, POLITICAL_DECREES, WORLD_DECREES } from '../engine/content/levers.ts';
+import { DECREE, FISCAL_LEVERS, POLITICAL_DECREES, WAR_DECREES, WORLD_DECREES } from '../engine/content/levers.ts';
 import { interest, pressure } from '../engine/economy/sfc.ts';
 import { SUDDEN_STOP } from '../engine/systems/crises.ts';
-import { CASH_MAX, forecast, RATION_YEARS, rationed, saving, spending, stateSurplus, treasury } from '../engine/systems/state.ts';
+import { CASH_MAX, forecast, RATION_YEARS, rationed, saving, spending, stateSurplus, treasury, warTax } from '../engine/systems/state.ts';
 import type { Country, DecreeId } from '../engine/types.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
 import { Decrees, Levers, queued } from './Orders.tsx';
 import { CURRENCY, fmt, n2, signed } from './text.ts';
 
 const pct = (v: number) => `${fmt(v, 1)}%`;
-const DECREES = (Object.keys(DECREE) as DecreeId[]).filter((id) => ![...POLITICAL_DECREES, ...WORLD_DECREES].includes(id));
+const DECREES = (Object.keys(DECREE) as DecreeId[]).filter((id) => ![...POLITICAL_DECREES, ...WORLD_DECREES, ...WAR_DECREES].includes(id));
 /** Linhas do orçamento, em % do PIB por ano. `rare`: só aparece quando não é zero. */
 const BUDGET: [string, (c: Country) => number, ('total' | 'rare')?][] = [
   ['Terra', (c) => c.fiscal.revenue.land],
@@ -17,6 +17,7 @@ const BUDGET: [string, (c: Country) => number, ('total' | 'rare')?][] = [
   ['Excise', (c) => c.fiscal.revenue.excise],
   ['IR cedular', (c) => c.fiscal.revenue.income],
   ['Excedente das estatais', stateSurplus, 'rare'],
+  ['Imposto de guerra', warTax, 'rare'],
   ['Receita', treasury, 'total'],
   ['Corte e administração', (c) => c.fiscal.spending.court],
   ['Exército', (c) => c.fiscal.spending.army],
@@ -27,6 +28,8 @@ const BUDGET: [string, (c: Country) => number, ('total' | 'rare')?][] = [
   ['Propaganda externa', (c) => c.fiscal.spending.propaganda, 'rare'],
   ['Juros da dívida', (c) => c.fiscal.spending.debt],
   ['Guerra civil', (c) => c.fiscal.spending.war, 'rare'],
+  ['Esforço de guerra', (c) => c.fiscal.spending.campaign, 'rare'],
+  ['Indenizações (− é o que recebe)', (c) => c.fiscal.spending.reparations, 'rare'],
   ['Investimento do plano', (c) => c.fiscal.spending.plan, 'rare'],
   ['Gasto', spending, 'total'],
   ['Saldo', (c) => treasury(c) - spending(c), 'total'],
@@ -64,7 +67,7 @@ export function Treasury({ view, onOrder }: { view: PlayerView; onOrder: (body: 
           </tr>
         </thead>
         <tbody>
-          {BUDGET.filter(([, f, kind]) => kind !== 'rare' || f(c) > 0 || (next && f(next) > 0)).map(([label, f, kind]) => (
+          {BUDGET.filter(([, f, kind]) => kind !== 'rare' || f(c) !== 0 || (next && f(next) !== 0)).map(([label, f, kind]) => (
             <tr key={label} className={kind === 'total' ? 'total' : ''}>
               <th scope="row">{label}</th>
               <td>{pct(f(c))}</td>
@@ -114,7 +117,7 @@ export function Treasury({ view, onOrder }: { view: PlayerView; onOrder: (body: 
       <Levers ids={FISCAL_LEVERS} view={view} onOrder={onOrder} />
 
       <h3>Decretos</h3>
-      <p className="muted">Serviço civil, anticorrupção, servidão e autonomia ficam na aba Política, com a censura. Portos e propaganda ficam na aba Mundo.</p>
+      <p className="muted">Serviço civil, anticorrupção, servidão e autonomia ficam na aba Política, com a censura. Portos, propaganda e conscrição ficam na aba Mundo.</p>
       <Decrees ids={DECREES} view={view} onOrder={onOrder} />
     </section>
   );

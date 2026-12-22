@@ -19,15 +19,18 @@ import { checkRegime, syncRegime } from './systems/regime.ts';
 import { buySkill, skillMods, yearSkills } from './systems/skills.ts';
 import { quarterCities, socialTfp, yearRegions, yearSociety } from './systems/society.ts';
 import { yearFiscal } from './systems/state.ts';
+import { checkSecession, chooseCountry } from './systems/territory.ts';
 import { gravity, type Gravity } from './systems/trade.ts';
+import { acceptsPeace, canWar, monthWars, setFinance, sideOf, signPeace, startWar } from './systems/war.ts';
 import type { GameState } from './types.ts';
 
 function apply(s: GameState, cmd: Command, r: Rng) {
   const c = s.world.countries[s.playerId];
-  if (!c) return;
+  if (!c?.pol) return; // sem país, ou anexado: espera a escolha
   switch (cmd.kind) {
     case 'noop':
     case 'crisisChoice': // fase 0
+    case 'chooseCountry':
       return;
     case 'setLever':
       setLever(s, c, cmd.lever, cmd.value);
@@ -41,6 +44,19 @@ function apply(s: GameState, cmd: Command, r: Rng) {
     case 'banIdeology':
       banIdeology(s, c, cmd.id);
       return;
+    case 'war': {
+      const w = s.world, war = cmd.action === 'peace' ? w.war.active.find((x) => x.id === cmd.warId) : undefined, side = war && sideOf(war, c.id);
+      if (cmd.action === 'finance') setFinance(c, cmd.mode);
+      else if (cmd.action === 'declare') {
+        const foe = w.countries[cmd.target];
+        if (foe && canWar(s, c, foe, cmd.warKind).ok) startWar(s, c.id, foe.id, cmd.warKind, r);
+      } else if (war && side && war[side][0] === c.id) {
+        const foe = war[side === 'attackers' ? 'defenders' : 'attackers'][0];
+        if (acceptsPeace(s, war, side, cmd.demand).ok) signPeace(s, war, side, cmd.demand, r);
+        else logEvent(s, { t: s.tickIndex, c: c.id, other: foe, kind: 'peace', ok: false });
+      }
+      return;
+    }
     case 'diplomacy': // o mundo pode ter mudado desde o clique: a regra e o aceite valem de novo aqui
       if (!doDip(s, c.id, cmd.target, cmd.action, r) && (cmd.action === 'ally' || cmd.action === 'fta') && s.world.countries[cmd.target]?.pol)
         logEvent(s, { t: s.tickIndex, c: c.id, other: cmd.target, kind: 'pact', pact: cmd.action, ok: false });
@@ -58,12 +74,16 @@ export function step(s: GameState, cmds: Command[]) {
   const r = mulberry32(s.rng);
   const { countries, provinces, global: g } = s.world;
   const coastal = (c: (typeof countries)[number]) => provinces[c.capital].coastal;
-  const sov = countries.filter((c) => c.pol);
+  const sovereigns = () => countries.filter((c) => c.pol);
   const jan = s.month === 1, quarter = s.tickIndex % 3 === 0;
-  // 0. Jogador: a escolha de crise vem antes de tudo, como o Worker faz entre dois ticks (replay = partida ao vivo)
-  for (const cmd of cmds) if (cmd.kind === 'crisisChoice') resolveCrisis(s, cmd.option);
+  // 0. Jogador: a escolha de crise e a de país vêm antes de tudo, na ordem em que foram feitas, como no Worker entre dois ticks (replay = partida ao vivo)
+  for (const cmd of cmds) {
+    if (cmd.kind === 'crisisChoice') resolveCrisis(s, cmd.option);
+    else if (cmd.kind === 'chooseCountry') chooseCountry(s, cmd.countryId);
+  }
   // Prazos que vencem neste mês: quem os lê testa só >= 0
-  for (const { fiscal, soc, pol } of sov) {
+  for (const { fiscal, soc, pol, mil } of sovereigns()) {
+    if (s.tickIndex >= mil.defeatUntil) mil.defeatUntil = -1;
     if (s.tickIndex >= fiscal.bigBangUntil) fiscal.bigBangUntil = -1;
     if (s.tickIndex >= soc.civilWarUntil) soc.civilWarUntil = -1;
     if (s.tickIndex >= pol!.reformWindowUntil) pol!.reformWindowUntil = -1;
@@ -72,6 +92,9 @@ export function step(s: GameState, cmds: Command[]) {
   g.globalWaveRev = Math.max(0, g.globalWaveRev - 1 / 24); // a onda de 1848 some em 2 anos
   // As ordens valem antes da economia para o custo e o salário do subsídio do pão mudarem no mesmo trimestre
   for (const cmd of cmds) apply(s, cmd, r);
+  // As fronteiras só mudam nas ordens acima e na fase 5: até lá, as duas listas valem. Quem nasce na fase 5 entra na economia no mês seguinte
+  let sov = sovereigns();
+  const living = countries.filter((c) => c.alive);
   // 1. Economia e demografia
   g.globalMetallicRatio += 0.01 * (15.5 - g.globalMetallicRatio) + 0.05 * normal(r); // ρ_mkt (economia-era0.md)
   let flows: Gravity | undefined, abroad: Abroad | undefined;
@@ -79,6 +102,7 @@ export function step(s: GameState, cmds: Command[]) {
     flows = gravity(s);
     const { idx, sanctionLoss } = flows;
     const famines = countries.map((c) => {
+      if (!c.alive) return 0;
       // Competência do líder (A6), capital social (4a), habilidades, guerra ao lado e sanções (5a), antes de recalcular o produto
       if (c.pol) applyTfp(c, tfpEffect(c) + socialTfp(c) + skillMods(c).tfp + neighborWarDrag(s, c) - 0.03 * sanctionLoss[idx[c.id]] * Math.min(1.2, Math.max(0.25, 2 * c.econ.open)));
       const famine = yearEconomy(c, coastal(c), r);
@@ -86,16 +110,16 @@ export function step(s: GameState, cmds: Command[]) {
       return famine;
     });
     abroad = { refugees: yearMigration(s, famines), tradeWars: new Map() };
-    for (const c of countries) output(c, coastal(c)); // a mão de obra mudou
+    for (const c of living) output(c, coastal(c)); // a mão de obra mudou
   }
   if (quarter) {
     quarterIndustry(s);
-    for (const c of countries) {
+    for (const c of living) {
       quarterEconomy(c, coastal(c));
       quarterCities(c);
     }
   }
-  if (jan) for (const c of countries) yearRegions(c, provinces);
+  if (jan) for (const c of living) yearRegions(c, provinces);
   // 2. Decisões da IA (janeiro)
   if (jan) {
     yearDiplomacy(s);
@@ -104,14 +128,14 @@ export function step(s: GameState, cmds: Command[]) {
     for (const c of sov) if (c.id !== s.playerId) aiYear(s, c, r, flows!, power);
   }
   // 3. Execução estatal
-  for (const c of countries) enactDue(s, c);
+  for (const c of living) enactDue(s, c);
   if (quarter) {
     flows = quarterSfc(s);
-    for (const c of countries) capGini(c);
+    for (const c of living) capGini(c);
   }
   if (jan) {
     yearIndustry(s.world);
-    for (const c of countries) {
+    for (const c of living) {
       yearFiscal(c, g.mach);
       yearClasses(c, g.yFrontier);
     }
@@ -128,13 +152,16 @@ export function step(s: GameState, cmds: Command[]) {
     monthGroups(s, c);
     if (quarter) updatePsi(c);
   }
-  // 5. Rupturas: regime → líder → crises
+  // 5. Rupturas: guerra → secessão → regime → líder → crises. Uma crise pode acabar com um país no meio do laço
+  monthWars(s, r);
+  checkSecession(s, r);
+  sov = sovereigns();
   for (const c of sov) {
-    if (checkRegime(s, c, r)) continue;
+    if (!c.pol || checkRegime(s, c, r)) continue;
     monthLeader(s, c, r);
     checkCrises(s, c, r, abroad);
   }
-  for (const c of sov) syncRegime(s, c); // quem mudou de eixos fora de decreto e crise
+  for (const c of sov) if (c.pol) syncRegime(s, c); // quem mudou de eixos fora de decreto e crise
   record(s);
   s.rng = r.state;
   s.tickIndex++;

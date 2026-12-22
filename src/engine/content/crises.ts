@@ -1,4 +1,4 @@
-// As 22 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2, §4 e §5; doc 3; doc 4 §4 e §5; doc 5). Efeitos de design:
+// As 26 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2, §4 e §5; doc 3; doc 4 §4 e §5; doc 5). Efeitos de design:
 // docs/pesquisa/equacoes/crises-era0.md. Os textos ficam na UI (src/ui/text.ts).
 import { signals } from '../economy/adapter.ts';
 import { deactivatePlan } from '../economy/plan.ts';
@@ -9,9 +9,10 @@ import { swapLeader } from '../systems/leaders.ts';
 import { psiShock } from '../systems/psi.ts';
 import { localRng, pConst } from '../systems/regime.ts';
 import { affPol } from '../systems/society.ts';
-import { defaultDebt } from '../systems/state.ts';
+import { defaultDebt, startCivilWar } from '../systems/state.ts';
+import { DEMANDS, joinWar, refuseCall, setFinance, signPeace, sueForPeace } from '../systems/war.ts';
 import { available, type Ctx } from '../unlock.ts';
-import type { Axes, Country, CrisisId, DecreeId, GameState, GroupId } from '../types.ts';
+import type { Axes, Country, CrisisId, DecreeId, GameState, GroupId, War } from '../types.ts';
 import { LEVER, TAXES } from './levers.ts';
 
 export interface CrisisOption {
@@ -44,6 +45,10 @@ const breakBanks = (c: Country, lost: number, stress: number) => {
   c.sfc.credit *= 1 - lost;
   c.sfc.stress += stress;
 };
+
+/** A guerra do card. Enquanto o jogador pensava, ela pode ter acabado. */
+const warOf = (s: GameState, id: number): War | undefined => s.world.war.active.find((x) => x.id === id);
+const rest = (c: Country, d: number) => (c.mil.ww = clip(c.mil.ww - d));
 
 export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[] }> = {
   // A1 (image320): receita +2,5 p.p. em 2 anos com L_adm < 0,40 e sem consentimento legislativo
@@ -147,7 +152,7 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
       { debt: 1, loy: { SIN: 0.1, GC: -0.05 } },
     ],
   },
-  // Doc 2 §2 (GER, design): minorias de 10% ou mais com a lealdade regional radicalizada. Sem secessão até a Fase 5
+  // Doc 2 §2 (GER, design): minorias de 10% ou mais com a lealdade regional radicalizada. Quem racha o país é a guerra civil longa (territory.ts)
   regional: {
     cooldown: 36,
     options: [
@@ -213,7 +218,7 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
         loy: { GER: -0.15 },
         psi: 0.08,
         act: (s, c) => {
-          c.soc.civilWarUntil = s.tickIndex + Math.round(24 + 36 * c.soc.rq);
+          startCivilWar(c, s.tickIndex, Math.round(24 + 36 * c.soc.rq));
           hold(c, 'regional', c.soc.civilWarUntil + 12);
           if (c.pol!.groups.FA.loy < FA_CRIT) shock(c, { FA: -0.05 });
         },
@@ -421,7 +426,49 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
       { loy: { IE: -0.1, EA: 0.05 } },
     ],
   },
+  // Doc 4 (ATOP): 3 em cada 4 aliados honram o chamado; quem não honra perde o pacto e o crédito
+  callToArms: {
+    cooldown: 0,
+    options: [
+      { loy: { FA: 0.05 }, act: (s, c, { war }) => void (warOf(s, war)?.called.includes(c.id) && joinWar(s, warOf(s, war)!, c.id)) },
+      { loy: { FA: -0.05 }, act: (s, c, { war }) => void (warOf(s, war)?.called.includes(c.id) && refuseCall(s, warOf(s, war)!, c.id)) },
+    ],
+  },
+  // A5 (image128, image134): o cansaço vira motim, ou o campo sem braços deixa de alimentar as cidades
+  rearCollapse: {
+    cooldown: 18,
+    options: [
+      { loy: { FA: -0.1 }, act: (s, c) => sueForPeace(s, c, localRng(s, c)) },
+      { loy: { SIN: -0.15, FA: -0.05 }, psi: 0.12, act: (_, c) => rest(c, 0.1) },
+      { axes: { lib: 0.05, leg: 0.05 }, loy: { SIN: 0.1, EA: -0.1 }, act: (_, c) => rest(c, 0.2) },
+    ],
+  },
+  // A5: o outro lado oferece ou exige a paz. `win`: o jogador é quem ganha com ela
+  peaceOffer: {
+    cooldown: 6,
+    options: [
+      {
+        act: (s, c, { war, demand, win }) => {
+          const x = warOf(s, war);
+          if (!x) return;
+          const mine = x.attackers.includes(c.id) ? 'attackers' : 'defenders', theirs = mine === 'attackers' ? 'defenders' : 'attackers';
+          signPeace(s, x, win ? mine : theirs, DEMANDS[demand], localRng(s, c));
+        },
+      },
+      {},
+    ],
+  },
+  // A5 (image164): dívida acima de 130% do PIB com o crédito no chão
+  warDebtSpiral: {
+    cooldown: 24,
+    options: [
+      { loy: { GC: -0.25, BUR: -0.05 }, act: (s, c) => defaultDebt(s, c) },
+      { ok: (_, c) => c.mil.finance !== 'tax', loy: { GC: -0.1, EA: -0.05 }, act: (_, c) => setFinance(c, 'tax') },
+      { ok: (_, c) => c.mil.finance !== 'fiat', loy: { SIN: -0.1 }, act: (_, c) => setFinance(c, 'fiat') },
+    ],
+  },
   // Cards informativos do país do jogador: só "Continuar"
+  successor: { cooldown: 0, options: [{}] },
   revolution: { cooldown: 0, options: [{}] },
   bonaparte: { cooldown: 0, options: [{}] },
   militaryCoup: { cooldown: 0, options: [{}] },

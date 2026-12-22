@@ -3,8 +3,9 @@ import { LOYALTY, SCALE, SKILL, type Skill, type SkillKey } from '../engine/cont
 import type { Factor } from '../engine/economy/industry.ts';
 import type { DriverKey, Series } from '../engine/explain.ts';
 import type { DipAction } from '../engine/systems/diplomacy.ts';
+import { DEMANDS } from '../engine/systems/war.ts';
 import type { TermKey } from '../engine/systems/groups.ts';
-import type { Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, Era, EventKind, GameEvent, GroupId, IdeologyId, LeverId, PactKind, VetoBy } from '../engine/types.ts';
+import type { Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, Era, EventKind, GameEvent, GroupId, IdeologyId, LeverId, PactKind, PeaceDemand, VetoBy, WarDoctrine, WarFinance, WarKind } from '../engine/types.ts';
 
 export const ARCH: Record<Archetype, string> = {
   maritimo: 'Império Marítimo',
@@ -126,8 +127,8 @@ const pct = (v: number) => `${fmt(v)}%`;
 export const n2 = (v: number) => fmt(v, 2);
 type Trigger = Record<string, number>;
 
-/** Nome, causa (com os valores do gatilho e o nome do outro país, se houver) e rótulo de cada opção, na ordem de content/crises.ts. */
-export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, other: string) => string; options: string[]; locked?: Record<number, string> }> = {
+/** Nome, causa (com os valores do gatilho e os nomes dos países que ele cita) e rótulo de cada opção, na ordem de content/crises.ts. */
+export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, name: (id: number) => string) => string; options: string[]; locked?: Record<number, string> }> = {
   fiscalRevolt: {
     name: 'Revolta fiscal',
     cause: (t) => `A receita subiu ${fmt(t.rise, 1)} p.p. do PIB em 2 anos, com legibilidade administrativa ${n2(t.lAdm)} e sem consentimento do Legislativo (${n2(t.leg)}).`,
@@ -285,9 +286,9 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, other:
   },
   tradeWar: {
     name: 'Guerra comercial',
-    cause: (t, other) => t.own
-      ? `${other} sancionou o país por causa da sua tarifa. O comércio entre os dois vale ${pct(t.dep)} do seu PIB.`
-      : `${other} subiu a tarifa de uma vez. O comércio entre os dois vale ${pct(t.dep)} do seu PIB.`,
+    cause: (t, name) => t.own
+      ? `${name(t.other)} sancionou o país por causa da sua tarifa. O comércio entre os dois vale ${pct(t.dep)} do seu PIB.`
+      : `${name(t.other)} subiu a tarifa de uma vez. O comércio entre os dois vale ${pct(t.dep)} do seu PIB.`,
     options: [
       'Retaliar (alfândega +4 p.p. e sanção; agrada o grande capital, irrita os trabalhadores)',
       'Recuar (alfândega −4 p.p. e fim da sua sanção; irrita o grande capital)',
@@ -303,6 +304,44 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, other:
       'Fechar a fronteira (irrita os intelectuais, agrada a elite agrária)',
     ],
   },
+  callToArms: {
+    name: 'Chamado às armas',
+    cause: (t, name) => `${name(t.enemy)} atacou ${name(t.other)}, seu aliado, que cobra o pacto de defesa.`,
+    options: ['Honrar a aliança (entrar na guerra ao lado dele)', 'Recusar (a aliança acaba, credibilidade −0,03, e a hostilidade dele sobe)'],
+  },
+  rearCollapse: {
+    name: 'Colapso da retaguarda',
+    cause: (t) => `O cansaço de guerra chegou a ${pct(t.ww)}, e a comida caiu ${pct(t.food)} por falta de braços, terra arrasada e safra. Há motins na cidade e deserções na frente.`,
+    options: [
+      'Pedir a paz já (o país aceita os termos que o inimigo consegue impor, até a anexação)',
+      'Reprimir os motins (cansaço −0,10; Ψ sobe, e trabalhadores e exército se irritam)',
+      'Prometer reformas (+liberdades, +Legislativo, cansaço −0,20; irrita a elite agrária)',
+    ],
+  },
+  peaceOffer: {
+    name: 'Proposta de paz',
+    cause: (t, name) => {
+      const terms = [PEACE[DEMANDS[t.demand]].label.toLowerCase(), t.provs && `${t.provs} ${t.provs === 1 ? 'província' : 'províncias'}`, t.rep && `indenização de ${pct(t.rep)} do PIB`].filter(Boolean).join(', ');
+      if (DEMANDS[t.demand] === 'annex') return t.win ? `${name(t.other)} se rende: assinar anexa o país inteiro.` : `${name(t.other)} está vencendo e exige a anexação total: assinar acaba com o seu país.`;
+      return t.demand === 0 ? `${name(t.other)} propõe acabar a guerra sem vencedor.` : t.win ? `${name(t.other)} aceita a derrota e oferece: ${terms}.` : `${name(t.other)} está vencendo e exige: ${terms}.`;
+    },
+    options: ['Assinar a paz (vem com trégua de 5 anos)', 'Recusar e continuar a guerra (nova proposta só depois de 6 meses)'],
+  },
+  warDebtSpiral: {
+    name: 'Espiral da dívida de guerra',
+    cause: (t) => `A guerra levou a dívida a ${pct(t.debt)} do PIB, com credibilidade ${n2(t.phi)}: ninguém mais compra os títulos.`,
+    options: [
+      'Calote parcial (dívida pela metade, credibilidade −0,45, crédito cortado pela metade por 10 anos)',
+      'Imposto de guerra (paga 40% do esforço; irrita o grande capital e a elite agrária)',
+      'Emitir moeda (paga metade do esforço; suspende o ouro, corrói a credibilidade e irrita os trabalhadores)',
+    ],
+    locked: { 1: 'o imposto de guerra já está em vigor', 2: 'a guerra já é paga com emissão' },
+  },
+  successor: {
+    name: 'O país se partiu',
+    cause: (t, name) => `A guerra civil rachou ${name(t.from)}. A maior parte do povo ficou em ${name(t.to)}, e é esse país que você governa agora. Há uma trégua de 3 anos entre os dois.`,
+    options: ['Continuar'],
+  },
   revolution: {
     name: 'Revolução',
     cause: (t) => `Serviço da dívida em ${pct(t.svc)} da receita, privilégio ${n2(t.priv)}, Ψ ${n2(t.psi)} e exército desleal (${n2(t.fa)}): o Antigo Regime caiu. Privilégios e guildas foram abolidos.`,
@@ -314,6 +353,27 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, other:
     options: ['Continuar'],
   },
 };
+
+export const DECLARE: Record<'conquest' | 'openPorts', { label: string; effect: string }> = {
+  conquest: { label: 'Guerra de conquista', effect: 'Vencendo, você toma províncias e indenização. Os aliados dele são chamados, a hostilidade sobe, e os pactos entre vocês acabam. A guerra custa caro, cansa o povo, e a derrota ameaça o governante.' },
+  openPorts: { label: 'Forçar a abertura dos portos', effect: 'Uma guerra curta: com placar 20 ele já aceita voltar a comerciar com o mundo.' },
+};
+/** O que cada paz impõe ao derrotado (engine/systems/war.ts). */
+export const PEACE: Record<PeaceDemand, { label: string; effect: string }> = {
+  white: { label: 'Paz branca', effect: 'Nada muda de mãos.' },
+  openPorts: { label: 'Abrir os portos', effect: 'Ele volta a comerciar com o mundo.' },
+  moderate: { label: 'Paz moderada', effect: 'De 1 a 3 províncias, e indenização de até 10% do PIB dele em 3 anos.' },
+  changeRegime: { label: 'Trocar o governante', effect: 'Assume alguém da sua corrente, se ela já existir lá. Indenização de até 6% do PIB dele.' },
+  harsh: { label: 'Paz dura', effect: 'Até metade das províncias, sem passar de 25% do seu povo, e indenização de até 22% do PIB dele, conforme o que ele consegue pagar. Com placar de 70 ou mais, um autocrata também cai.' },
+  annex: { label: 'Anexação total', effect: 'O país acaba: povo, terra, dívida e colônias passam a você.' },
+};
+export const DOCTRINE: Record<WarDoctrine, string> = { PROF: 'Exército profissional', LEVEE: 'Povo em armas (levée en masse)', TOTAL: 'Guerra total' };
+export const FINANCE: Record<WarFinance, { label: string; effect: string }> = {
+  bonds: { label: 'Títulos', effect: 'O caixa e a dívida pagam tudo.' },
+  tax: { label: 'Imposto', effect: 'Paga 40% do esforço e cansa 18% menos. Irrita o grande capital a cada trimestre.' },
+  fiat: { label: 'Emissão', effect: 'Paga metade do esforço. Suspende o ouro, corrói a credibilidade todo mês, irrita os trabalhadores e cansa mais.' },
+};
+export const WAR_KIND: Record<WarKind, string> = { conquest: 'guerra de conquista', openPorts: 'guerra pela abertura dos portos', colonial: 'guerra colonial', independence: 'guerra de independência', coalition: 'guerra de coalizão' };
 
 /** Data de um tick (tick 0 = jan. 1771). */
 export const tickDate = (t: number) => fmtDate(1771 + Math.floor(t / 12), (t % 12) + 1);
@@ -367,6 +427,15 @@ export function eventText(e: GameEvent, country: string, other = 'outro país'):
     case 'rival': return e.ended ? `${country} e ${other} encerram a rivalidade.` : `${country} declara ${other} seu rival.`;
     case 'sanction': return e.ended ? `${country} levanta a sanção contra ${other}.` : `${country} impõe sanção comercial a ${other}.`;
     case 'covert': return `${country}: operação secreta contra ${other} ${e.ok ? 'abala o governo de lá' : 'fracassa'}${e.exposed ? ' e vem a público' : ''}.`;
+    case 'war': return e.allied ? `${country} honra a aliança e entra na guerra contra ${other}.` : `${country} declara guerra a ${other} (${WAR_KIND[e.warKind!]}).`;
+    case 'peace': {
+      if (e.ok === false) return `${other} recusa a paz que ${country} propôs.`;
+      const terms = [e.provs && `${e.provs} ${e.provs === 1 ? 'província' : 'províncias'}`, e.rep && `indenização de ${pct(e.rep)} do PIB`].filter(Boolean).join(' e ');
+      return `${country} e ${other} assinam a paz${terms ? `: ${country} recebe ${terms}` : ''}.`;
+    }
+    case 'annexed': return `${country} deixa de existir: ${other} anexa todo o território.`;
+    case 'secession': return `${country} se separa de ${other} e proclama a independência.`;
+    case 'externalRemoval': return `${country}: ${other} derruba ${e.old} e impõe ${e.leader}.`;
     case 'skill': return `${country}: nova habilidade, ${SKILL.get(e.skill!)!.label} (${IDEOLOGY[e.ideology!]}).`;
   }
 }
@@ -435,6 +504,7 @@ export const DRIVER: Record<DriverKey, string> = {
   integrity: 'Corrupção e arrendamento fiscal',
   censorship: 'Censura',
   shock: 'Choques de crises e revoltas',
+  war: 'Guerra: braços em armas, destruição e imposto de guerra',
   other: 'Outros',
 };
 
@@ -516,6 +586,8 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   centralPlanning: 'As fábricas passam ao Estado: receita de 45% a 60% do PIB, quase toda reinvestida. Cresce rápido enquanto há gente no campo para virar operário, e depois estagna. Comércio exterior pela metade, salários comprimidos e nenhuma crise bancária.',
   closePorts: 'Sobram 15% do comércio, e a concorrência das máquinas cai na mesma medida. Encerra os acordos de comércio e a propaganda, e ninguém entra nem sai do país.',
   openPorts: 'O comércio, a migração e a concorrência das máquinas voltam ao normal.',
+  conscription: 'O teto de tropas sobe para 2% a 6% do povo, e a mobilização vai até ele, 1,7× mais rápido. Reforça o nacionalismo. Agrada o exército e irrita trabalhadores e a elite agrária.',
+  endConscription: 'A mobilização cai para 45% do teto.',
   marketReform: 'Devolve as empresas ao mercado e os impostos voltam a ser a única receita. Liberdades +0,08.',
 };
 
@@ -531,4 +603,4 @@ export const FACTOR: Record<Factor, { label: string; hint: string }> = {
 };
 
 /** Acontecimentos do país do jogador (e o pioneiro de cada era e a onda revolucionária, de qualquer país) que viram aviso na tela, sem pausar. As crises já abrem um card. */
-export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto', 'ideology', 'ban', 'skill', 'pact', 'rival', 'sanction', 'covert'];
+export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto', 'ideology', 'ban', 'skill', 'pact', 'rival', 'sanction', 'covert', 'war', 'peace', 'annexed', 'secession', 'externalRemoval'];

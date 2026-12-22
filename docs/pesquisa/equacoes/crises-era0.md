@@ -119,13 +119,13 @@ Gatilho (mensal): minorias com 10% ou mais da população e lealdade do GER < 0,
 | Conceder autonomia | `decree('autonomy')`: vale em 6 meses; GER +0,25, BUR −0,05, EA −0,05 | autonomia já concedida ou na fila |
 | Baixar o imposto da terra em 2 p.p. | GER +0,15 | terra < 2% |
 
-- Nenhuma província se separa: secessão é da 5b (`docs/specs/adiado.md`).
+- A revolta não mexe no mapa. Quem separa províncias é a guerra civil longa (`guerra-a5.md`).
 - A IA sorteia entre as opções livres (`ia-minima.md`, regra 7).
 - Frequência: 0,35 por soberano com minoria a cada 50 anos (alvo 0,2 a 0,8).
 
 ### Crise bancária — doc 1 (Basileia III) e A2 (Fase 3c)
 
-Gatilho (mensal): $B_{\text{fin}} \ge 0{,}25$ e crédito 10 p.p. do PIB acima da tendência, ou 2 p.p. com o produto 1,7% abaixo do normal (o 1,7% é design). 10 e 2 p.p. são os limiares do doc. Cooldown de 36 meses.
+Gatilho (mensal): $B_{\text{fin}} \ge 0{,}25$ e crédito 10 p.p. do PIB acima da tendência, ou 2 p.p. com o produto 2,0% abaixo do normal (o 2,0% é design; era 1,7% até a 5b). 10 e 2 p.p. são os limiares do doc. Cooldown de 36 meses.
 
 | Opção | Efeito | Trava |
 |---|---|---|
@@ -183,7 +183,7 @@ $$HI = \text{clip}\big(0{,}55\,\mathbb{I}(\text{GER fora da coalizão})\,(1 - GE
 
 - **Cooldown de 120 meses.** O prazo conta da abertura, e a guerra dura até 60 meses. Com 60, entre 44% e 55% das guerras recomeçavam em menos de 2 anos.
 - A revolta regional fica bloqueada por 12 meses depois do acordo ou do fim da guerra.
-- Nenhuma província se separa: secessão é da Fase 5.
+- Desde a 5b, uma guerra civil de 12 meses pode acabar em secessão (`guerra-a5.md`).
 
 ### Escândalo de corrupção — doc 2 §4 (Fase 4a)
 
@@ -241,7 +241,7 @@ Na 2b, o motim caiu de 1,7 para 0,7 porque o SIN deixou de nascer sabotando por 
 
 A crise fiscal segue encostada no teto, e o motim e a revolta juvenil saem um pouco do alvo em um lote cada. Num quarto lote (2000+), uma rodada teve 4 revoluções de 1789 em 50 anos, como na 3b com as mesmas sementes.
 
-O limiar de 1,7% da crise bancária foi calibrado com a IA usando o emprestador de última instância (`ia-minima.md`, regra 7). Com os 2,3% da primeira versão, só corrigir a IA baixava a crise bancária para 0,84 a 1,24 e a revolta juvenil para ~0,15.
+O limiar de 1,7% da crise bancária, em vigor até a 5b, foi calibrado com a IA usando o emprestador de última instância (`ia-minima.md`, regra 7). Com os 2,3% da primeira versão, só corrigir a IA baixava a crise bancária para 0,84 a 1,24 e a revolta juvenil para ~0,15.
 
 A parada súbita fica perto do piso e é rara sob o Padrão-Ouro (102 em 300 rodadas; a IA suspende o ouro em 56), porque só adota quem tem reserva de sobra. Nos primeiros 50 anos ela quase não aparece (0,03 a 0,05).
 
@@ -331,7 +331,7 @@ Gatilho: um parceiro de 5% do PIB ou mais subiu a alfândega de uma vez (26% ou 
 
 ### Onda de refugiados (`refugeeWave`)
 
-Gatilho: refugiados de guerra civil ou fome vizinha somam 0,5% da população ou mais no ano.
+Gatilho: refugiados de guerra civil, invasão ou fome vizinha somam 0,5% da população ou mais no ano.
 
 | Opção | Efeito |
 |---|---|
@@ -344,3 +344,46 @@ Quem já entrou fica: a escolha decide como o país os recebe.
 Frequência por soberano em 50 anos (6 sementes × 143 anos): guerra comercial 0,01; refugiados 0,05. A guerra comercial é rara: a IA sobe a alfândega no máximo 1 p.p. por ano, e quem costuma dar o salto é o jogador.
 
 **Contágio:** crise bancária e parada súbita também assustam os bancos dos parceiros mais dependentes.
+
+## Crises da 5b: guerra
+
+Equações e termos de paz: `guerra-a5.md`. As opções são design; a origem dos gatilhos é o doc 9 A5 e o doc 4.
+
+### Chamado às armas (`callToArms`)
+
+Gatilho: um aliado do jogador é atacado. A IA responde na hora, sem card.
+
+| Opção | Efeito |
+|---|---|
+| Honrar a aliança | entra na guerra do lado do aliado; FA +0,05 |
+| Recusar | o pacto acaba; hostilidade do aliado +0,35; Φ −0,03; FA −0,05 |
+
+### Colapso da retaguarda (`rearCollapse`, image128 e image134)
+
+Gatilho (mensal), em guerra: cansaço ≥ 0,80; ou mais de 45% do povo no campo e a comida 25% abaixo do normal por safra ruim, terra arrasada e braços em armas. Cooldown de 18 meses.
+
+| Opção | Efeito |
+|---|---|
+| Pedir a paz | aceita a paz mais cara que o inimigo consegue impor, até a anexação; FA −0,10 |
+| Reprimir os motins | cansaço −0,10; Ψ +0,12; SIN −0,15, FA −0,05 |
+| Prometer reformas | cansaço −0,20; Lib e Leg +0,05; SIN +0,10, EA −0,10 |
+
+Quando a IA pede a paz ao jogador, quem decide é ele, pelo card abaixo.
+
+### Proposta de paz (`peaceOffer`)
+
+Gatilho: a guerra que o jogador lidera chega ao ponto de paz. Assinar aplica os termos do card. Recusar continua a guerra, e nova proposta só vem depois de 6 meses.
+
+### Espiral da dívida de guerra (`warDebtSpiral`, image164)
+
+Gatilho (mensal), em guerra: dívida acima de 130% do PIB e Φ < 0,50. Cooldown de 24 meses.
+
+| Opção | Efeito | Trava |
+|---|---|---|
+| Calote parcial | dívida pela metade; Φ −0,45; crédito racionado por 10 anos; GC −0,25, BUR −0,05 | — |
+| Imposto de guerra | muda o financiamento; GC −0,10, EA −0,05 | já em vigor |
+| Emitir moeda | muda o financiamento; SIN −0,10 | já em vigor |
+
+O card informativo `successor` avisa o jogador de que o país rachou e de que ele segue no maior pedaço.
+
+A quebra bancária por queda do produto passou de 1,7% para 2,0%: com as guerras agitando o comércio, vários lotes da calibração passavam de 2,5 crises por país da Era 2 em 50 anos com o limiar antigo.

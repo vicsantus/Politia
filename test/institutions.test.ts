@@ -17,10 +17,10 @@ import { decree, enactDue, setLever } from '../src/engine/systems/policy.ts';
 import { psiParts, updatePsi } from '../src/engine/systems/psi.ts';
 import { checkRegime } from '../src/engine/systems/regime.ts';
 import { crimeTarget, eviTarget, quarterCities, trustTarget, yearSociety } from '../src/engine/systems/society.ts';
-import { defaultDebt, inTrap, iqTarget, leak, quarterFiscal, revenueOf, treasury, yearFiscal } from '../src/engine/systems/state.ts';
+import { defaultDebt, emptyMil, inTrap, iqTarget, leak, quarterFiscal, revenueOf, treasury, yearFiscal } from '../src/engine/systems/state.ts';
 import { step } from '../src/engine/tick.ts';
 import type { Country, CrisisId, DecreeId, GameState } from '../src/engine/types.ts';
-import { stripInstitutions } from './helpers.ts';
+import { keepPeace, stripInstitutions } from './helpers.ts';
 
 afterEach(() => (eventHook.on = undefined));
 
@@ -292,6 +292,7 @@ describe('crises', () => {
   /** País pronto para a guerra civil, com o card aberto. */
   const onTheBrink = () => {
     const { s, c } = pick((c) => c.soc.minority > 0.15 && !c.pol!.coalition.includes('GER') && !c.centralBank);
+    keepPeace(s);
     s.playerId = c.id;
     Object.assign(c.soc, { rq: 0.8, ineq: 0.3, cc: 0.3 });
     c.pol!.groups.GER.loy = 0.1;
@@ -315,6 +316,7 @@ describe('crises', () => {
     let active = 0;
     for (let m = 0; m < 70; m++) {
       c.pol!.crisis = null;
+      c.soc.civilWarSince = s.tickIndex; // o país só racha depois de um ano de guerra civil (territory.ts)
       step(s, []);
       active += +(c.soc.civilWarUntil >= 0);
     }
@@ -415,7 +417,7 @@ describe('save v8 → v10', () => {
     for (let m = 0; m < 240; m++) (me.pol!.crisis = null), step(s, []);
     const v8 = old(s), m = migrate(structuredClone(v8)), psi = 1 + SERIES.indexOf('psi');
     const c = m.world.countries[m.playerId];
-    expect([m.schemaVersion, m.quarters]).toEqual([12, []]);
+    expect([m.schemaVersion, m.quarters]).toEqual([13, []]);
     m.world.countries.forEach((x, i) => {
       const o = v8.world.countries[i];
       expect([x.gdpPerCap, x.wageRatio, x.debtPct, x.cest, x.fiscal.revenue, x.pol?.psi]).toEqual([o.gdpPerCap, o.wageRatio, o.debtPct, o.cest, o.fiscal.revenue, o.pol?.psi ?? undefined]);
@@ -438,7 +440,7 @@ describe('save v8 → v10', () => {
 
   it('migrar num ano de safra ruim e recessão não enviesa crime nem valores; sem país escolhido também migra', () => {
     const base = newGame1771(1005), good = old(base), bad = structuredClone(good);
-    for (const c of bad.world.countries) (c.econ.harvest = 0.75), output(c, base.world.provinces[c.capital].coastal, c.pol ? -0.06 : 0);
+    for (const c of bad.world.countries) (c.econ.harvest = 0.75), (c.mil = emptyMil()), output(c, base.world.provinces[c.capital].coastal, c.pol ? -0.06 : 0);
     const [a, b] = [good, bad].map((o) => migrate(structuredClone(o)));
     expect([a.playerId, a.history]).toEqual([-1, []]);
     a.world.countries.forEach((c, i) => {

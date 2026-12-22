@@ -4,24 +4,29 @@ import { WORLD_DECREES } from '../engine/content/levers.ts';
 import { cinc } from '../engine/systems/diplomacy.ts';
 import { topology, transitPenalty } from '../engine/systems/geo.ts';
 import { gravity } from '../engine/systems/trade.ts';
+import { warsOf } from '../engine/systems/war.ts';
 import type { GameEvent } from '../engine/types.ts';
 import { EventFeed } from './EventFeed.tsx';
 import type { PlayerView } from './Indicator.tsx';
 import { Decrees, Levers } from './Orders.tsx';
 import { fmt, n2, PACT, signed, tickDate } from './text.ts';
+import { WarsPanel } from './WarsPanel.tsx';
 
 interface Props { view: PlayerView; events: GameEvent[]; onOrder: (body: CommandBody) => void; onSelect: (country: number) => void }
 
-/** Aba Mundo: relações e comércio do país, ou os acontecimentos. */
+/** Aba Mundo: relações e comércio do país, guerras ou acontecimentos. */
 export function WorldPanel(props: Props) {
-  const [feed, setFeed] = useState(false);
+  const [tab, setTab] = useState<'ties' | 'wars' | 'events'>('ties'), { world, c } = props.view, wars = warsOf(world, c.id).length;
   return (
     <>
       <nav className="subtabs" aria-label="Mundo">
-        <button aria-pressed={!feed} onClick={() => setFeed(false)}>Relações e comércio</button>
-        <button aria-pressed={feed} onClick={() => setFeed(true)}>Eventos</button>
+        <button aria-pressed={tab === 'ties'} onClick={() => setTab('ties')}>Relações</button>
+        <button aria-pressed={tab === 'wars'} onClick={() => setTab('wars')}>Guerras{wars > 0 && ` (${wars})`}</button>
+        <button aria-pressed={tab === 'events'} onClick={() => setTab('events')}>Eventos</button>
       </nav>
-      {feed ? <EventFeed world={props.view.world} events={props.events} playerId={props.view.c.id} /> : <Relations {...props} />}
+      {tab === 'ties' && <Relations {...props} />}
+      {tab === 'wars' && <WarsPanel view={props.view} onOrder={props.onOrder} onSelect={props.onSelect} />}
+      {tab === 'events' && <EventFeed world={world} events={props.events} playerId={c.id} />}
     </>
   );
 }

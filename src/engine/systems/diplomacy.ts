@@ -5,12 +5,12 @@ import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
 import type { Country, DiplomacyState, GameState, PactKind, Sanction, World } from '../types.ts';
 import { isDemocracy, sovereign, type Unlock } from '../unlock.ts';
-import { topology } from './geo.ts';
+import { enemies, topology } from './geo.ts';
 import { GROUPS, shock } from './groups.ts';
 import { affinity } from './ideology.ts';
 import { psiShock } from './psi.ts';
 import { ruling } from './skills.ts';
-import { adjustDebt, atWar } from './state.ts';
+import { adjustDebt, inCivilWar, invaded, startCivilWar } from './state.ts';
 import { gravity, propaganda, type DipCtx, type Gravity } from './trade.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -39,10 +39,10 @@ export function ideoDistance(a: Country, b: Country): number {
   return x === y ? 0 : clip((sum(GROUPS.map((g) => Math.abs(affinity(x, g) - affinity(y, g)))) / 24) * 0.35, 0, 0.35);
 }
 
-/** CINC (doc 4 image13), por país: média das fatias mundiais de população, cidades, indústria, exército e PIB. Soma 1 entre os soberanos. */
+/** CINC (doc 4 image13), por país: média das fatias mundiais de população, cidades, indústria, gasto militar, PIB e efetivo. Soma 1 entre os soberanos. */
 export function cinc(w: World): Map<number, number> {
   const sov = w.countries.filter(sovereign);
-  const parts = [(c: Country) => c.pop, (c: Country) => c.pop * c.demo.urban, (c: Country) => c.econ.yInd + 0.3 * c.econ.yMan, (c: Country) => c.policy.rates.army * gdp(c), gdp].map((f) => {
+  const parts = [(c: Country) => c.pop, (c: Country) => c.pop * c.demo.urban, (c: Country) => c.econ.yInd + 0.3 * c.econ.yMan, (c: Country) => c.policy.rates.army * gdp(c), gdp, (c: Country) => c.pop * Math.max(0.002 * c.policy.rates.army, c.mil.mob)].map((f) => {
     const v = sov.map(f), t = sum(v);
     return v.map((x) => (t > 0 ? x / t : 1 / sov.length));
   });
@@ -70,7 +70,7 @@ const YOUNG = 120;
 /** Distância ideológica a partir da qual romper uma aliança é esperado. */
 export const RUPTURE = 0.22;
 
-const unlock = (falta: (string | false)[]): Unlock => {
+export const unlock = (falta: (string | false)[]): Unlock => {
   const f = falta.filter((x) => x !== false);
   return { ok: f.length === 0, falta: f };
 };
@@ -86,6 +86,7 @@ export function canDip(s: DipCtx, from: Country, to: Country, action: DipAction,
       const max = MAX_PACTS[action], full = (id: number) => pactCount(w, id, action) >= max;
       return unlock([
         !!pactOf(w, a, b, action) && 'pacto ainda não assinado',
+        enemies(w, a, b) && 'nenhuma guerra entre os dois',
         rival && 'nenhuma rivalidade entre os dois',
         !!(sanctionOf(w, a, b) ?? sanctionOf(w, b, a)) && 'nenhuma sanção entre os dois',
         action === 'fta' && (from.econ.closedPorts || to.econ.closedPorts) && 'portos abertos nos dois países',
@@ -141,12 +142,13 @@ export function accepts(s: DipCtx, to: Country, from: Country, kind: PactKind, p
 
 const feed = (s: GameState, a: number, b: number) => a === s.playerId || b === s.playerId;
 
-function endPact(s: GameState, a: Country, b: Country, kind: PactKind) {
+/** `a` encerra o pacto. `broken`: deixou o aliado sozinho numa guerra. */
+export function endPact(s: GameState, a: Country, b: Country, kind: PactKind, broken = false) {
   const w = s.world, p = pactOf(w, a.id, b.id, kind);
   if (!p) return;
   w.dip.pacts = w.dip.pacts.filter((x) => x !== p);
   if (kind === 'ally') {
-    const betrayal = s.tickIndex - p.since < YOUNG && ideoDistance(a, b) < RUPTURE;
+    const betrayal = broken || (s.tickIndex - p.since < YOUNG && ideoDistance(a, b) < RUPTURE);
     addHostility(w, b.id, a.id, betrayal ? 0.35 : 0.12);
     if (betrayal) a.phiCred = clip(a.phiCred - 0.03);
   }
@@ -217,7 +219,7 @@ function covert(s: GameState, a: Country, b: Country, r: Rng): boolean {
       if (p.kind === 'ally' && (p.a === b.id || p.b === b.id) && friend !== a.id) addHostility(w, friend, a.id, 0.2);
     }
     // Os 40% de guerra civil em 10 anos do doc são de Estados já frágeis
-    if (!atWar(b) && b.soc.minority >= 0.15 && b.soc.cc < 0.4 && b.pol!.psi.v > 0.6 && r.next() < 0.15) b.soc.civilWarUntil = s.tickIndex + 24;
+    if (!inCivilWar(b) && b.soc.minority >= 0.15 && b.soc.cc < 0.4 && b.pol!.psi.v > 0.6 && r.next() < 0.15) startCivilWar(b, s.tickIndex, 24);
   }
   // O alvo só fica sabendo do que veio a público
   logEvent(s, { t: s.tickIndex, c: a.id, other: b.id, kind: 'covert', ok, exposed, debt }, a.id === s.playerId || (exposed && b.id === s.playerId));
@@ -278,5 +280,6 @@ export function yearDiplomacy(s: GameState) {
   }
 }
 
-/** PTF perdida por ano com guerra civil do outro lado da fronteira: 0,7 p.p. por vizinho, até 1,8 p.p. (doc 4 §5). */
-export const neighborWarDrag = (s: DipCtx, c: Country) => -Math.min(0.018, 0.007 * [...topology(s.seed, s.world).adj[c.id]].filter((nb) => atWar(s.world.countries[nb])).length);
+/** PTF perdida por ano com guerra do outro lado da fronteira: 0,7 p.p. por vizinho em guerra civil, 1,1 p.p. por vizinho invadido, até 2,2 p.p. (doc 4 §5; Federle: −10% do PIB em 5 anos). */
+export const neighborWarDrag = (s: DipCtx, c: Country) =>
+  -Math.min(0.022, sum([...topology(s.seed, s.world).adj[c.id]].map((nb) => (invaded(s.world, nb) ? 0.011 : inCivilWar(s.world.countries[nb]) ? 0.007 : 0))));

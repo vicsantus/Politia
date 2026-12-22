@@ -2,7 +2,7 @@
 // Parcial de propósito: inflação, câmbio real, Phillips e o resto do doc 1 são da Fase 6 (docs/specs/adiado.md).
 // Equações e design: docs/pesquisa/equacoes/sfc-3c.md. Tudo em % do PIB; fluxos por ano.
 import { normCdf, normInv } from '../systems/classes.ts';
-import { atWar, quarterFiscal, rationed, S_C, spending, treasury } from '../systems/state.ts';
+import { inCivilWar, netReparations, peaceBudget, quarterFiscal, rationed, S_C, spending, treasury } from '../systems/state.ts';
 import { gravity, trading, type Gravity } from '../systems/trade.ts';
 import { sovereign, type Ctx } from '../unlock.ts';
 import type { Country, GameState } from '../types.ts';
@@ -47,7 +47,7 @@ function propensity(c: Country): number {
 
 /** Demanda com o produto no potencial e quanto dela acompanha o produto. O sistema é linear, então o hiato sai direto. */
 function demand(s: Ctx, c: Country, dCredit: number): { D: number; slope: number } {
-  const e = c.econ, f = c.sfc, T = treasury(c), debt = c.fiscal.spending.debt, G = spending(c) - debt, deficit = G + debt - T;
+  const e = c.econ, f = c.sfc, { T, G: all } = peaceBudget(c), debt = c.fiscal.spending.debt, G = all - debt, deficit = G + debt - T;
   const paid = deficit > 0 && rationed(s, c) ? Math.max(0, G - 0.5 * deficit) : G; // os atrasos não viram demanda
   const c1 = propensity(c);
   return {
@@ -91,7 +91,7 @@ export function keepGap(s: Ctx, c: Country, change: () => void) {
 
 /** Trimestral: Tesouro de todos, depois crédito, demanda e desemprego de cada soberano e colônia e, no fim, o comércio do mundo. Devolve os fluxos bilaterais. */
 export function quarterSfc(s: GameState): Gravity {
-  for (const c of s.world.countries) quarterFiscal(s, c);
+  for (const c of s.world.countries) if (c.alive) quarterFiscal(s, c);
   const traders = s.world.countries.filter(trading);
   for (const c of traders) {
     const f = c.sfc, dCredit = creditFlow(s, c);
@@ -100,7 +100,7 @@ export function quarterSfc(s: GameState): Gravity {
     // A demanda é medida contra a própria média recente: contra 1771, os industriais ficavam presos no teto
     f.norm += TREND * (D - f.norm);
     // A guerra civil tira 4% do produto. + 0: o JSON do save não guarda −0
-    output(c, s.world.provinces[c.capital].coastal, clip(weight(c) * gap - (atWar(c) ? 0.04 : 0), -0.12, 0.08) + 0);
+    output(c, s.world.provinces[c.capital].coastal, clip(weight(c) * gap - (inCivilWar(c) ? 0.04 : 0), -0.12, 0.08) + 0);
     f.credit = Math.max(0, f.credit + dCredit / 4);
     // shortcut: média móvel no lugar do filtro HP do doc 1; trocar se o histórico de crédito por país passar a existir
     f.trend += TREND * (f.credit - f.trend);
@@ -126,7 +126,9 @@ function trade(s: GameState, all: Country[]): Gravity {
   });
   // A sobra do mundo sai de todos na proporção do volume de comércio
   const excess = sum(raw.map((x, i) => x * Y[i])) / sum(all.map((c, i) => volume(c) * Y[i]));
-  const ca = all.map((c, i) => raw[i] - excess * volume(c) - R_WORLD * c.sfc.ext + c.sfc.remit);
+  // Em dólares: a mesma indenização pesa diferente em cada PIB
+  const rep = all.map((c, i) => (100 * netReparations(s.world, c.id)) / Y[i]);
+  const ca = all.map((c, i) => raw[i] - excess * volume(c) - R_WORLD * c.sfc.ext + c.sfc.remit + rep[i]);
   // Parte do déficit coberta por empréstimo; o resto sai em metal, até onde houver
   const loan = all.map((c) => (rationed(s, c) ? 0 : clip((0.2 + 0.6 * c.phiCred) * (1 - c.sfc.stress) * (1 - tightness(c)))));
   const deficit = all.map((c, i) => Math.min(Math.max(0, -ca[i]), (4 * c.sfc.res) / (1 - loan[i])) * Y[i]);
@@ -135,7 +137,7 @@ function trade(s: GameState, all: Country[]): Gravity {
   all.forEach((c, i) => {
     const f = c.sfc, k = ca[i] < 0 ? loan[i] : lent;
     f.ca = ca[i] < 0 ? 0 - deficit[i] / Y[i] : ca[i] * share;
-    f.nx = f.ca + R_WORLD * f.ext - f.remit;
+    f.nx = f.ca + R_WORLD * f.ext - f.remit - rep[i]; // a transferência não é venda: nem estimula quem paga, nem esfria quem recebe
     f.ext -= (k * f.ca) / 4;
     f.prev = [f.prev[1], f.res];
     f.res = Math.max(0, f.res + ((1 - k) * f.ca) / 4) * MINING;

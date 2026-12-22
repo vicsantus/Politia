@@ -24,7 +24,8 @@ npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politic
 7. No bloco **Moeda e crédito** do Tesouro, vigie o crédito (alerta 2 p.p. acima da tendência) e a pressão cambial (perigo acima de 20): são o aviso da crise bancária e da parada súbita.
 8. Em **Política → Ideologias**, veja que famílias disputam o poder e gaste os pontos da família que governa em habilidades. Elas dormem quando o governo muda de família. Proscrever uma rival custa lealdade e pode empurrá-la para a clandestinidade.
 9. Na aba **Mundo**, veja de quem o seu comércio depende e quem são seus aliados e rivais. Toque num país do mapa para propor aliança ou acordo, declarar rivalidade, sancionar ou agir em segredo: a tela diz se ele aceitaria e por quê. A lente **Diplomacia** pinta as relações do país escolhido.
-10. Uma crise pausa o jogo até você escolher uma opção.
+10. Para a guerra, toque num país com quem você tenha rivalidade, hostilidade, sanção ou ameaça: a tela mostra a sua vantagem antes de você declarar. Em **Mundo → Guerras**, acompanhe o placar e o cansaço, escolha como pagar (títulos, imposto ou emissão) e proponha a paz. O mapa muda quando a paz é assinada. Se o seu país for anexado, você escolhe outro e o mundo segue.
+11. Uma crise pausa o jogo até você escolher uma opção.
 
 ## Código
 

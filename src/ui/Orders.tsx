@@ -62,6 +62,7 @@ const DONE: Partial<Record<DecreeId, (c: Country) => boolean>> = {
   groomSuccessor: (c) => c.pol!.groomed,
   centralPlanning: (c) => !!c.econ.plan,
   closePorts: (c) => c.econ.closedPorts,
+  conscription: (c) => c.mil.conscription,
 };
 
 export function Decrees({ ids, view, onOrder }: { ids: DecreeId[]; view: PlayerView; onOrder: OnOrder }) {

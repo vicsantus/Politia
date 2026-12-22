@@ -16,7 +16,8 @@ import { decree } from './policy.ts';
 import { psiShock } from './psi.ts';
 import { oPol, syncRegime } from './regime.ts';
 import { affPol, youthShare } from './society.ts';
-import { adjustDebt } from './state.ts';
+import { adjustDebt, inWar } from './state.ts';
+import { breakAway } from './territory.ts';
 import { gravity } from './trade.ts';
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
@@ -63,6 +64,7 @@ function applyOption(s: GameState, c: Country, id: CrisisId, k: number, trigger:
   if (o.decree) decree(s, c, o.decree, false, true);
   if (o.bread) c.policy.subsidy = true;
   o.act?.(s, c, trigger);
+  if (!c.pol) return logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id, option: k }, c.id === s.playerId); // a paz aceita acabou com o país
   if (id === 'bankingCrisis' || id === 'suddenStop') contagion(s, c);
   syncRegime(s, c);
   if (CRISES[id].cooldown) p.cooldown[id] = s.tickIndex + CRISES[id].cooldown;
@@ -79,13 +81,20 @@ export function resolveCrisis(s: GameState, option: number): boolean {
   return true;
 }
 
+/** O jogador deixou o país com uma crise aberta: a IA, que agora o governa, responde. */
+export function dropCrisis(s: GameState, c: Country, r: Rng) {
+  const { id, trigger } = c.pol!.crisis!;
+  c.pol!.crisis = null;
+  applyOption(s, c, id, aiChoose(s, c, id, r), trigger);
+}
+
 /** Alta de θ em 12 meses que, com o salário parado há 3 anos, abre a agitação ludista (B2, image201). */
 const LUDDITE = 0.012;
 
 /** Pressão cambial (0–100) que abre a parada súbita (design: o limiar está cortado na imagem). */
 export const SUDDEN_STOP = 20;
-/** Queda do produto que, com o crédito 2 p.p. acima da tendência, quebra os bancos (design). */
-const SLUMP = 0.017;
+/** Queda do produto que, com o crédito 2 p.p. acima da tendência, quebra os bancos (design; era 0,017 até as guerras da 5b agitarem o comércio). */
+const SLUMP = 0.02;
 
 /** Desigualdade horizontal (doc 2 §5, Østby): exclusão política da região, renda abaixo da do núcleo e falta de autonomia. */
 export const exclusion = (c: Country) =>
@@ -107,6 +116,16 @@ export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
   const svc = m.fiscalStress / 100;
   // Acima de 80% a crise fiscal ignora o cooldown: sempre há saída (calote de emergência)
   if ((ready('crownFiscal') || svc > 0.8) && ((svc > 0.45 && c.phiCred < 0.4) || svc > 0.6)) return open('crownFiscal', { svc: 100 * svc, phi: c.phiCred });
+  if (inWar(c)) {
+    // A5: o cansaço, ou menos comida por safra ruim, terra arrasada e braços em armas, somados
+    const { ww, mob, warDmg } = c.mil, food = 1 - Math.min(1, c.econ.harvest) * (1 - warDmg) * (1 - 0.85 * mob) ** 0.65;
+    if (ready('rearCollapse') && (ww >= 0.8 || (c.econ.agrLabor > 0.45 && food > 0.25))) {
+      // Como a Áustria-Hungria de 1918: o império exausto perde a sua maior região de minoria antes de escolher o que fazer
+      if (ww >= 0.8 && c.soc.minority >= 0.25 && p.groups.GER.loy < 0.35 && r.next() < 0.35) breakAway(s, c, r);
+      return open('rearCollapse', { ww: 100 * ww, food: 100 * food });
+    }
+    if (ready('warDebtSpiral') && c.debtPct > 130 && c.phiCred < 0.5) return open('warDebtSpiral', { debt: c.debtPct, phi: c.phiCred });
+  }
   // Doc 1 (Basileia III) e A2: crédito 10 p.p. acima da tendência, ou 2 p.p. com o produto caindo
   const x = c.sfc, creditGap = x.credit - x.trend;
   if (ready('bankingCrisis') && !c.econ.plan && c.econ.bFin >= 0.25 && (creditGap >= 10 || (creditGap >= 2 && x.gap < -SLUMP)))
@@ -147,7 +166,7 @@ export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
   const harvest = 0.6 + (0.6 * m.harvest) / 100;
   if (ready('subsistence') && harvest < 0.8 && c.wageRatio < 1) return open('subsistence', { harvest, wr: c.wageRatio });
   const rise = f.revHist[2] - f.revHist[0];
-  if (ready('fiscalRevolt') && rise > 2.5 && f.lAdm < 0.4 && c.axes.leg < 0.5) return open('fiscalRevolt', { rise, lAdm: f.lAdm, leg: c.axes.leg });
+  if (ready('fiscalRevolt') && !inWar(c) && rise > 2.5 && f.lAdm < 0.4 && c.axes.leg < 0.5) return open('fiscalRevolt', { rise, lAdm: f.lAdm, leg: c.axes.leg });
   const h = c.econ.hist, dTheta = h[3][0] - h[2][0], dWage = h[3][1] / h[0][1] - 1;
   if (ready('luddite') && dTheta >= LUDDITE && dWage <= 0.03) return open('luddite', { rise: 100 * dTheta, wage: 100 * dWage });
   if (ready('company') && m.company > 60 && c.econ.companyLoss >= 3) return open('company', { comp: m.company / 100, years: c.econ.companyLoss });

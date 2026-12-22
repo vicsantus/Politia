@@ -4,12 +4,13 @@ import { signals } from '../economy/adapter.ts';
 import { gdp } from '../economy/organic.ts';
 import { logEvent } from '../events.ts';
 import { mulberry32, range, type Rng } from '../rng.ts';
-import type { Country, GameState, GroupId, World } from '../types.ts';
-import { isDemocracy, sovereign } from '../unlock.ts';
+import type { Country, CrisisId, GameState, GroupId, IdeologyState, World } from '../types.ts';
+import { isDemocracy, sovereign, type Ctx } from '../unlock.ts';
 import { openCrisis } from './crises.ts';
-import { COALITION, FA_CRIT } from './groups.ts';
-import { pulseRevolution } from './ideology.ts';
+import { COALITION, FA_CRIT, GROUPS, target, weigh } from './groups.ts';
+import { initIdeology, pulseRevolution } from './ideology.ts';
 import { newLeader } from './leaders.ts';
+import { updatePsi } from './psi.ts';
 import { ruling } from './skills.ts';
 import { adultMean, affPol } from './society.ts';
 
@@ -116,6 +117,34 @@ export function syncRegime(s: GameState, c: Country) {
 function setRegime(c: Country, regime: string) {
   c.regime = regime;
   c.pol!.coalition = coalitionOf(c);
+}
+
+/** Carência de 12 meses (design): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca. */
+const GRACE: CrisisId[] = ['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade', 'wave1848', 'impeachment', 'autogolpe', 'juntaExit', 'planStagnation', 'tradeWar', 'refugeeWave', 'rearCollapse', 'warDebtSpiral'];
+/** Política de um soberano que nasce no tick `t`: grupos na meta, líder e carência. Com `uprising`, as ideias de quem se separou, e o líder é o da revolta. */
+export function initCountryPolitics(s: Ctx, c: Country, r: Rng, t: number, uprising?: IdeologyState) {
+  const groups = Object.fromEntries(GROUPS.map((g) => [g, { w: 0, loy: 0 }])) as NonNullable<Country['pol']>['groups'];
+  c.pol = {
+    leader: null!, // nasce por último: os traços leem a polarização, que lê Ψ
+    groups,
+    coalition: COALITION[c.regime] ?? [],
+    psi: { v: 0, mass: 0, elite: 0, state: 0, shock: 0 },
+    crisis: null,
+    cooldown: Object.fromEntries(GRACE.map((k) => [k, t + 12])),
+    vacuumUntil: -1,
+    revSince: -1,
+    lastCoup: -1,
+    reformWindowUntil: -1,
+    juntaSince: -1,
+    suffrageUntil: -1,
+    groomed: false,
+    ideo: uprising ?? initIdeology(c),
+  };
+  weigh(s, c);
+  if (uprising) c.pol.coalition = coalitionOf(c);
+  for (const g of GROUPS) groups[g].loy = target(s, c, g); // nasce na meta: sem crise no 1º mês
+  updatePsi(c);
+  c.pol.leader = newLeader(r, range(r, 25, 60), c, t, uprising && 'revolt');
 }
 
 /** Autoexpressão média dos adultos. */

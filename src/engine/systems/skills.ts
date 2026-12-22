@@ -3,7 +3,7 @@ import { COST, GOAL_BONUS, INCOME, LOYALTY, SCALE, SKILL, type SkillKey } from '
 import { logEvent } from '../events.ts';
 import type { Country, DecreeId, GameState, GroupId, IdeologyId } from '../types.ts';
 import { isDemocracy, type Unlock } from '../unlock.ts';
-import { atWar, cens } from './state.ts';
+import { inAnyWar, cens } from './state.ts';
 
 /**
  * 2 metas por ano. Só leem o que a tela mostra exato: Ψ, lealdades e os números do censo (observed.ts) ficam de fora, porque os pontos de
@@ -20,7 +20,7 @@ export const GOALS: Record<IdeologyId, [label: string, done: (c: Country) => boo
   ],
   nationalism: [
     ['Escolas ≥ 0,2% do PIB', (c) => c.policy.rates.schools >= 0.2],
-    ['Exército ≥ 3% do PIB ou guerra', (c) => c.policy.rates.army >= 3 || atWar(c)],
+    ['Exército ≥ 3% do PIB ou guerra', (c) => c.policy.rates.army >= 3 || inAnyWar(c)],
   ],
   socialism: [
     ['Indústria ≥ 15% do trabalho', (c) => c.econ.theta >= 0.15],

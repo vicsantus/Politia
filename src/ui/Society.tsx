@@ -1,6 +1,6 @@
 import { censored, dataError, dataQuality, seen, seenPol } from '../engine/observed.ts';
 import { affPol, informal, valGap } from '../engine/systems/society.ts';
-import { atWar, inTrap } from '../engine/systems/state.ts';
+import { inCivilWar, inTrap } from '../engine/systems/state.ts';
 import { MINORITY } from '../engine/unlock.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
 import { band, fmt, n2, signed, tickDate } from './text.ts';
@@ -78,7 +78,7 @@ export function Society({ view }: { view: PlayerView }) {
         <Indicator key={k} k={k} view={view} />
       ))}
       {inTrap(c) && <p className="due">Armadilha da corrupção: ninguém confia, então todos burlam, e a integridade quase não se recupera. O pacote anticorrupção, na aba Política, destrava por 10 anos.</p>}
-      {atWar(c) && <p className="due">Guerra civil até {tickDate(S.civilWarUntil)}: produto 4% menor, gasto de 1,5% do PIB ao ano e mais risco de golpe.</p>}
+      {inCivilWar(c) && <p className="due">Guerra civil até {tickDate(S.civilWarUntil)}: produto 4% menor, gasto de 1,5% do PIB ao ano e mais risco de golpe.</p>}
       <dl>
         <div>
           <dt>Clivagens cruzadas</dt>

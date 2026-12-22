@@ -48,7 +48,7 @@ export function takeoff(s: Ctx, c: Country): Takeoff {
 }
 
 /** Acres fantasmas: terra das colônias que abastece a metrópole + carvão que poupa floresta. */
-function ghostAcres(w: World, c: Country): number {
+export function ghostAcres(w: World, c: Country): number {
   const colonies = w.countries.reduce((sum, o) => (o.metropole === c.id ? sum + o.econ.x : sum), 0);
   return Math.min(2.5, (0.25 * c.econ.open * colonies) / c.econ.x + coalAccess(c) * Math.min(1, c.econ.theta / ERA2.theta));
 }
@@ -63,7 +63,7 @@ export function initIndustry(w: World) {
 
 /** Trimestral, para todos os países e antes de quarterEconomy, que recalcula o produto. */
 export function quarterIndustry(s: GameState) {
-  const { countries: C, global: g } = s.world;
+  const g = s.world.global, C = s.world.countries.filter((c) => c.alive);
   const topTheta = Math.max(...C.map((c) => c.econ.theta)), topKnow = Math.max(...C.map((c) => c.uknow));
   // As máquinas barateiam para os retardatários quando o 2º país entra na Era 2 (PLANO5 §7)
   if (g.perezEra >= 2) g.mach = Math.min(2, g.mach + 0.02 / 4);
@@ -86,12 +86,13 @@ export function quarterIndustry(s: GameState) {
       logEvent(s, { t: s.tickIndex, c: c.id, kind: 'era', era, ...(first && { first }) });
     }
   }
-  g.perezEra = [2, 1].find((k) => C.filter((c) => c.era >= k).length >= 2) ?? 0;
+  g.perezEra = Math.max(g.perezEra, [2, 1].find((k) => C.filter((c) => c.era >= k).length >= 2) ?? 0); // um industrial anexado não faz o mundo desaprender
 }
 
 /** Janeiro, depois da economia: fronteira de renda e os 4 últimos janeiros de θ e salário (gatilho da agitação ludista). */
 export function yearIndustry(w: World) {
   for (const c of w.countries) {
+    if (!c.alive) continue;
     if (c.pol && c.pop > 5) w.global.yFrontier = Math.max(w.global.yFrontier, c.gdpPerCap);
     c.econ.hist = [...c.econ.hist.slice(1), [c.econ.theta, wageBase(c)]];
     yearPlan(c);

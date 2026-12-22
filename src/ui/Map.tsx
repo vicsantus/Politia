@@ -19,8 +19,13 @@ const TAP_SLOP = 6; // px: abaixo disso o gesto é toque, não arraste
 
 /** Camada estática: só muda com mundo ou lente, não com zoom. */
 const Provinces = memo(function Provinces({ seed, year, geometry, world, lens, focus }: Pick<Props, 'seed' | 'year' | 'geometry' | 'world' | 'lens' | 'focus'>) {
-  // Cores, bordas e rótulos dependem das províncias, que só chegam com o mundo e em janeiro; o snapshot mensal troca os países
-  const political = useMemo(() => politicalColors(world, geometry), [world.provinces, geometry]);
+  // Cores, bordas e rótulos dependem das províncias, que só chegam com o mundo, em janeiro e quando uma fronteira muda; o snapshot mensal troca os países
+  const last = useRef<{ geometry?: Geometry; colors: string[] }>({ colors: [] });
+  const political = useMemo(() => {
+    const colors = politicalColors(world, geometry, last.current.geometry === geometry ? last.current.colors : []);
+    last.current = { geometry, colors };
+    return colors;
+  }, [world.provinces, geometry]);
   const { fill } = useMemo(() => paint(lens, world, political, seed, year, focus), [lens, world, political, seed, year, focus]);
   const { borders, coast } = useMemo(() => {
     let borders = '', coast = '';
@@ -162,11 +167,12 @@ export function WorldMap({ seed, year, geometry, world, lens, selected, focus, o
 
   const labels = useMemo(
     () =>
-      world.countries.map((c) => {
+      world.countries.flatMap((c) => {
         const mine = world.provinces.flatMap((p, i) => (p.owner === c.id ? [geometry.centroids[i]] : []));
+        if (!mine.length) return []; // país extinto
         const x = mine.reduce((s, p) => s + p[0], 0) / mine.length;
         const y = mine.reduce((s, p) => s + p[1], 0) / mine.length;
-        return { id: c.id, name: c.name, x, y, size: mine.length };
+        return [{ id: c.id, name: c.name, x, y, size: mine.length }];
       }),
     [world.provinces, geometry],
   );

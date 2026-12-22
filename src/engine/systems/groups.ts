@@ -4,7 +4,7 @@ import { available, type Ctx } from '../unlock.ts';
 import type { Country, GroupId, Tax } from '../types.ts';
 import { affinity } from './ideology.ts';
 import { ruling, skillMods } from './skills.ts';
-import { atWar, dCens, rationed, treasury } from './state.ts';
+import { inCivilWar, dCens, rationed, treasury } from './state.ts';
 
 export const GROUPS: GroupId[] = ['FA', 'GC', 'SIN', 'EA', 'BUR', 'IR', 'IE', 'GER'];
 /** Grupos que existem no país: sem minorias não há GER. */
@@ -101,7 +101,7 @@ function interests(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
         ['regional', -0.2 * c.soc.ineq],
         ['schools', -0.05 * r.schools],
         ['autonomy', c.soc.autonomy ? 0.2 : 0],
-        ['civilWar', atWar(c) ? -0.15 : 0],
+        ['civilWar', inCivilWar(c) ? -0.15 : 0],
       ];
   }
 }

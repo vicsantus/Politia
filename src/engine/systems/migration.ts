@@ -4,7 +4,7 @@ import { gdp } from '../economy/organic.ts';
 import type { Country, GameState } from '../types.ts';
 import { sanctionOf } from './diplomacy.ts';
 import { peoplesOf, topology } from './geo.ts';
-import { atWar } from './state.ts';
+import { inCivilWar, invaded } from './state.ts';
 import { trading } from './trade.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -52,7 +52,7 @@ export function yearMigration(s: GameState, famines: number[]): number[] {
     const push = 0.0015 * Math.max(0, 0.9 - c.wageRatio) + 0.006 * Math.max(0, c.sfc.u - 0.14);
     if (!c.econ.closedPorts)
       send(c, Math.min(most, c.pop * Math.min(0.012, scale * (hump + push))), false, (to) => pull(s, c, to, [...(mine ?? [])].some((p) => peoples.get(to.id)?.has(p)), topo.dist[c.id][to.id]), 18);
-    const famine = famines[c.id] >= FLIGHT ? 0.22 * famines[c.id] : 0, war = atWar(c) ? 0.006 : 0;
+    const famine = famines[c.id] >= FLIGHT ? 0.22 * famines[c.id] : 0, war = (inCivilWar(c) ? 0.006 : 0) + (invaded(w, c.id) ? 0.008 : 0);
     if (famine || war)
       send(c, Math.min(most, c.pop * Math.min(0.015, famine + war)), true, (to) => (to.econ.closedPorts || !topo.adj[c.id].has(to.id) ? 0 : to.pop ** 0.75 * (to.gdpPerCap / c.gdpPerCap) ** 0.4));
   }
@@ -75,8 +75,8 @@ export function yearMigration(s: GameState, famines: number[]): number[] {
     }
   }
 
-  const refugees = all.map((c) => fled[c.id] / c.pop);
-  for (const c of all) {
+  const alive = all.filter((c) => c.alive), refugees = all.map((c) => (c.alive ? fled[c.id] / c.pop : 0));
+  for (const c of alive) {
     const id = c.id, before = c.pop, S = c.soc;
     S.migRate = (came[id] - left[id]) / before;
     if (came[id] || left[id]) {
@@ -116,6 +116,6 @@ export function yearMigration(s: GameState, famines: number[]): number[] {
     usd[from] += paid;
     usd[to] -= paid;
   }
-  for (const c of all) c.sfc.remit = (100 * usd[c.id]) / Y[c.id];
+  for (const c of alive) c.sfc.remit = (100 * usd[c.id]) / Y[c.id];
   return refugees;
 }

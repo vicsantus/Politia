@@ -13,8 +13,32 @@ export function stripIndustry(s: any) {
   return s;
 }
 
-/** Tira de um save os campos da v12 (diplomacia, portos, propaganda, migração e o crédito das colônias). Aceita um mundo só com países. */
+/** Trégua sem fim entre todos: ninguém declara guerra e nenhum Estado morre. Para simular a partida que um save antigo teria tido. */
+export function keepPeace<T extends { world: any }>(s: T): T {
+  const n = s.world.countries.length;
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if (s.world.countries[a].pol && s.world.countries[b].pol) s.world.war.truces.push({ a, b, until: 1e9 });
+  return s;
+}
+
+/** Tira de um save os campos da v13 (guerra e Estados que morrem). Só faz sentido com todos os países vivos. */
+export function stripWar(s: any) {
+  delete s.world.war;
+  delete s.handover;
+  for (const c of s.world.countries) {
+    delete c.alive;
+    delete c.mil;
+    delete c.fiscal.spending.campaign;
+    delete c.fiscal.spending.reparations;
+    delete c.soc?.civilWarSince;
+    if (c.policy) c.policy.pending = c.policy.pending.filter((p: any) => !['conscription', 'endConscription'].includes(p.id));
+    for (const k of ['callToArms', 'rearCollapse', 'peaceOffer', 'warDebtSpiral']) delete c.pol?.cooldown[k];
+  }
+  return s;
+}
+
+/** Tira de um save os campos da v12 (diplomacia, portos, propaganda, migração e o crédito das colônias). Aceita um mundo só com países. Também tira os da v13. */
 export function stripDiplomacy(s: any) {
+  stripWar(s);
   delete s.world.dip;
   delete s.world.global?.borderVersion;
   const born = ['closePorts', 'openPorts'];

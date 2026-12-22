@@ -27,7 +27,6 @@ A 3c trouxe o que as Eras 0 a 2 usam do doc 1: `docs/pesquisa/equacoes/sfc-3c.md
 
 | Item | Seção do doc | Vai para | Situação |
 |---|---|---|---|
-| Secessão e mudança de dono de província. A revolta regional da 3b e a guerra civil da 4a não mexem no mapa. Quem implementar soma 1 a `global.borderVersion` a cada troca (`geo.ts`) | §2 | 5b | NÃO implementado |
 | Educação feminina separada na fecundidade | §1 | Fase 6 | NÃO implementado |
 | Baixa fecundidade, eleitor mediano, moradia, voto populista, mídia digital | §1, §2, §4, §5 | Fase 6 | NÃO implementado |
 | Rever o retorno da confiança na produtividade. A 4a usa 0,004 por ano, valor de design para a Era 0 | §3 | Fase 6 | NÃO implementado |
@@ -38,7 +37,6 @@ A 4a trouxe integridade, valores por coorte, coesão, confiança, crime, censura
 
 | Item | Vai para | Situação |
 |---|---|---|
-| Remoção externa do governante (A6.1) | 5b | NÃO implementado |
 | Hegemonia e bloco formais na difusão vertical. Hoje o hegemon é o maior PIB aberto já industrializado (`ideology.ts`, `shortcut:`) | 5c | NÃO implementado |
 | Choque da estagflação, que destrava o Neoliberalismo | Fase 6, com a inflação | NÃO implementado |
 | Custo do populismo no PIB (−10% em 15 anos) | Fase 6 | NÃO implementado |
@@ -48,17 +46,23 @@ A 4a trouxe integridade, valores por coorte, coesão, confiança, crime, censura
 
 A 4c trouxe ideologias, habilidades, IA ideológica e o modo `PLAN`: `docs/pesquisa/equacoes/ideologias-a4.md` e `docs/specs/skills.md`.
 
-## Doc 9 B2 — Industrialização
-
-| Item | Vai para | Situação |
-|---|---|---|
-| Atraso militar de quem não se industrializa | 5b | NÃO implementado |
-
 ## Doc 9 B1 — Bancos centrais
 
 | Item | Vai para | Situação |
 |---|---|---|
 | Difusão dos bancos centrais em 1913. A 5a fez a difusão depois de 1870 (`modernBanks`, em `state.ts`): 80% das sementes ficam na faixa em 1900, mas só **68% em 1913**, contra a meta de 80%. Subir mais o crédito passa do teto da faixa ou não ajuda (`geopolitica-doc4.md`) | antes de o D1 cobrar o marco de 1913 | PARCIAL |
+
+## Doc 9 A5 — Guerra
+
+| Item | Vai para | Situação |
+|---|---|---|
+| Doutrina nuclear, dissuasão e guerras por procuração | Fase 6 | NÃO implementado |
+| Trava da guerra total na Era 3 de Perez. Hoje ela entra na Era 2 com θ ≥ 0,30 (`war.ts`, `shortcut:`) | Fase 6 | PARCIAL |
+| Inflação de quem paga a guerra com emissão. Hoje ela custa credibilidade e lealdade | Fase 6, com a inflação | PARCIAL |
+| Guerras coloniais e de independência, e coalizões ofensivas. Os tipos existem em `WarKind`, sem quem os use. A aliança é só defensiva | 5c; coalizões na Fase 6 | NÃO implementado |
+| Colônia que muda de metrópole pela paz. Hoje só muda quando a metrópole é anexada | 5c | NÃO implementado |
+
+A 5b trouxe guerra, paz, indenizações, fronteiras, secessão, anexação e a troca de país do jogador: `docs/pesquisa/equacoes/guerra-a5.md`.
 
 ## Doc 4 — Geopolítica
 

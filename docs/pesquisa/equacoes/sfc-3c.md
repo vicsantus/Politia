@@ -32,9 +32,9 @@ Tesouro de todos → crédito, demanda, hiato e desemprego de cada país → com
 
 ## Tesouro e caixa
 
-O superávit abate a dívida e depois enche o caixa, até **20% do PIB** (design). O que passa disso no fechamento do trimestre volta ao setor privado. Entre dois fechamentos, uma queda do PIB ainda pode mostrar o caixa em até ~23%. O déficit gasta o caixa antes de virar dívida (`adjustDebt`, também usado pelas crises). Sem o teto, o caixa dos soberanos passa de 500% do PIB em 100 anos: até a Fase 5 não há guerra para gastá-lo.
+O superávit abate a dívida e depois enche o caixa, até **20% do PIB** (design). O que passa disso no fechamento do trimestre volta ao setor privado. Entre dois fechamentos, uma queda do PIB ainda pode mostrar o caixa em até ~23%. O déficit gasta o caixa antes de virar dívida (`adjustDebt`, também usado pelas crises). Sem o teto, o caixa dos soberanos passava de 500% do PIB em 100 anos (medido na 3c, antes de haver guerra para gastá-lo).
 
-- shortcut: a sobra devolvida não entra na demanda $D$, que conta a receita inteira como tirada do setor privado. Rever na Fase 5.
+- shortcut: a sobra devolvida não entra na demanda $D$, que conta a receita inteira como tirada do setor privado. Rever na Fase 6, com o resto do doc 1.
 - Na tela, o saldo do Estado é só o que ele consegue guardar: $\min\big(\text{superávit};\ 4\,(\text{dívida} + 20 - \text{caixa})^+\big)$. Assim os três saldos somam zero com o caixa cheio.
 
 ## Peso da demanda (design)

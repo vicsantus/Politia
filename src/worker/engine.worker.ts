@@ -6,6 +6,7 @@ import { generateGeography } from '../engine/gen/geography.ts';
 import { newGame1771 } from '../engine/gen/world1771.ts';
 import { deserialize, serialize } from '../engine/save.ts';
 import { resolveCrisis } from '../engine/systems/crises.ts';
+import { chooseCountry } from '../engine/systems/territory.ts';
 import { step } from '../engine/tick.ts';
 import type { GameState } from '../engine/types.ts';
 import { dbGet, dbPut } from './db.ts';
@@ -17,29 +18,46 @@ const SLOTS: SlotKey[] = ['slot1', 'auto'];
 let state: GameState | null = null;
 let queue: Command[] = [];
 let running = false;
-/** Estado do ▶ quando a crise do jogador pausou o jogo: a escolha retoma só se ele estava rodando. */
+/** Estado do ▶ quando a crise do jogador, ou a perda do país, pausou o jogo: a escolha retoma só se ele estava rodando. */
 let wasRunning = false;
 let speed: Speed = 1;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+/** Fronteiras que a tela já tem (Global.borderVersion). */
+let sentBorders = -1;
+
 const post = (m: FromWorker) => postMessage(m);
-const postClock = (map = false) =>
-  state &&
+/** A paz e a secessão mudam o mapa em qualquer mês, e também entre dois ticks, na escolha de uma crise. */
+function postClock(map = false) {
+  if (!state) return;
+  const { borderVersion } = state.world.global, moved = map || borderVersion !== sentBorders;
+  sentBorders = borderVersion;
   post({
     type: 'snapshot',
     clock: { tickIndex: state.tickIndex, year: state.year, month: state.month, running, speed },
+    playerId: state.playerId,
+    handover: state.handover,
     countries: state.world.countries,
     global: state.world.global,
     dip: state.world.dip,
-    ...(map && { provinces: state.world.provinces }),
+    war: state.world.war,
+    ...(moved && { provinces: state.world.provinces }),
     events: state.events,
     queue,
     history: state.history,
     quarters: state.quarters,
   });
-const pending = () => !!state?.world.countries[state.playerId]?.pol?.crisis;
-const postWorld = (s: GameState) =>
+}
+const pending = () => !!state?.handover || !!state?.world.countries[state.playerId]?.pol?.crisis;
+function postWorld(s: GameState) {
+  sentBorders = s.world.global.borderVersion;
   post({ type: 'world', seed: s.seed, playerId: s.playerId, geometry: generateGeography(s.seed).geometry, world: s.world });
+}
+/** Depois de uma resposta do jogador: retoma se o jogo rodava e nada mais espera por ele. */
+function resume() {
+  running = wasRunning && !pending();
+  if (!pending()) wasRunning = false;
+}
 
 function schedule() {
   clearTimeout(timer);
@@ -48,13 +66,15 @@ function schedule() {
 
 function tick() {
   if (!state) return;
+  const { playerId } = state;
   step(state, takeDue(queue, state.tickIndex));
+  if (state.playerId !== playerId || state.handover) queue = []; // as ordens eram do país antigo
   if (pending()) {
     wasRunning = running;
-    running = false; // crise do jogador: pausa até a escolha
+    running = false; // crise do jogador ou país perdido: pausa até a escolha
   }
   if (state.month === 1) void save('auto');
-  postClock(state.month === 2); // janeiro acabou de rodar: só ele mexe nas províncias
+  postClock(state.month === 2); // janeiro acabou de rodar e mexeu nas províncias
   schedule();
 }
 
@@ -98,6 +118,12 @@ async function handle(m: ToWorker) {
     case 'command': {
       const c = state?.world.countries[state.playerId];
       if (!state || !c) return;
+      if (m.body.kind === 'chooseCountry') {
+        if (!chooseCountry(state, m.body.countryId)) return;
+        queue = [];
+        resume();
+        break;
+      }
       if (m.body.kind !== 'crisisChoice') {
         issue(queue, m.body, state.tickIndex, c.policy.rates);
         return void postClock(); // sem schedule(): ele reinicia o mês, e clicar em −/+ travaria o relógio
@@ -105,9 +131,8 @@ async function handle(m: ToWorker) {
       // A escolha vale na hora, entre dois ticks (mesmo pausado): o card fecha no próximo snapshot
       const before = { ...c.policy.rates }, bread = !!c.pol?.crisis && !!CRISES[c.pol.crisis.id].options[m.body.option]?.bread;
       if (!resolveCrisis(state, m.body.option)) return;
-      queue = dropStale(queue, before, c.policy.rates, bread);
-      running = wasRunning && !pending();
-      wasRunning = false;
+      queue = state.handover ? [] : dropStale(queue, before, c.policy.rates, bread); // uma paz aceita pode ter custado o país
+      resume();
       break;
     }
     case 'save':

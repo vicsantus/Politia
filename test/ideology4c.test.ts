@@ -25,7 +25,7 @@ import { trading } from '../src/engine/systems/trade.ts';
 import { step } from '../src/engine/tick.ts';
 import type { Country, CrisisId, Era, GameEvent, GameState, IdeologyId } from '../src/engine/types.ts';
 import { available, rateCap } from '../src/engine/unlock.ts';
-import { stripIdeologies, stripIndustry, stripSociety } from './helpers.ts';
+import { keepPeace, stripIdeologies, stripIndustry, stripSociety } from './helpers.ts';
 
 afterEach(() => (eventHook.on = undefined));
 
@@ -332,7 +332,7 @@ const ERA4 = 4 as number as Era;
 describe('planificação (estado forçado: o motor para na Era 2)', () => {
   /** País industrial leninista na Era 4, depois de alguns anos de mercado. */
   const soviet = (seed = 5) => {
-    const s = newGame1771(seed), c = find(s, (c) => c.regime === 'Monarquia Absoluta');
+    const s = keepPeace(newGame1771(seed)), c = find(s, (c) => c.regime === 'Monarquia Absoluta');
     for (let m = 0; m < 36; m++) (c.pol!.crisis = null), step(s, []);
     s.playerId = c.id;
     enthrone(c, 'leninism', 0.9);
@@ -362,21 +362,25 @@ describe('planificação (estado forçado: o motor para na Era 2)', () => {
   });
 
   it('entrar e sair preserva o PIB e o hiato, sem revolta fiscal nem uma burocracia com metade do poder', () => {
-    const { s, c } = soviet(), y = gdp(c), gap = c.sfc.gap;
+    // O salto de indústria que o teste força deixa o país em pleno ciclo: o hiato se compara com o de um gêmeo que não mudou de regime econômico
+    const drift = (w: GameState) => {
+      const k = w.world.countries[c.id], was = k.sfc.gap;
+      for (let m = 0; m < 3; m++) step(w, []);
+      return k.sfc.gap - was;
+    };
+    const { s, c } = soviet(), y = gdp(c), market = structuredClone(s);
     activatePlan(s, c);
     expect(gdp(c) / y).toBeCloseTo(1, 9);
     expect(treasury(c)).toBeGreaterThan(45);
     c.pol!.cooldown.fiscalRevolt = 0;
-    for (let m = 0; m < 3; m++) step(s, []);
-    expect(Math.abs(c.sfc.gap - gap)).toBeLessThan(0.01);
+    expect(Math.abs(drift(s) - drift(market))).toBeLessThan(0.03);
     expect(c.pol!.crisis?.id).not.toBe('fiscalRevolt');
     weigh(s, c);
     expect(c.pol!.groups.BUR.w).toBeLessThan(0.35);
-    const mid = gdp(c), gapMid = c.sfc.gap;
+    const mid = gdp(c), planned = structuredClone(s);
     deactivatePlan(s, c);
     expect([c.econ.plan, +(gdp(c) / mid).toFixed(9)]).toEqual([null, 1]);
-    for (let m = 0; m < 3; m++) step(s, []);
-    expect(Math.abs(c.sfc.gap - gapMid)).toBeLessThan(0.01);
+    expect(Math.abs(drift(s) - drift(planned))).toBeLessThan(0.03);
   });
 
   it('cresce com a reserva rural, estagna depois, e o mundo continua fechando', () => {
@@ -444,11 +448,11 @@ describe('determinismo e save v11', () => {
 
   it('v10 → v11: mesma economia e mesmo líder, todos conservadores, carência da crise nova, com ou sem país escolhido', () => {
     for (const player of [true, false]) {
-      const s = newGame1771(1002), me = find(s);
+      const s = keepPeace(newGame1771(1002)), me = find(s);
       if (player) s.playerId = me.id;
       for (let m = 0; m < 240; m++) (me.pol!.crisis = null), step(s, []);
       const v10 = { ...stripIdeologies(JSON.parse(serialize(s))), schemaVersion: 10 }, m = migrate(structuredClone(v10));
-      expect([m.schemaVersion, m.quarters, m.history]).toEqual([12, [], v10.history]);
+      expect([m.schemaVersion, m.quarters, m.history]).toEqual([13, [], v10.history]);
       m.world.countries.forEach((x, i) => {
         const { pol, econ, fiscal } = structuredClone(x), o = v10.world.countries[i];
         expect(stripIdeologies({ world: { countries: [{ ...structuredClone(x), pol, econ, fiscal }] } }).world.countries[0]).toEqual(o);
@@ -465,7 +469,7 @@ describe('determinismo e save v11', () => {
     const s = newGame1771(1002);
     for (let m = 0; m < 24; m++) step(s, []);
     const v5: any = { ...stripSociety(stripIndustry(JSON.parse(serialize(s)))), schemaVersion: 5 }, m = migrate(v5);
-    expect([m.schemaVersion, finite(m)]).toEqual([12, true]);
+    expect([m.schemaVersion, finite(m)]).toEqual([13, true]);
     for (const c of sovs(m)) expect(c.pol!.leader.ideology).toBe('conservatism');
     for (let t = 0; t < 60; t++) step(m, []);
     expect(finite(m)).toBe(true);

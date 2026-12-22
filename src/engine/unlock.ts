@@ -84,7 +84,7 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       need(f, !c.econ.infant, 'ainda não promulgada');
       need(f, c.econ.theta < THETA2, 'indústria abaixo de 22%');
       need(f, c.econ.bFin > 0.3, 'profundidade bancária > 0,30');
-      need(f, s.world.countries.some((o) => o.econ.theta >= 0.1 && o.econ.theta > c.econ.theta), 'um país à frente com indústria ≥ 10%');
+      need(f, s.world.countries.some((o) => o.alive && o.econ.theta >= 0.1 && o.econ.theta > c.econ.theta), 'um país à frente com indústria ≥ 10%');
       break;
     case 'promoteEnclosures':
       need(f, c.econ.enclosing !== 'promoted', 'ainda não promovidos');
@@ -105,6 +105,7 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       break;
     case 'adoptGold':
       need(f, c.currency !== 'GOLD', 'ainda fora do Padrão-Ouro');
+      need(f, c.mil.ws === null || c.mil.finance !== 'fiat', 'nenhuma guerra paga com emissão');
       need(f, c.era >= 1, 'Era 1 (mecanização)');
       need(f, c.centralBank, 'banco central');
       need(f, c.sfc.res >= 8, 'reservas ≥ 8% do PIB');
@@ -172,6 +173,14 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
     case 'openPorts':
       need(f, c.econ.closedPorts, 'portos fechados');
       break;
+    case 'conscription':
+      need(f, !c.mil.conscription, 'ainda não decretada');
+      // A5: levée en masse. O número da capacidade estatal está cortado na imagem (design)
+      need(f, (c.pol?.ideo.share.nationalism ?? 0) >= 0.15 || (c.mil.ws !== null && c.cest >= 0.35), 'nacionalismo ≥ 15%, ou estar em guerra com capacidade estatal ≥ 0,35');
+      break;
+    case 'endConscription':
+      need(f, c.mil.conscription, 'conscrição em vigor');
+      break;
     case 'purgeCircle':
       need(f, !isDemocracy(c), 'regime autocrático');
       need(f, c.axes.pers < 0.92, 'personalismo abaixo de 0,92');
@@ -181,8 +190,8 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
   return { ok: f.length === 0, falta: f };
 }
 
-/** Colônias e fronteiras cobram tributos, mas não decidem na Fase 2. */
-export const sovereign = (c: Country) => c.archetype !== 'colonia' && c.archetype !== 'fronteira';
+/** Estados vivos que decidem. Colônias e fronteiras cobram tributos, mas não decidem na Fase 2. */
+export const sovereign = (c: Country) => c.alive && c.archetype !== 'colonia' && c.archetype !== 'fronteira';
 /** Democracia (doc 2, limiares da D1.1): participação e liberdades. */
 export const isDemocracy = (c: Country) => c.axes.pol >= 0.5 && c.axes.lib >= 0.4;
 

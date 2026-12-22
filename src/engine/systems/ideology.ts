@@ -11,7 +11,7 @@ import { erode } from './policy.ts';
 import { eviMean, oPol } from './regime.ts';
 import { ruling } from './skills.ts';
 import { affPol, secMean } from './society.ts';
-import { atWar, cens, treasury } from './state.ts';
+import { inAnyWar, cens, treasury } from './state.ts';
 import { gravity, propaganda, type Gravity } from './trade.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -53,13 +53,13 @@ export const press = (c: Country) => clip(0.45 * c.demo.literacy + 0.35 * (1 - c
 /** Viabilidade de cada família (0–1): quanto a sociedade cumpre as pré-condições da Tabela A4.1. Pontos médios a ~85% dos limiares. */
 export function viability(w: World, c: Country): Record<IdeologyId, number> {
   const { demo: d, econ: e, axes: a, soc } = c, g = c.pol!.groups, S = c.pol!.ideo.share, r = c.policy.rates;
-  const sec = secMean(c), evi = eviMean(c), media = press(c), war = +atWar(c), u = c.sfc.u, gap = c.sfc.gap, y = c.gdpPerCap;
+  const sec = secMean(c), evi = eviMean(c), media = press(c), war = +inAnyWar(c), u = c.sfc.u, gap = c.sfc.gap, y = c.gdpPerCap;
   const stuck = e.hist[3][1] / e.hist[0][1] <= 1.03; // salário parado há 3 anos
   const left = S.socialism + S.socialDemocracy, muzzled = c.pol!.ideo.banned.some((m) => m === 'socialism' || m === 'socialDemocracy') ? 1 : cens(c);
   return {
     liberalism: sig(d.urban, 0.1, 25) * sig(d.literacy, 0.25, 10) * sig(c.classes.pi[2] + c.classes.pi[3], 0.17, 20) * sig(media, 0.2, 12) * (0.45 + 0.55 * sig(e.open, 0.13, 20)) * (0.65 + 0.175 * (sec + evi)),
     conservatism: clip(0.15 + 0.4 * (1 - 0.5 * (sec + evi)) + 0.2 * c.privest + 0.15 * (g.EA.w + g.IR.w) + (S.liberalism + S.socialism >= 0.1 ? 0.15 : 0), 0.15, 0.9),
-    nationalism: sig(d.literacy, 0.18, 10) * sig(media, 0.18, 10) * Math.max(sig(c.fiscal.lAdm, 0.35, 12), sig(soc.minority, 0.1, 20), war, w.global.globalWaveRev > 0.2 ? 0.9 : 0),
+    nationalism: sig(d.literacy, 0.18, 10) * sig(media, 0.18, 10) * Math.max(sig(c.fiscal.lAdm, 0.35, 12), sig(soc.minority, 0.1, 20), war, +c.mil.conscription, w.global.globalWaveRev > 0.2 ? 0.9 : 0),
     socialism: sig(e.theta, 0.13, 22) * sig(d.urban, 0.19, 16) * sig(d.literacy, 0.25, 10) * Math.max(sig(d.gini, 0.42, 18), stuck ? 0.8 : 0.3, sig(u, 0.07, 25)) * (0.65 + 0.35 * sec),
     anarchism: Math.max(sig(e.theta, 0.13, 20), sig(c.classes.pi[0], 0.35, 12)) * sig(muzzled, 0.5, 10) * sig(0.25 - a.pol, 0, 18) * Math.max(sig(sec, 0.32, 10), sig(a.cler, 0.35, 10), sig(0.45 - g.IR.loy, 0, 12)) * sig(d.literacy, 0.2, 10),
     socialDemocracy: sig(e.theta, 0.13, 22) * sig(a.pol, 0.38, 16) * sig(g.SIN.w, 0.12, 22) * sig(d.literacy, 0.38, 10) * (0.65 + 0.35 * evi),
@@ -96,7 +96,7 @@ export function yearIdeologies(s: GameState, { X, idx }: Gravity = gravity(s)) {
   const w = s.world, t = s.tickIndex, sov = w.countries.filter((c) => c.pol), peoples = peoplesOf(w);
   const Y = sov.map(gdp), before = sov.map((c) => ({ ...c.pol!.ideo.share }));
   const prox = sov.map((a) => sov.map((b) => (a === b ? 0 : culturalProx(a, b, peoples))));
-  // shortcut: hegemon = maior PIB aberto já industrializado; a hegemonia formal é da Fase 5
+  // shortcut: hegemon = maior PIB aberto já industrializado; a hegemonia formal é da Fase 5c
   const loud = (o: Country) => 1 + 1.5 * propaganda(o); // a propaganda externa leva a ideologia mais longe
   let lead = -1;
   sov.forEach((c, i) => {
@@ -152,6 +152,14 @@ export function initIdeology(c: Country): IdeologyState {
   share.liberalism = c.demo.urban >= 0.12 && c.demo.literacy >= 0.3 ? 0.08 + 0.06 * c.axes.lib : 0.01;
   share.conservatism = 1 - share.liberalism;
   return { share, active: ['conservatism'], banned: [], pulse: -1, pts: {}, owned: [] };
+}
+
+/** Ideias de um Estado que nasce de uma revolta: as do lugar, com o nacionalismo entre os que disputam o poder. */
+export function uprisingIdeology(c: Country): IdeologyState {
+  const share = { ...c.pol!.ideo.share };
+  share.nationalism = Math.max(share.nationalism, 1 / 3); // ao menos 0,25 depois de normalizar
+  normalize(share);
+  return { share, active: IDEOLOGIES.filter((m) => m === 'nationalism' || share[m] >= ACTIVATE), banned: [], pulse: -1, pts: {}, owned: [] };
 }
 
 /** Como o novo governante chegou. */

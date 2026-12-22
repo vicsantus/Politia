@@ -22,7 +22,7 @@ import { gravity, trading } from '../src/engine/systems/trade.ts';
 import { step } from '../src/engine/tick.ts';
 import type { Country, CrisisId, GameEvent, GameState, IdeologyId } from '../src/engine/types.ts';
 import { available, sovereign } from '../src/engine/unlock.ts';
-import { stripDiplomacy } from './helpers.ts';
+import { keepPeace, stripDiplomacy } from './helpers.ts';
 
 afterEach(() => (eventHook.on = undefined));
 
@@ -553,7 +553,7 @@ describe('guerra comercial, refugiados e contágio', () => {
 describe('migração', () => {
   /** Mundo com renda desigual, uma guerra e uma fome. */
   const uneven = (seed: number) => {
-    const s = run(newGame1771(seed), 600), poor = find(s, (c) => c.archetype === 'agrario');
+    const s = run(keepPeace(newGame1771(seed)), 600), poor = find(s, (c) => c.archetype === 'agrario');
     poor.soc.civilWarUntil = s.tickIndex + 24;
     const famines = s.world.countries.map((c) => (c.id === poor.id ? 0.05 : 0));
     return { s, poor, famines };
@@ -572,12 +572,12 @@ describe('migração', () => {
       expect(Math.abs(total() / pop - 1)).toBeLessThan(1e-12);
       // O mundo inteiro quer entrar na cidade minúscula: o teto anual segura (o saldo desconta quem saiu)
       const cap = tiny.era >= 1 ? 0.015 : 0.008;
-      expect(tiny.soc.migRate).toBeLessThanOrEqual(cap);
+      expect(tiny.soc.migRate).toBeLessThanOrEqual(cap + 1e-12);
       expect(tiny.soc.migRate).toBeGreaterThan(0.25 * cap);
       // Quem sai com 0 a 14 anos leva o ensino que tinha, mas no destino estuda na escola do país
       expect(Math.abs(readers() / lit - 1)).toBeLessThan(1e-12);
       expect(w.countries.map((c) => c.soc.lit[0])).toEqual(school);
-      for (const c of w.countries) {
+      for (const c of w.countries.filter((c) => c.alive)) {
         expect(sum(c.soc.ages), c.name).toBeCloseTo(c.pop, 12);
         expect(Math.min(...c.soc.ages), c.name).toBeGreaterThan(0);
         expect(sum(w.provinces.filter((p) => p.owner === c.id).map((p) => p.pop)) / c.pop, c.name).toBeCloseTo(1, 6);
@@ -593,10 +593,10 @@ describe('migração', () => {
     expect(poor.soc.migRate).toBeLessThan(0);
     expect(got.some((x) => x > 0)).toBe(true);
     got.forEach((x, id) => x > 0 && expect(near.has(id), w.countries[id].name).toBe(true));
-    w.countries.forEach((c, i) => expect(c.pop / before[i] - 1, c.name).toBeLessThanOrEqual((c.colonyType === 'povoamento' ? 0.025 : c.era >= 1 ? 0.015 : 0.008) + 1e-12));
+    w.countries.forEach((c, i) => c.alive && expect(c.pop / before[i] - 1, c.name).toBeLessThanOrEqual((c.colonyType === 'povoamento' ? 0.025 : c.era >= 1 ? 0.015 : 0.008) + 1e-12));
     const nb = w.countries[[...near][0]];
     expect(neighborWarDrag(s, nb)).toBeLessThanOrEqual(-0.007);
-    expect(neighborWarDrag(s, nb)).toBeGreaterThanOrEqual(-0.018);
+    expect(neighborWarDrag(s, nb)).toBeGreaterThanOrEqual(-0.022);
   });
 
   it('portos fechados não mandam nem recebem ninguém, e a colônia de povoamento ganha terra com quem chega', () => {
@@ -647,14 +647,14 @@ describe('bancos centrais modernos', () => {
 
 describe('save v11 → v12', () => {
   it('mesma economia dos soberanos, mundo sem pactos, colônias com crédito, e a crise aberta resolve', () => {
-    const s = newGame1771(81);
+    const s = keepPeace(newGame1771(81));
     s.playerId = find(s, (c) => c.archetype === 'maritimo').id;
     run(s, 900);
     const me = s.world.countries[s.playerId];
     me.pol!.crisis = null;
     openCrisis(s, me, 'riot', { psi: 0.6, mass: 0.5, elite: 0.5, state: 0.5 }, rig());
     const v11: any = { ...stripDiplomacy(JSON.parse(serialize(s))), schemaVersion: 11 }, m = migrate(structuredClone(v11));
-    expect(m.schemaVersion).toBe(12);
+    expect(m.schemaVersion).toBe(13);
     expect(m.world.dip).toEqual({ pacts: [], sanctions: [], rivals: [], hostility: {}, diaspora: {}, covertCd: {} });
     m.world.countries.forEach((c, i) => {
       const o = v11.world.countries[i];

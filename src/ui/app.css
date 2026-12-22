@@ -112,7 +112,8 @@ meter { width: 6em; vertical-align: middle; }
 /* Fase 2c: painel do jogador */
 .tabs { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 6px 0; background: var(--surface); }
 .tabs button { padding: 0; font-size: 13px; }
-.subtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 8px 0; }
+.subtabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin: 8px 0; }
+.subtabs button { padding: 0 4px; }
 .ind { display: grid; grid-template-columns: 1fr 96px 7.5em; gap: 8px; align-items: center; min-height: 44px; font-size: 14px; }
 .ind.group { grid-template-columns: 1fr 2.5em 4.5em 4.75em; } /* a última coluna cabe a faixa 0,42–0,63 da censura */
 .ind meter { width: 100%; }

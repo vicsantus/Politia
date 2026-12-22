@@ -7,9 +7,14 @@ import { peoplesOf, topology, transitPenalty } from './geo.ts';
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 
 /** Quem entra no comércio mundial: soberanos e colônias. As fronteiras vivem de escambo. */
-export const trading = (c: Country) => c.archetype !== 'fronteira';
+export const trading = (c: Country) => c.alive && c.archetype !== 'fronteira';
 /** Alcance da propaganda externa, 0–1. */
 export const propaganda = (c: Country) => c.policy.rates.propaganda / 0.6;
+
+/** Marinha, 0–1 (doc 9 A5): litoral, comércio, companhias e vapor. Projeta tropa e bloqueia portos. */
+export const naval = (c: Country, coastal: boolean) => (coastal ? clip(0.25 + 0.45 * c.econ.open + 0.3 * c.econ.merc + (c.era >= 2 ? 0.2 : 0)) : 0);
+/** Marinha que fecha as rotas do inimigo mais fraco no mar, e o atrito disso; e o do comércio entre inimigos (design). */
+const BLOCKADE_AT = 0.65, BLOCKADE = 0.6, ENEMY = 4;
 
 /** Fluxos do ano. As linhas e colunas seguem `ids`; `idx` leva do id do país à linha (−1 = não comercia). */
 export interface Gravity {
@@ -49,6 +54,15 @@ export function gravity(s: DipCtx): Gravity {
     else fta[a * m + b] = fta[b * m + a] = 0.36 + 0.34 * clip((s.tickIndex - p.since) / 96); // +43% no 1º ano e +100% em 8 anos (Baier e Bergstrand)
   }
 
+  const enemy = new Float64Array(m * m), blockade = new Float64Array(m), fleet = T.map((c) => naval(c, topo.coastal[c.id]));
+  for (const { attackers, defenders } of w.war.active)
+    for (const x of attackers) for (const y of defenders) {
+      const a = idx[x], b = idx[y];
+      enemy[a * m + b] = enemy[b * m + a] = ENEMY;
+      if (fleet[a] > BLOCKADE_AT && fleet[a] > fleet[b]) blockade[b] = BLOCKADE;
+      if (fleet[b] > BLOCKADE_AT && fleet[b] > fleet[a]) blockade[a] = BLOCKADE;
+    }
+
   const raw = new Float64Array(m * m), access = new Float64Array(m).fill(1), sanctionLoss = new Float64Array(m);
   for (let i = 0; i < m; i++) {
     const a = T[i], near = topo.adj[a.id], far = topo.dist[a.id];
@@ -61,7 +75,7 @@ export function gravity(s: DipCtx): Gravity {
       if (people[i].some((p) => people[j].includes(p))) base += 0.33;
       if (colony) base += 0.84 + 0.25 * (a.metropole === b.id ? b : a).econ.merc;
       if (colony || (a.currency === 'GOLD' && b.currency === 'GOLD')) base += 0.45;
-      const sanction = sanctioned[k] ? (senders[i] >= 3 || senders[j] >= 3 ? 2.2 : 1.5) : 0, block = blocked[i] + blocked[j] + sanction;
+      const sanction = sanctioned[k] ? (senders[i] >= 3 || senders[j] >= 3 ? 2.2 : 1.5) : 0, block = blocked[i] + blocked[j] + sanction + enemy[k] + (near.has(b.id) ? 0 : blockade[i] + blockade[j]);
       // Só a tarifa de quem importa: a própria já custa em contrabando (state.ts)
       const ease = fta[k] + 0.05 * ally[k] + (sanction || rival[k] ? 0 : soft[i]) - tariff[j] - 0.06 * rival[k];
       const e = Math.exp(base);

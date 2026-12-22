@@ -4,7 +4,7 @@ import { planSpending, planSurplus } from '../economy/plan.ts';
 import { FISCAL_START, LEVER, DEFAULT_RATES, TAXES } from '../content/levers.ts';
 import { range, type Rng } from '../rng.ts';
 import { available, LAND_CAP, NO_CADASTRE, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
-import type { Country, LeverId, Policy, Tax } from '../types.ts';
+import type { Country, LeverId, MilState, Policy, Tax, World } from '../types.ts';
 import { skillMods } from './skills.ts';
 
 const CHI: Record<Tax, number> = { land: 0.55, tithe: 0.3, customs: 0.25, excise: 0.35, income: 0.65 };
@@ -31,7 +31,49 @@ export const cens = (c: Country) => c.policy.rates.censorship / 100;
 /** Censura acima (ou abaixo) do costume do país, −1 a 1: é ela que move os grupos e as massas. */
 export const dCens = (c: Country) => (c.policy.rates.censorship - c.policy.target.censorship) / 100;
 /** Guerra civil em curso. O gerador ainda não tem `soc`. */
-export const atWar = (c: Country) => (c.soc?.civilWarUntil ?? -1) >= 0;
+export const inCivilWar = (c: Country) => (c.soc?.civilWarUntil ?? -1) >= 0;
+/** Abre a guerra civil, ou muda o prazo da que já corre. */
+export function startCivilWar(c: Country, t: number, months: number) {
+  if (!inCivilWar(c)) c.soc.civilWarSince = t;
+  c.soc.civilWarUntil = t + months;
+}
+/** Guerra contra outro Estado. */
+export const inWar = (c: Country) => c.mil.ws !== null;
+export const inAnyWar = (c: Country) => inCivilWar(c) || inWar(c);
+/** Combate no próprio território. */
+export const invaded = (w: World, id: number) => w.war.active.some((x) => x.theater.includes(id));
+/** Placar da pior guerra de cada país, visto por ele. Quem muda `World.war` chama: assim ninguém precisa do mundo para saber se está em guerra. */
+export function syncWarState(w: World) {
+  for (const c of w.countries) c.mil.ws = null;
+  for (const { score, attackers, defenders } of w.war.active) {
+    for (const id of attackers) w.countries[id].mil.ws = Math.min(w.countries[id].mil.ws ?? 100, score);
+    for (const id of defenders) w.countries[id].mil.ws = Math.min(w.countries[id].mil.ws ?? 100, 0 - score);
+  }
+}
+/** Teto da mobilização, em fração do povo, por doutrina (doc 9 A5). */
+export function mobCap(c: Country): number {
+  if (c.mil.doctrine === 'PROF') return 0.006 + 0.016 * clip(c.cest + 0.04 * c.policy.rates.army);
+  if (c.mil.doctrine === 'LEVEE') return 0.02 + 0.04 * clip(0.5 * c.cest + 0.5 * +c.mil.conscription + 0.4 * (c.pol?.ideo.share.nationalism ?? 0));
+  return 0.06 + 0.08 * clip((c.gdpPerCap - 2000) / 3500);
+}
+/** Até onde a guerra leva a mobilização: sem conscrição, 45% do teto; o cansaço tira parte. */
+export const mobGoal = (c: Country) => mobCap(c) * (c.mil.conscription ? 1 : 0.45) * (1 - 0.4 * Math.max(0, c.mil.ww - 0.5));
+/** Teto do gasto militar em guerra, em % do PIB (doc 9 A5). */
+export function effortCap(c: Country): number {
+  if (c.mil.doctrine === 'PROF') return 8 + 10 * clip(c.cest + 0.4 * c.phiCred);
+  if (c.mil.doctrine === 'LEVEE') return 15 + 15 * clip(c.cest + 0.3 * c.econ.theta);
+  return 35 + 41 * clip((c.gdpPerCap - 2500) / 6000);
+}
+/** Gasto da guerra além do exército de paz, em % do PIB por ano: acompanha a mobilização. */
+export function warEffort(c: Country): number {
+  const room = Math.max(0, effortCap(c) - c.policy.rates.army);
+  return inWar(c) ? Math.min(room, Math.max(2, room * Math.min(1, c.mil.mob / mobCap(c)))) : 0;
+}
+/** Parte do esforço paga por imposto de guerra. */
+export const warTax = (c: Country) => (c.mil.finance === 'tax' ? 0.4 * c.fiscal.spending.campaign : 0);
+/** Indenizações recebidas menos pagas, em milhões de US$ por ano. */
+export const netReparations = (w: World, id: number) => w.war.reparations.reduce((t, x) => t + (x.to === id ? x.annualUsd : x.from === id ? -x.annualUsd : 0), 0);
+export const emptyMil = (): MilState => ({ doctrine: 'PROF', conscription: false, finance: 'bonds', mob: 0, ww: 0, warDmg: 0, defeatUntil: -1, ws: null });
 
 /** Meta da integridade: restrições − oportunidades (doc 2 §4, image6). */
 export function iqTarget(c: Country): number {
@@ -89,8 +131,13 @@ const taxes = (c: Country) => c.fiscal.revenue.land + c.fiscal.revenue.customs +
 /** Excedente das estatais, só na planificação. */
 export const stateSurplus = (c: Country) => (c.econ.plan ? planSurplus(c, taxes(c)) : 0);
 /** Receita do Tesouro. */
-export const treasury = (c: Country) => taxes(c) + stateSurplus(c);
+export const treasury = (c: Country) => taxes(c) + stateSurplus(c) + warTax(c);
 export const spending = (c: Country) => Object.values(c.fiscal.spending).reduce((a, b) => a + b, 0);
+/**
+ * Receita e gasto sem a guerra e as indenizações. É o que move a demanda (sfc.ts) e o que a IA equilibra (ai.ts): a guerra desloca consumo em vez
+ * de criar produto, e quem subisse imposto para cobri-la teria recessão e quebra de bancos. Caixa, dívida e racionamento cobram tudo.
+ */
+export const peaceBudget = (c: Country) => ({ T: treasury(c) - warTax(c), G: spending(c) - c.fiscal.spending.campaign - c.fiscal.spending.reparations });
 
 /** Prêmio de risco soberano (B1, image176) + 2 p.p. para dívida não consolidada + 1 p.p. com o grande capital sabotando (design) − 1,5 p.p. no Padrão-Ouro (A2: −100 a −250 pontos-base) − 2 p.p. por ponto de integridade ganho (doc 1). */
 export function rSov(c: Country): number {
@@ -129,8 +176,10 @@ export function collect(s: Ctx, c: Country) {
   sp.schools = c.policy.rates.schools;
   sp.subsidy = c.policy.subsidy ? 100 * c.demo.urban * S_C * (0.05 + Math.max(0, 1 - c.econ.harvest)) : 0;
   sp.debt = f.coupon * c.debtPct;
-  sp.war = atWar(c) ? 1.5 : 0;
+  sp.war = inCivilWar(c) ? 1.5 : 0;
   sp.propaganda = c.policy.rates.propaganda;
+  sp.campaign = warEffort(c) * (c.mil.finance === 'fiat' ? 0.5 : 1); // a emissão paga a outra metade
+  sp.reparations = (-100 * netReparations(s.world, c.id)) / (gdp(c) || 1) + 0; // + 0: o JSON do save não guarda −0
   sp.plan = c.econ.plan ? planSpending(c, stateSurplus(c)) : 0;
 }
 
@@ -171,9 +220,9 @@ export function quarterFiscal(s: Ctx, c: Country) {
     c.sfc.cash += Math.max(0, -add - c.debtPct); // o que sobra depois de quitar a dívida
   }
   adjustDebt(c, add);
-  // shortcut: o que passa do teto volta aos contribuintes sem entrar na demanda (sfc.ts); rever na Fase 5, quando a guerra gastar o caixa
+  // shortcut: o que passa do teto volta aos contribuintes sem entrar na demanda (sfc.ts); rever na Fase 6, com o resto do doc 1
   c.sfc.cash = Math.min(CASH_MAX, c.sfc.cash);
-  // shortcut: colônias e fronteiras não decidem até a Fase 5, então o calote delas segue automático
+  // shortcut: colônias e fronteiras não decidem até a Fase 5c, então o calote delas segue automático
   if (!sovereign(c) && treasury(c) > 0 && f.spending.debt > DEFAULT_SHARE * treasury(c)) defaultDebt(s, c);
 }
 
@@ -198,12 +247,12 @@ export function yearFiscal(c: Country, mach = 0) {
   const goalFin = Math.min(0.9, 0.5 * kY + 0.5 * e.theta + (c.centralBank ? 0.2 : 0) + modernBanks(c, mach) + skillMods(c).fin);
   e.bFin += (goalFin > e.bFin && modernBanks(c, mach) ? 0.06 : 0.02) * (goalFin - e.bFin);
   if (sabot(c, 'GC')) e.bFin = Math.max(0, e.bFin - 0.02); // greve de capital (doc 2)
-  f.revHist = [...f.revHist.slice(1), treasury(c)];
+  f.revHist = [...f.revHist.slice(1), treasury(c) - warTax(c)];
   f.ratesHist = [...f.ratesHist.slice(1), taxRates(c)];
   if (!sovereign(c)) return;
   const goal = clip(0.14 + 0.24 * c.kcad + 0.2 * c.demo.literacy + 0.16 * f.iq + 0.1 * +f.civilService + 0.08 * Math.min(1, treasury(c) / 14) - 0.1 * +f.taxFarming + skillMods(c).cest, 0.1, 0.95);
   // Piso de 0,20 (design): abaixo dele os tributos travam e a receita vai a 0 sem volta
-  c.cest = clip(c.cest + 0.03 * (goal - c.cest) - (atWar(c) ? 0.015 : 0) - (sabot(c, 'BUR') ? 0.008 : 0), 0.2, 0.95);
+  c.cest = clip(c.cest + 0.03 * (goal - c.cest) - (inCivilWar(c) ? 0.015 : 0) - (sabot(c, 'BUR') ? 0.008 : 0), 0.2, 0.95);
   // Histerese (doc 1, image7): corromper é mais de 3 vezes mais rápido que limpar
   const q = iqTarget(c), pace = q < f.iq ? 0.16 : f.bigBangUntil >= 0 ? 0.1 : 0.045 * (inTrap(c) ? 0.3 : 1);
   f.iq += pace * (q - f.iq);
@@ -233,7 +282,7 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
   c.fiscal = {
     revenue: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0 },
     // Chefias (fronteira) não têm Tesouro: sem corte, sem déficit
-    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0, propaganda: 0 },
+    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0, propaganda: 0, campaign: 0, reparations: 0 },
     coupon: 0.025 + 0.05 * (1 - c.phiCred), // GB Φ 0,8 → 3,5% (âncora 3,3%); França Φ 0,2 → 6,5% (âncora 6,8%)
     rSov: 0,
     lAdm: lAdm(c),
@@ -275,6 +324,6 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
 
 /** Históricos da revolta fiscal com 3 cópias do estado atual: sem revolta falsa nos 2 primeiros anos (nem após a migração). */
 export function fillHistory(c: Country) {
-  c.fiscal.revHist = [0, 1, 2].map(() => treasury(c));
+  c.fiscal.revHist = [0, 1, 2].map(() => treasury(c) - warTax(c));
   c.fiscal.ratesHist = [0, 1, 2].map(() => taxRates(c));
 }

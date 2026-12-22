@@ -21,7 +21,7 @@ const in01 = (v: number) => v >= 0 && v <= 1;
 describe('economia orgânica (2a)', () => {
   it.each([11, 22, 33])('semente %i: 50 anos dentro dos limites', (seed) => {
     const s = play(seed, [], 600);
-    for (const c of s.world.countries) {
+    for (const c of s.world.countries.filter((c) => c.alive)) {
       expect(c.pop, c.name).toBeGreaterThan(0);
       expect(c.gdpPerCap, c.name).toBeGreaterThan(400);
       expect(c.gdpPerCap, c.name).toBeLessThan(7000); // sanidade, não calibração (D1): cidades ricas passavam de 6000 em outras sementes já na 4b

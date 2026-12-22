@@ -17,11 +17,11 @@ import { trading } from '../src/engine/systems/trade.ts';
 import { decree, enactDue, setLever } from '../src/engine/systems/policy.ts';
 import { psiParts, updatePsi } from '../src/engine/systems/psi.ts';
 import { informal } from '../src/engine/systems/society.ts';
-import { adjustDebt, CASH_MAX, quarterFiscal, rationed, revenueOf, rSov, saving, spending, treasury } from '../src/engine/systems/state.ts';
+import { adjustDebt, CASH_MAX, emptyMil, quarterFiscal, rationed, revenueOf, rSov, saving, spending, treasury, warTax } from '../src/engine/systems/state.ts';
 import { step } from '../src/engine/tick.ts';
 import type { Country, CrisisId, GameEvent, GameState } from '../src/engine/types.ts';
 import { available } from '../src/engine/unlock.ts';
-import { stripSfc } from './helpers.ts';
+import { keepPeace, stripSfc } from './helpers.ts';
 import { mulberry32 } from '../src/engine/rng.ts';
 
 afterEach(() => (eventHook.on = undefined));
@@ -43,38 +43,49 @@ const modern = (c: Country) => {
 
 describe('contas', () => {
   it('o mundo fecha, e cada estoque anda exatamente o que o fluxo manda: 3 sementes × 100 anos, com calotes e crises', () => {
-    const seen = { default: 0, rationed: 0, crisisDebt: 0, decreeDebt: 0, covertDebt: 0, war: 0, overflow: 0 };
+    const seen = { default: 0, rationed: 0, crisisDebt: 0, decreeDebt: 0, covertDebt: 0, war: 0, campaign: 0, warTax: 0, reparations: 0, overflow: 0 };
     let checked = 0, skipped = 0;
     for (const seed of [41, 42, 43]) {
       const s = newGame1771(seed), sov = s.world.countries.filter((c) => c.pol);
       let crises: GameEvent[] = [], decrees: GameEvent[] = []; // `decrees`: o que o Estado gasta antes do fechamento, com as operações secretas
-      eventHook.on = (e) => (e.kind === 'crisis' && crises.push(e), (e.kind === 'decree' || e.kind === 'covert') && decrees.push(e));
-      const halved = (c: Country) => crises.some((e) => e.c === c.id && e.crisis === 'crownFiscal' && e.option === 0);
+      const moved = new Set<number>(); // quem ganhou, perdeu ou dividiu território no mês: as contas mudam de dono
+      eventHook.on = (e) => {
+        if (e.kind === 'crisis') crises.push(e);
+        if (e.kind === 'decree' || e.kind === 'covert') decrees.push(e);
+        if (e.kind === 'annexed' || e.kind === 'secession' || (e.kind === 'peace' && e.provs)) moved.add(e.c).add(e.other!);
+      };
+      const halved = (c: Country) => crises.some((e) => e.c === c.id && (e.crisis === 'crownFiscal' || e.crisis === 'warDebtSpiral') && e.option === 0);
       // Quem mais paga juros é do jogador: a escolha dele cai entre dois ticks, então o calote se confere sem a conta do trimestre
       const burden = (c: Country) => c.fiscal.spending.debt / treasury(c);
       const me = sov.reduce((a, b) => (burden(b) > burden(a) ? b : a));
       s.playerId = me.id;
       for (let m = 0; m < 1200; m++) {
-        if (me.pol!.crisis) {
-          const { id } = me.pol!.crisis, net = me.debtPct - me.sfc.cash, k = CRISES[id].options.findIndex((_, i) => optionOk(s, me, id, i));
-          const half = id === 'crownFiscal' && k === 0 ? me.debtPct / 2 : 0;
+        if (me.pol?.crisis) {
+          // As saídas de paz mudam território: aqui o jogador recusa todas
+          const { id } = me.pol.crisis, net = me.debtPct - me.sfc.cash, k = ['peaceOffer', 'rearCollapse'].includes(id) ? 1 : CRISES[id].options.findIndex((_, i) => optionOk(s, me, id, i));
+          const half = (id === 'crownFiscal' || id === 'warDebtSpiral') && k === 0 ? me.debtPct / 2 : 0;
           expect(resolveCrisis(s, k)).toBe(true);
           expect(me.debtPct - me.sfc.cash).toBeCloseTo(net - half + (CRISES[id].options[k].debt ?? 0), 9);
           seen.default += +(half > 0);
         }
         const quarter = s.tickIndex % 3 === 0;
         // Livro-caixa à parte, em valor: dívida menos caixa, e metal menos dívida externa
-        const book = sov.map((c) => ({ gov: ((c.debtPct - c.sfc.cash) * gdp(c)) / 100, out: ((c.sfc.res - c.sfc.ext) * gdp(c)) / 100, gap: c.sfc.gap, merc: c.econ.merc + c.econ.comp, tight: rationed(s, c) }));
+        const book = sov.map((c) => ({ gov: ((c.debtPct - c.sfc.cash) * gdp(c)) / 100, out: ((c.sfc.res - c.sfc.ext) * gdp(c)) / 100, gap: c.sfc.gap, merc: c.econ.merc + c.econ.comp, tight: rationed(s, c), pay: c.mil.finance }));
         crises = [];
         decrees = [];
+        moved.clear();
         step(s, []);
         sov.forEach((c, i) => {
+          if (!c.alive || moved.has(c.id)) return;
           const f = c.sfc, Y = gdp(c), b = book[i], at = `${seed} ${c.name} ${s.tickIndex}`, mine = crises.filter((e) => e.c === c.id);
           let gov = b.gov, out = b.out, spent = 0;
           // O custo do decreto e o fechamento do Tesouro vêm antes de a demanda do trimestre mexer no PIB
           const Yt = potentialGdp(c) * (1 + b.gap);
           for (const e of decrees) if (e.c === c.id && e.debt) (gov += (e.debt / 100) * Yt), seen[e.kind === 'covert' ? 'covertDebt' : 'decreeDebt']++;
           seen.war += +(c.fiscal.spending.war > 0);
+          seen.campaign += +(c.fiscal.spending.campaign > 0);
+          seen.warTax += +(warTax(c) > 0);
+          seen.reparations += +(c.fiscal.spending.reparations !== 0);
           if (quarter) {
             const deficit = spending(c) - treasury(c);
             gov += (((deficit > 0 && b.tight ? 0.5 : 1) * deficit) / 400) * Yt;
@@ -89,9 +100,10 @@ describe('contas', () => {
           }
           if (halved(c)) gov -= (c.debtPct / 100) * Y; // a metade que sumiu
           const now = ((c.debtPct - f.cash) * Y) / 100;
-          // Dois casos em que o estado não guarda o que o trimestre pagou: calote no mês do fechamento, que refaz as contas
-          // do ano, e decreto que muda o PIB mercantil entre o fechamento do Tesouro e o da demanda
-          if (quarter && (halved(c) || b.merc !== c.econ.merc + c.econ.comp)) return void skipped++;
+          // Três casos em que o estado não guarda o que o trimestre pagou: calote no mês do fechamento, que refaz as contas
+          // do ano, e decreto que muda o PIB mercantil entre o fechamento do Tesouro e o da demanda,
+          // e guerra que muda de financiamento no mesmo mês
+          if (quarter && (halved(c) || b.pay !== c.mil.finance || b.merc !== c.econ.merc + c.econ.comp)) return void skipped++;
           checked++;
           // Só quem fechou o Tesouro no teto exato devolve a sobra ao setor privado
           const closed = ((f.cash - c.debtPct + spent) * Y) / (potentialGdp(c) * (1 + b.gap));
@@ -506,14 +518,14 @@ describe('crises financeiras', () => {
 
 describe('save v7 → v10', () => {
   it('v7 com indústria: mesma partida, 4 séries novas, carência das crises e nenhum NaN', () => {
-    const s = newGame1771(1004);
+    const s = keepPeace(newGame1771(1004));
     s.playerId = find(s, (c) => c.archetype === 'maritimo').id;
     for (let m = 0; m < 900; m++) {
       if (s.world.countries[s.playerId].pol!.crisis) for (let k = 0; !resolveCrisis(s, k); k++);
       step(s, []);
     }
     const v7: any = { ...stripSfc(JSON.parse(serialize(s))), schemaVersion: 7 }, m = migrate(structuredClone(v7));
-    expect(m.schemaVersion).toBe(12);
+    expect(m.schemaVersion).toBe(13);
     m.world.countries.forEach((c, i) => {
       const o = v7.world.countries[i];
       expect([c.gdpPerCap, c.wageRatio, c.debtPct, c.demo.gini, c.pol?.psi]).toEqual([o.gdpPerCap, o.wageRatio, o.debtPct, o.demo.gini, o.pol?.psi ?? undefined]);
@@ -528,7 +540,7 @@ describe('save v7 → v10', () => {
 
   it('migrar num ano de safra ruim não enviesa a meta do Gini', () => {
     const base = newGame1771(1005), v7: any = { ...stripSfc(JSON.parse(serialize(base))), schemaVersion: 7 }, bad = structuredClone(v7);
-    for (const c of bad.world.countries) (c.econ.harvest = 0.8), output(c, base.world.provinces[c.capital].coastal);
+    for (const c of bad.world.countries) (c.econ.harvest = 0.8), (c.mil = emptyMil()), output(c, base.world.provinces[c.capital].coastal);
     const [a, b] = [v7, bad].map((o) => migrate(structuredClone(o)).world.countries);
     a.forEach((c, i) => c.pol && expect(b[i].soc.g0, c.name).toBeCloseTo(c.soc.g0, 3));
   });

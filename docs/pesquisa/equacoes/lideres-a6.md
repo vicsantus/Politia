@@ -13,7 +13,7 @@ Transcrito dos PNGs do doc 9 (§A6) e conferido contra o texto em volta. Imagens
 | image143 | $\text{Heir}_r \in \{0, 1, 2\}$ | 0 = sem herdeiro; 1 = irmão/colateral; 2 = filho |
 | image138 | $h_{\text{nat}}, h_{\text{reg}}, h_{\text{coup}}, h_{\text{rev}}, h_{\text{ass}}, h_{\text{ext}}$ | Taxas mensais de saída (riscos concorrentes) |
 | image181 / image153 | $T_{\text{edu}} \in [-1, +1]$ | Competência econômica / educação |
-| image147, image150, image146, image148 | — | Experiência militar, rebelde, formação democrática externa, personalismo. Entram nas Fases 4 e 5 |
+| image147, image150, image146, image148 | — | Experiência militar, rebelde, formação democrática externa, personalismo. A experiência militar pesa no combate e na escolha de guerra desde a 5b |
 
 ## Equações
 
@@ -56,7 +56,7 @@ A coluna "Morte natural" da tabela não é usada: a morte vem do Gompertz.
 | Golpe e lealdade da FA | $\times\,(1 + 4\max(0;\ 0{,}45 - \text{FA})/0{,}45)$ | FA desleal = golpe provável; 0,45 é o limiar da 1789 |
 | Revolta e Ψ | $\times\,(1 + 4\max(0;\ \Psi - 0{,}5)/0{,}5)$ | Ψ alto = massas mobilizadas (doc 5) |
 | Assassinato e personalismo | $\times\,(0{,}5 + 2{,}2\,\text{Pers}^2)$ (até a 4a: $0{,}5 + \text{Pers}$) | Chin, Song e Wright: o pico fica no personalismo alto |
-| Remoção externa | 0 | `shortcut:` sem guerra não há intervenção; entra na Fase 5 |
+| Remoção externa | só em guerra | Coluna da tabela A6.1; ver "Guerra e queda do governante" |
 | Saúde $H_L$ | $U(0{,}6;\ 1)$ na posse, fixa | Sem dinâmica de saúde na Fase 2 |
 | Idade na posse | filho: idade do anterior − U(20; 35), mínimo 12; colateral: anterior + U(−8; 5), mínimo 18; sem herdeiro, golpe ou revolta: U(30; 55) | `shortcut:` sem regência para menor |
 | Herdeiro na posse | idade ≥ 25: P(2) = 0,65, P(1) = 0,25, P(0) = 0,10; idade < 25: P(1) = 0,6, P(0) = 0,4 | Um rei jovem ainda não tem filho |
@@ -118,7 +118,7 @@ $N$ é um sorteio normal padrão, e $U$, um uniforme.
 - **Saída regular fora de dinastia:** $\times \max(0{,}3;\ 1 - 0{,}35\,T_{\text{char}})$.
 - **Sucesso do golpe:** $\text{clip}_{[0{,}15;\ 0{,}85]}\big(0{,}50 + 0{,}25(\text{Mil} - 0{,}40) + 0{,}25(0{,}45 - \text{FA})_+ - 0{,}15\,T_{\text{mil}} - 0{,}25\,\mathbb{I}(\text{democracia rica})\big)$.
 
-**Golpe que falha:** personalismo +0,10, FA +0,05, BUR −0,05, confiança −0,04. Com Mil > 0,50, FA < 0,30 e sem guerra, há 25% de chance de guerra civil de 24 meses.
+**Golpe que falha:** personalismo +0,10, FA +0,05, BUR −0,05, confiança −0,04. Com Mil > 0,50, FA < 0,30 e sem guerra civil em curso, há 25% de chance de guerra civil de 24 meses.
 
 **Golpe que vence:** FA +0,15. Sem dinastia e com democracia, Mil ≥ 0,55 ou Autocracia Eleitoral, instala a junta: Mil ≥ 0,85, Pol ≤ 0,12, Lib ≤ 0,18, Leg = 0, Pers ≤ 0,35, Her = 0, censura de 70% ou mais. A junta encerra também a janela revolucionária da 1789: sem isso, o rótulo "República Revolucionária" esconderia os generais. Nos outros casos, só troca o governante. Um contragolpe não muda a data de início da junta.
 
@@ -139,3 +139,11 @@ $N$ é um sorteio normal padrão, e $U$, um uniforme.
 | Personalista | 8,5–13,0 (19 a 65 saídas) | 8,0–11,0 |
 
 A Democracia Presidencial e a Personalista têm amostra pequena: há poucas antes de 1870.
+
+## Guerra e queda do governante (Fase 5b)
+
+- **Remoção externa:** só durante a guerra, com a taxa anual da coluna da A6.1, × 2,5 com placar abaixo de −25 (design). As linhas da 4b, que a tabela da Fase 2 não tinha: democracia 0,1%, partido único 0,2%, junta 0,4%.
+- **Derrota:** por 36 meses, golpe e revolta ficam 4 vezes mais prováveis em autocracias (doc: 3,5 a 5; Chiozza e Goemans; Debs e Goemans). Em democracias, a saída regular sobe 1,5 vez.
+- **Paz com troca de governo:** o governante cai na assinatura. O novo adota a ideologia de quem o impôs se ela já tem 5% do apoio no país. Imposto por uma democracia, soma Lib +0,08 e Pers −0,15.
+
+Em 150 sementes × 100 anos, o autocrata derrotado cai 9,4% ao ano, contra 2,6% em paz. Nenhuma democracia derrotada perdeu o governo fora da eleição.

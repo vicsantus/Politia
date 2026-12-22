@@ -5,13 +5,11 @@ import { initEconomy, wageBase } from '../economy/organic.ts';
 import { initSfc } from '../economy/sfc.ts';
 import { int, mulberry32, pick, range, shuffle, type Rng } from '../rng.ts';
 import { initClasses, initGini } from '../systems/classes.ts';
-import { COALITION, GROUPS, target, weigh } from '../systems/groups.ts';
-import { initIdeology } from '../systems/ideology.ts';
-import { hereditary, newLeader } from '../systems/leaders.ts';
-import { updatePsi } from '../systems/psi.ts';
+import { initCountryPolitics } from '../systems/regime.ts';
 import { emptyDip } from '../systems/diplomacy.ts';
 import { initCulture, initPeoples, initSociety, tfrFor } from '../systems/society.ts';
-import { initFiscal } from '../systems/state.ts';
+import { emptyMil, initFiscal } from '../systems/state.ts';
+import { emptyWar } from '../systems/war.ts';
 import { sovereign, type Ctx } from '../unlock.ts';
 import { SCHEMA_VERSION, type Archetype, type Axes, type ColonyType, type Country, type Demo, type GameState, type Province, type World } from '../types.ts';
 import { generateGeography } from './geography.ts';
@@ -236,6 +234,7 @@ export function generateWorld1771(seed: number): World {
     const d = A31[demoKey(e.archetype, e.colonyType)];
     return {
       id,
+      alive: true,
       name,
       archetype: e.archetype,
       capital: e.seed,
@@ -261,6 +260,7 @@ export function generateWorld1771(seed: number): World {
       demo: { urban: at(d.urban, uq), literacy: at(d.literacy, uq), tfr: v(d.tfr), e0: v(d.e0), gini: v(d.gini) },
       policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0, army: 0, cadastre: 0, canals: 0, schools: 0, censorship: 0, propaganda: 0 }, subsidy: false, pending: [], target: null! },
       pol: null,
+      mil: emptyMil(),
       // preenchidos nos passos 6–9, abaixo
       soc: null!,
       sfc: null!,
@@ -303,6 +303,7 @@ export function generateWorld1771(seed: number): World {
     countries,
     provinces,
     dip: emptyDip(),
+    war: emptyWar(),
   };
 
   // Passos 7–9: economia pré-industrial (B1), finanças públicas (A1, A2) e classes sob a IPF (A3)
@@ -351,32 +352,11 @@ export function initPolitics(world: World, seed: number, year: number, t = 0) {
   const r = mulberry32((seed ^ 0x2545f491) >>> 0);
   for (const c of world.countries) {
     if (!sovereign(c)) continue;
-    const groups = Object.fromEntries(GROUPS.map((g) => [g, { w: 0, loy: 0 }])) as NonNullable<Country['pol']>['groups'];
-    c.pol = {
-      leader: null!, // nasce no fim do laço: os traços leem a polarização, que lê Ψ
-      groups,
-      coalition: COALITION[c.regime],
-      psi: { v: 0, mass: 0, elite: 0, state: 0, shock: 0 },
-      crisis: null,
-      // Carência de 12 meses (design): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca
-      cooldown: Object.fromEntries((['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade', 'wave1848', 'impeachment', 'autogolpe', 'juntaExit', 'planStagnation', 'tradeWar', 'refugeeWave'] as const).map((k) => [k, t + 12])),
-      vacuumUntil: -1,
-      revSince: -1,
-      lastCoup: -1,
-      reformWindowUntil: -1,
-      juntaSince: -1,
-      suffrageUntil: -1,
-      groomed: false,
-      ideo: initIdeology(c),
-    };
-    weigh({ year, world }, c);
-    for (const g of GROUPS) groups[g].loy = target({ year, world }, c, g); // nasce na meta: sem crise no 1º mês
-    updatePsi(c);
-    c.pol.leader = newLeader(r, range(r, 25, 60), c, t);
+    initCountryPolitics({ year, world }, c, r, t);
   }
 }
 
 export function newGame1771(seed: number): GameState {
   const world = generateWorld1771(seed);
-  return { schemaVersion: SCHEMA_VERSION, scenario: '1771', seed, tickIndex: 0, rng: (seed ^ 0x5bd1e995) >>> 0, year: 1771, month: 1, playerId: -1, world, events: [], history: [], quarters: [] };
+  return { schemaVersion: SCHEMA_VERSION, scenario: '1771', seed, tickIndex: 0, rng: (seed ^ 0x5bd1e995) >>> 0, year: 1771, month: 1, playerId: -1, world, events: [], history: [], quarters: [], handover: null };
 }

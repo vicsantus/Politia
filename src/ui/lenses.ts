@@ -2,6 +2,7 @@
 // Lentes categóricas de mapa usam no máximo 3 cores (limite validado para "todos os pares"); o resto vira cinza.
 import { ERA1_THETA, ERA2 } from '../engine/economy/industry.ts';
 import { seen, seenPol } from '../engine/observed.ts';
+import { enemies } from '../engine/systems/geo.ts';
 import { TITLE } from '../engine/systems/regime.ts';
 import { minorityShare } from '../engine/systems/society.ts';
 import { ruling } from '../engine/systems/skills.ts';
@@ -41,8 +42,11 @@ const URBAN_LABELS = ['Campo (< 5%)', '5–10%', '10–20%', '20–35%', '35–6
 export interface LegendItem { color: string; label: string }
 export interface LensPaint { fill: string[]; legend: LegendItem[] }
 
-/** Lente política: coloração gulosa do grafo de vizinhança, para países vizinhos nunca terem a mesma cor. */
-export function politicalColors(world: World, geometry: Geometry): string[] {
+/**
+ * Lente política: coloração gulosa do grafo de vizinhança, para países vizinhos nunca terem a mesma cor. `prev`: as cores de antes de a
+ * fronteira mudar; cada país fica com a sua enquanto nenhum vizinho a tiver.
+ */
+export function politicalColors(world: World, geometry: Geometry, prev: string[] = []): string[] {
   const n = world.countries.length;
   const adj = Array.from({ length: n }, () => new Set<number>());
   const e = geometry.edges;
@@ -51,10 +55,10 @@ export function politicalColors(world: World, geometry: Geometry): string[] {
     if (a >= 0 && b >= 0 && a !== b) adj[a].add(b), adj[b].add(a);
   }
   const color = new Array<number>(n).fill(-1);
-  const order = [...Array(n).keys()].sort((a, b) => adj[b].size - adj[a].size || a - b);
+  const order = [...Array(n).keys()].sort((a, b) => +(b < prev.length) - +(a < prev.length) || adj[b].size - adj[a].size || a - b);
   for (const c of order) {
-    const used = new Set([...adj[c]].map((o) => color[o]));
-    color[c] = [...CAT.keys()].find((k) => !used.has(k)) ?? 0;
+    const used = new Set([...adj[c]].map((o) => color[o])), kept = CAT.indexOf(prev[c]);
+    color[c] = kept >= 0 && !used.has(kept) ? kept : ([...CAT.keys()].find((k) => !used.has(k)) ?? 0);
   }
   return world.countries.map((c, i) => (c.archetype === 'fronteira' ? '#5b5f66' : CAT[color[i]]));
 }
@@ -182,20 +186,21 @@ export function paint(lens: Lens, world: World, political: string[], seed: numbe
       return {
         fill: byOwner((o) =>
           o === focus ? CAT[2]
-          : rivals.some(([a, b]) => paired(a, b, o)) || sanctions.some((x) => paired(x.from, x.to, o)) ? CAT[1]
+          : enemies(world, focus, o) || rivals.some(([a, b]) => paired(a, b, o)) || sanctions.some((x) => paired(x.from, x.to, o)) ? CAT[1]
           : pacts.some((p) => paired(p.a, p.b, o)) ? CAT[0]
           : NEUTRAL),
         legend: [
           { color: CAT[2], label: 'País escolhido' },
           { color: CAT[0], label: 'Aliado ou com acordo' },
-          { color: CAT[1], label: 'Rival ou com sanção' },
+          { color: CAT[1], label: 'Inimigo, rival ou com sanção' },
           { color: NEUTRAL, label: 'Sem relação especial' },
         ],
       };
     }
     case 'colonias': {
-      const metros = C.filter((c) => c.archetype === 'maritimo');
-      const hue = new Map(metros.map((m, k) => [m.id, CAT[k]]));
+      // Quem anexa uma metrópole herda as colônias, seja de que tipo for
+      const metros = C.filter((c) => c.alive && (c.archetype === 'maritimo' || C.some((o) => o.metropole === c.id)));
+      const hue = new Map(metros.map((m, k) => [m.id, CAT[k % CAT.length]]));
       return {
         fill: byOwner((o) => {
           const c = C[o];

@@ -9,7 +9,8 @@
 // v10: traços do líder, golpes, janela de reforma, junta e sufrágio (Fase 4b)
 // v11: ideologias, árvores de habilidades e modo PLAN (Fase 4c)
 // v12: comércio bilateral, diplomacia, migração internacional e SFC das colônias (Fase 5a)
-export const SCHEMA_VERSION = 12;
+// v13: guerra, fronteiras que mudam, Estados que morrem e nascem (Fase 5b)
+export const SCHEMA_VERSION = 13;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
@@ -44,13 +45,15 @@ export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'pr
   | 'abolishTaxFarming' | 'civilService' | 'bigBangReform' | 'abolishSerfdom' | 'revokeAutonomy'
   | 'grantConstitution' | 'expandSuffrage' | 'formalizeSuccession' | 'groomSuccessor' | 'purgeCircle'
   | 'centralPlanning' | 'marketReform'
-  | 'closePorts' | 'openPorts';
+  | 'closePorts' | 'openPorts'
+  | 'conscription' | 'endConscription';
 
 /** 8 grupos de interesse (doc 2 §2, doc 9 B3). O GER (regiões) pesa 0 sem minorias. */
 export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE' | 'GER';
 /** Quem veta um decreto: um grupo ou o Congresso (LEG), só na República Presidencial. */
 export type VetoBy = GroupId | 'LEG';
-export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'corruptionScandal' | 'ethnicCivilWar' | 'cascade' | 'wave1848' | 'impeachment' | 'autogolpe' | 'juntaExit' | 'planStagnation' | 'revolution' | 'bonaparte' | 'militaryCoup' | 'tradeWar' | 'refugeeWave';
+export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'corruptionScandal' | 'ethnicCivilWar' | 'cascade' | 'wave1848' | 'impeachment' | 'autogolpe' | 'juntaExit' | 'planStagnation' | 'revolution' | 'bonaparte' | 'militaryCoup' | 'tradeWar' | 'refugeeWave'
+  | 'callToArms' | 'rearCollapse' | 'peaceOffer' | 'warDebtSpiral' | 'successor';
 
 /** As 13 famílias da Tabela A4.1 (doc 9). */
 export type IdeologyId =
@@ -67,7 +70,7 @@ export interface IdeologyState {
   owned: string[]; // nós comprados (content/skills.ts); só valem com a família no poder
 }
 
-/** Líder (doc 9 A6). O traço de guerra entra na Fase 5. */
+/** Líder (doc 9 A6). */
 export interface Leader {
   name: string;
   age: number; // anos
@@ -105,7 +108,8 @@ export interface Politics {
   ideo: IdeologyState;
 }
 
-export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree' | 'era' | 'regime' | 'coupFailed' | 'junta' | 'wave' | 'veto' | 'ideology' | 'ban' | 'skill' | 'pact' | 'sanction' | 'rival' | 'covert';
+export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree' | 'era' | 'regime' | 'coupFailed' | 'junta' | 'wave' | 'veto' | 'ideology' | 'ban' | 'skill' | 'pact' | 'sanction' | 'rival' | 'covert'
+  | 'war' | 'peace' | 'annexed' | 'secession' | 'externalRemoval';
 /** Era de Perez do país (B2): 0 orgânica, 1 mecanização, 2 vapor e ferrovias. */
 export type Era = 0 | 1 | 2;
 export type PactKind = 'ally' | 'fta';
@@ -136,7 +140,45 @@ export interface GameEvent {
   ended?: boolean; // o pacto, a sanção ou a rivalidade acabou
   ok?: boolean; // operação secreta bem-sucedida; false num pacto = o outro país recusou
   exposed?: boolean; // operação secreta descoberta
+  warKind?: WarKind;
+  allied?: boolean; // entrou numa guerra em curso para honrar uma aliança
+  provs?: number; // províncias que mudaram de dono
+  rep?: number; // indenização total, % do PIB de quem paga
 }
+
+/** Doutrina militar (doc 9 A5). A nuclear entra na Fase 6. */
+export type WarDoctrine = 'PROF' | 'LEVEE' | 'TOTAL';
+export type WarFinance = 'bonds' | 'tax' | 'fiat';
+/** Forças de um país. docs/pesquisa/equacoes/guerra-a5.md. */
+export interface MilState {
+  doctrine: WarDoctrine;
+  conscription: boolean;
+  finance: WarFinance;
+  mob: number; // fração da população em armas pela guerra, 0–0,14; em paz vale o exército do orçamento
+  ww: number; // cansaço de guerra WW, 0–1
+  warDmg: number; // produção destruída no palco de combate, 0–0,32
+  defeatUntil: number; // tickIndex do fim da janela pós-derrota (Chiozza–Goemans); −1 = nenhuma
+  ws: number | null; // placar da pior guerra visto pelo país, −100 a 100; null = fora de guerra. Sai de World.war (syncWarState)
+}
+
+/** As duas primeiras nascem na 5b; as outras são das colônias (5c). */
+export type WarKind = 'conquest' | 'openPorts' | 'colonial' | 'independence' | 'coalition';
+export type PeaceDemand = 'white' | 'openPorts' | 'moderate' | 'changeRegime' | 'harsh' | 'annex';
+export interface War {
+  id: number;
+  kind: WarKind;
+  started: number; // tickIndex
+  attackers: number[]; // o primeiro lidera
+  defenders: number[];
+  score: number; // WS, −100 a 100; positivo = vantagem de quem atacou
+  occupied: number[]; // províncias ocupadas, todas do lado que está perdendo
+  casualties: Record<number, number>; // mortos por país, milhões
+  theater: number[]; // países com combate no próprio território
+  called: number[]; // aliados que ainda não responderam ao chamado (só o jogador demora)
+}
+export interface Truce { a: number; b: number; until: number } // a < b
+export interface Reparation { from: number; to: number; annualUsd: number; until: number } // milhões de US$ por ano
+export interface WarState { nextId: number; active: War[]; truces: Truce[]; reparations: Reparation[] }
 
 /** Vetor contínuo de 9 eixos (doc 2, Tabela B3.1), todos 0–1. */
 export interface Axes { pol: number; lib: number; leg: number; pers: number; mil: number; part: number; cler: number; olig: number; her: number }
@@ -170,6 +212,7 @@ export interface Society {
   crime0: number; // o de partida (neutro na PTF e na e0)
   cc: number; // clivagens cruzadas, 0–1
   civilWarUntil: number; // tickIndex do fim da guerra civil; −1 = em paz
+  civilWarSince: number; // tickIndex em que ela começou; só vale com civilWarUntil >= 0
   migRate: number; // taxa líquida anual de migração internacional
   brainDrain: number; // perda líquida de qualificados, 0–1
 }
@@ -243,7 +286,7 @@ export interface Econ {
 /** Tesouro (A1 + B1). Valores em % do PIB por ano. */
 export interface Fiscal {
   revenue: Record<Tax, number>;
-  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number; plan: number; propaganda: number };
+  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number; plan: number; propaganda: number; campaign: number; reparations: number }; // war: a civil; campaign: contra outro Estado; reparations: + paga, − recebe
   coupon: number; // juro médio da dívida existente
   rSov: number; // juro marginal (B1)
   lAdm: number; // legibilidade administrativa (A1)
@@ -270,7 +313,8 @@ export interface Policy {
 
 /** Atributos de partida da Tabela B5.1 (doc 9). */
 export interface Country {
-  id: number;
+  id: number; // índice em World.countries; nunca muda nem é reaproveitado
+  alive: boolean; // false = Estado extinto: sem província, sem povo e sem política
   name: string;
   archetype: Archetype;
   capital: number;
@@ -301,6 +345,7 @@ export interface Country {
   classes: { pi: number[]; z: number[] }; // C1–C4 (A3) e limiares z1–z3
   policy: Policy;
   pol: Politics | null;
+  mil: MilState;
 }
 
 export interface Global {
@@ -319,6 +364,7 @@ export interface World {
   countries: Country[];
   provinces: Province[];
   dip: DiplomacyState;
+  war: WarState;
 }
 
 export interface GameState {
@@ -335,6 +381,7 @@ export interface GameState {
   // Só do país do jogador (explain.ts)
   history: number[][]; // linhas [tick, ...SERIES]: mensais nos últimos 120 meses, só janeiros antes disso
   quarters: Country[]; // cópias do país nos últimos 5 fechamentos trimestrais, da mais antiga à atual
+  handover: { lostName: string; annexerId: number } | null; // o país do jogador foi anexado e ele ainda não escolheu outro
 }
 
 /** Geometria fixa do mapa. Recalculada pela semente; não vai para o save. */

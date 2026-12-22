@@ -51,6 +51,8 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
   marketReform: { label: 'Transição de mercado', delay: 12 },
   closePorts: { label: 'Fechar os portos', delay: 6 },
   openPorts: { label: 'Abrir os portos', delay: 6 },
+  conscription: { label: 'Decretar a conscrição', delay: 0 },
+  endConscription: { label: 'Encerrar a conscrição', delay: 0 },
 };
 
 /** Decretos que mudam o próprio regime. */
@@ -59,13 +61,15 @@ export const REGIME_DECREES: DecreeId[] = ['grantConstitution', 'expandSuffrage'
 export const LAPSING: DecreeId[] = [...REGIME_DECREES, 'centralPlanning', 'marketReform', 'closePorts'];
 /** Decretos da aba Mundo. */
 export const WORLD_DECREES: DecreeId[] = ['closePorts', 'openPorts'];
+/** Decretos do painel de guerras. */
+export const WAR_DECREES: DecreeId[] = ['conscription', 'endConscription'];
 /** Decretos da aba Política; os outros ficam no Tesouro. */
 export const POLITICAL_DECREES: DecreeId[] = [...REGIME_DECREES, 'civilService', 'bigBangReform', 'abolishSerfdom', 'autonomy', 'revokeAutonomy'];
 /** Custo de um decreto quando entra em vigor, em p.p. do PIB somados à dívida (design). */
 export const DECREE_DEBT: Partial<Record<DecreeId, number>> = { abolishTaxFarming: 2, bigBangReform: 2 };
 
 /** Decretos opostos: ordenar um tira o outro da fila e do prazo. */
-export const RIVAL: Partial<Record<DecreeId, DecreeId>> = { promoteEnclosures: 'banEnclosures', banEnclosures: 'promoteEnclosures', adoptGold: 'leaveGold', leaveGold: 'adoptGold', autonomy: 'revokeAutonomy', revokeAutonomy: 'autonomy', closePorts: 'openPorts', openPorts: 'closePorts' };
+export const RIVAL: Partial<Record<DecreeId, DecreeId>> = { promoteEnclosures: 'banEnclosures', banEnclosures: 'promoteEnclosures', adoptGold: 'leaveGold', leaveGold: 'adoptGold', autonomy: 'revokeAutonomy', revokeAutonomy: 'autonomy', closePorts: 'openPorts', openPorts: 'closePorts', conscription: 'endConscription', endConscription: 'conscription' };
 
 /** Choque imediato na lealdade dos grupos quando o decreto vale (B3: "−35 pontos" = −0,35; o resto é design). */
 export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, number>>>> = {
@@ -97,6 +101,8 @@ export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, numb
   marketReform: { GC: 0.15, BUR: -0.2, SIN: -0.15 },
   closePorts: { EA: 0.1, IR: 0.1, GC: -0.15 },
   openPorts: { GC: 0.12, EA: -0.08, IR: -0.08 },
+  conscription: { FA: 0.1, SIN: -0.08, EA: -0.05 },
+  endConscription: { SIN: 0.05, FA: -0.05 },
 };
 
 /** Alíquotas de partida (p.p.) por arquétipo: o gerador escala os impostos até a receita-alvo. Também é o alvo da IA mínima. */

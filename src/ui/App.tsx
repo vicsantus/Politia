@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { GameEvent, Geometry, World } from '../engine/types.ts';
+import type { GameEvent, GameState, Geometry, World } from '../engine/types.ts';
 import type { Clock, FromWorker, PlayerData, SaveMeta, SlotKey, Speed, ToWorker } from '../worker/protocol.ts';
 import { CountryCard } from './CountryCard.tsx';
 import { CrisisCard } from './CrisisCard.tsx';
 import { Diplomacy } from './Diplomacy.tsx';
+import { HandoverCard } from './HandoverCard.tsx';
 import { LENSES, paint, politicalColors, type Lens } from './lenses.ts';
 import { WorldMap } from './Map.tsx';
 import { PlayerPanel, type Tab } from './PlayerPanel.tsx';
@@ -20,6 +21,7 @@ export function App() {
   const [data, setData] = useState<Loaded | null>(null);
   const [playerId, setPlayerId] = useState(-1);
   const [clock, setClock] = useState<Clock | null>(null);
+  const [handover, setHandover] = useState<GameState['handover']>(null);
   const [events, setEvents] = useState<GameEvent[]>([]);
   const [mine, setMine] = useState<PlayerData>({ queue: [], history: [], quarters: [] });
   const [tab, setTab] = useState<Tab>('pais');
@@ -57,12 +59,18 @@ export function App() {
         seen.current = Infinity;
       } else if (m.type === 'snapshot') {
         setClock(m.clock);
+        setHandover(m.handover);
+        // O país do jogador muda na secessão e depois de uma anexação; o selecionado pode ter deixado de existir
+        const moved = m.playerId !== me.current;
+        me.current = m.playerId;
+        setPlayerId(m.playerId);
+        setSelected((k) => (moved ? m.playerId : m.countries[k]?.alive === false ? -1 : k));
         setEvents(m.events);
         setMine({ queue: m.queue, history: m.history, quarters: m.quarters });
         const fresh = m.events.filter((e) => e.t >= seen.current && (e.c === me.current || e.other === me.current || e.first || e.kind === 'wave') && NEWS.includes(e.kind));
         if (fresh.length) setNews(fresh);
         seen.current = m.clock.tickIndex;
-        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries, global: m.global, dip: m.dip, provinces: m.provinces ?? d.world.provinces } });
+        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries, global: m.global, dip: m.dip, war: m.war, provinces: m.provinces ?? d.world.provinces } });
       }
       else if (m.type === 'saves') setSaves(m.saves);
       else setError(m.message);
@@ -81,8 +89,8 @@ export function App() {
   }, [news]);
 
   const inGame = playerId >= 0;
-  const player = inGame ? data?.world.countries[playerId] : undefined;
-  const crisis = player?.pol?.crisis ?? null;
+  const mineNow = inGame ? data?.world.countries[playerId] : undefined, player = mineNow?.alive ? mineNow : undefined; // anexado: só o card da escolha
+  const crisis = player?.pol?.crisis ?? null, waiting = !!crisis || !!handover;
   const foreign = selected >= 0 && selected !== playerId; // tocar no mar (−1) volta ao painel do jogador
 
   // Atalhos: espaço pausa/continua; 1–4 escolhem a velocidade
@@ -92,12 +100,12 @@ export function App() {
       if ((e.target as HTMLElement).closest('input, textarea, select')) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        if (!crisis) send({ type: clock?.running ? 'pause' : 'play' });
+        if (!waiting) send({ type: clock?.running ? 'pause' : 'play' });
       } else if (/^[1-4]$/.test(e.key)) send({ type: 'speed', speed: SPEEDS[Number(e.key) - 1] });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [inGame, clock?.running, crisis]);
+  }, [inGame, clock?.running, waiting]);
 
   const legend = useMemo(
     () => (data ? paint(lens, data.world, politicalColors(data.world, data.geometry), data.seed, 1771).legend : []),
@@ -116,7 +124,7 @@ export function App() {
         {inGame && clock && (
           <>
             <span className="date" aria-live="polite">{fmtDate(clock.year, clock.month)}</span>
-            <button className="primary" disabled={!!crisis} onClick={() => send({ type: clock.running ? 'pause' : 'play' })} aria-label={clock.running ? 'Pausar' : 'Continuar'}>
+            <button className="primary" disabled={waiting} onClick={() => send({ type: clock.running ? 'pause' : 'play' })} aria-label={clock.running ? 'Pausar' : 'Continuar'}>
               {clock.running ? '❚❚' : '▶'}
             </button>
             <div className="speeds" role="group" aria-label="Velocidade">
@@ -246,9 +254,9 @@ export function App() {
             <Diplomacy view={{ seed: data.seed, world: data.world, clock, c: player, data: mine }} other={data.world.countries[selected]} onOrder={(body) => send({ type: 'command', body })} />
           )}
           {data && foreign && <CountryCard world={data.world} id={selected} seed={data.seed} year={clock?.year ?? 1771} />}
-          {inGame && data && foreign && (
+          {player && foreign && (
             <button className="wide" onClick={() => setSelected(playerId)}>
-              Voltar para {data.world.countries[playerId].name}
+              Voltar para {player.name}
             </button>
           )}
         </aside>
@@ -262,6 +270,7 @@ export function App() {
           onChoose={(option) => send({ type: 'command', body: { kind: 'crisisChoice', option } })}
         />
       )}
+      {handover && data && <HandoverCard world={data.world} handover={handover} onChoose={(countryId) => send({ type: 'command', body: { kind: 'chooseCountry', countryId } })} />}
     </div>
   );
 }

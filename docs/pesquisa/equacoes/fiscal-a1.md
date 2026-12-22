@@ -93,12 +93,12 @@ O calote de um soberano raciona o crédito por **10 anos** (meio da faixa de 8�
 
 Sem isso, impérios continentais e reinos agrários caíam numa armadilha: terra travada em 5% sem cadastro, excise travada, exército no piso e $r_{\text{sov}}$ de ~12,5% depois do calote. O déficit era só de juros, a dívida virava bola de neve e a crise fiscal da Coroa reabria a cada fim de cooldown (3,5 por soberano em 50 anos; um país chegava a 30).
 
-- shortcut: colônias e fronteiras seguem com o calote automático, sem racionamento, até decidirem (Fase 5).
+- shortcut: colônias e fronteiras seguem com o calote automático, sem racionamento, até decidirem (Fase 5c).
 - shortcut: sob racionamento, cadastro e subsídio do pão entregam 100% do efeito, e a BUR não sente os atrasos além do termo de 2 anos pós-calote. Validado na 2c: não é exploit. Um jogador com cadastro e pão sempre no máximo, dando calote sempre que pode, tem 9,7 crises fiscais em 50 anos (a IA tem 1,5) e sofre a 1789 em 20% das partidas.
 
 ### Caixa do Tesouro (3c, design)
 
-O superávit abate a dívida e depois enche o caixa, até 20% do PIB. O que passa disso no fechamento volta ao setor privado. O déficit, e a dívida que uma crise cria, gastam o caixa antes de virar dívida (`adjustDebt`). Colônias e fronteiras não têm caixa. Em 1870, a mediana dos soberanos está com o caixa cheio: sem guerra até a Fase 5, falta onde gastar.
+O superávit abate a dívida e depois enche o caixa, até 20% do PIB. O que passa disso no fechamento volta ao setor privado. O déficit, e a dívida que uma crise cria, gastam o caixa antes de virar dívida (`adjustDebt`). Colônias e fronteiras não têm caixa. Na 3c, a mediana dos soberanos chegava a 1870 com o caixa cheio, porque não havia guerra onde gastá-lo.
 
 ### Contrabando (2c, design)
 
@@ -108,7 +108,7 @@ $$\text{Base}_{\text{alf}} = \text{open}\cdot(1 + 0{,}5\,Merc)\cdot\frac{1 - \ta
 
 - Em $\tau_0$ o fator é 1, então o gerador e os saves antigos não mudam.
 - A receita máxima fica em $\tau = 40\%$, o teto da alavanca.
-- Origem: o doc 9 (B1) cita retaliação e insumos mais caros como efeito de 2ª ordem das tarifas, sem número. A retaliação entra com a diplomacia da Fase 5.
+- Origem: o doc 9 (B1) cita retaliação e insumos mais caros como efeito de 2ª ordem das tarifas, sem número. A retaliação veio com a diplomacia da 5a.
 
 | Força (sim, 50 sementes) | Crise fiscal | 1789 | Jogador a 40%: receita / crise fiscal |
 |---|---|---|---|

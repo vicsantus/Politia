@@ -4,7 +4,7 @@ Doc 4 (gravidade image4, CINC image13, ameaça image14, sanções, contágio, op
 
 Código em `src/engine/systems/`: `geo.ts` (topologia), `trade.ts` (gravidade), `diplomacy.ts` (relações) e `migration.ts`. As crises estão em `crises-era0.md` e as decisões da IA em `docs/specs/ia-completa.md`.
 
-Guerra, conquista e Estado sucessor são da 5b. Independência das colônias e hegemonia formal são da 5c.
+Guerra, conquista e Estado sucessor vieram na 5b: `guerra-a5.md`. Independência das colônias e hegemonia formal são da 5c.
 
 ## Topologia
 
@@ -12,7 +12,7 @@ Sai das províncias e não vai para o save. Fica em cache até `global.borderVer
 
 - Litoral, vizinhos terrestres e continentes de cada país.
 - Distância entre os centros: 1 = 250 unidades do mapa, com piso de 0,45 entre vizinhos e 0,7 entre os demais. Entre continentes, × 0,95 se os dois têm litoral e × 1,5 se não (design).
-- **País sem litoral** paga um custo de trânsito: 0,75 sem nenhum vizinho costeiro livre, 0,45 com um e 0,22 com dois ou mais, os dois últimos × $(1 - 0{,}5\,IQ)$. Vizinho rival, ou com sanção em qualquer sentido, não conta como livre.
+- **País sem litoral** paga um custo de trânsito: 0,75 sem nenhum vizinho costeiro livre, 0,45 com um e 0,22 com dois ou mais, os dois últimos × $(1 - 0{,}5\,IQ)$. Vizinho rival, inimigo de guerra ou com sanção em qualquer sentido não conta como livre.
 
 ## Comércio bilateral (image4)
 
@@ -46,7 +46,7 @@ Ele multiplica a abertura na alfândega (`state.ts`) e no comércio mundial (`sf
 
 ## Poder e ameaça
 
-- **CINC (image13):** média das fatias mundiais de população, população urbana, indústria (mais 0,3 da manufatura), exército e PIB. Soma 1 entre os soberanos.
+- **CINC (image13):** média das fatias mundiais de população, população urbana, indústria (mais 0,3 da manufatura), gasto militar, PIB e, desde a 5b, efetivo em armas. Soma 1 entre os soberanos.
 - **Ameaça de $j$ sentida por $i$ (Walt, image14):** $T = 0{,}28\,P + 0{,}32\,V + 0{,}18\,F + 0{,}22\,I$, de 0 a 1.
   - Poder $P = \ln(1 + CINC_j/CINC_i)/\ln 8$.
   - Proximidade $V$: 1 com fronteira, 0,38 no mesmo continente, 0,12 fora dele.
@@ -73,11 +73,11 @@ Uma só trava (`canDip`) serve ao motor, à IA e à tela, e uma só função (`a
 
 Uma operação exposta contra um Estado já frágil (minoria ≥ 15%, clivagens cruzadas < 0,40 e Ψ > 0,60) abre guerra civil em 15% dos casos.
 
-**O jogador só assina o que ele mesmo propõe.** Nenhuma proposta da IA chega a ele: na 5b, uma aliança que ele não escolheu o arrastaria para uma guerra.
+**O jogador só assina o que ele mesmo propõe.** Nenhuma proposta de pacto da IA chega a ele: uma aliança que ele não escolheu o arrastaria para uma guerra.
 
 **Propaganda externa** (doc 9 A4: 0,2% a 0,6% do PIB). Multiplica por até 2,5 o peso do país na difusão das ideias (`ideologias-a4.md`), aumenta um pouco o comércio e irrita as autocracias vizinhas de ideologia distante (≥ 0,20): até +0,03 de hostilidade por ano.
 
-**Guerra ao lado** (doc 4 §5): −0,7 p.p. de PTF por ano por vizinho em guerra civil, até −1,8 p.p.
+**Guerra ao lado** (doc 4 §5): −0,7 p.p. de PTF por ano por vizinho em guerra civil. Desde a 5b, −1,1 p.p. por vizinho invadido, até −2,2 p.p. somados.
 
 **Contágio bancário** (doc 4 §5): crise bancária ou parada súbita em $j$ soma ao estresse de quem depende dele em 10% do PIB ou mais:
 
@@ -93,7 +93,7 @@ $$m_i = e\,\Big[0{,}00015 + \frac{0{,}0036\,y^{1{,}5}}{1 + y^{2{,}5}} + 0{,}0015
 
 - É a corcova de Clemens: quem é muito pobre não paga a passagem, e quem é rico não precisa ir. $e$ = 0,10 / 0,35 / 0,75 pela era do mundo, porque o vapor barateia a travessia (design).
 - **Destino:** peso $pop^{0{,}72} \cdot terra \cdot razão^{0{,}76} \cdot laços / d$, e zero se a renda de lá não passa da daqui em 12%. O expoente 0,76 é de Ortega e Peri. A diáspora multiplica por $1 + 2\,D^{0{,}6}$, e a sanção corta à metade.
-- **Refugiados:** fome a partir de 3,2% de mortalidade, ou guerra civil, mandam até 1,5% da população para os vizinhos de fronteira.
+- **Refugiados:** fome a partir de 3,2% de mortalidade, guerra civil ou invasão mandam até 1,5% da população para os vizinhos de fronteira.
 - **Teto do destino por ano:** 2,5% da população nas colônias de povoamento, 1,5% nos países da Era 1 em diante, 0,8% nos demais (design).
 - Migram crianças (10%), 15 a 24 anos (40%) e 25 a 44 (50%). **População e alfabetizados do mundo se conservam.**
 - **Fuga de cérebros** (Beine, Docquier e Rapoport): perda líquida de qualificados, em média móvel, com peso dobrado em país pequeno. Acima de 0,20 tira conhecimento útil; quem recebe ganha um pouco.

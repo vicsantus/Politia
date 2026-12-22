@@ -11,7 +11,8 @@ import { COALITION, target, weigh } from './systems/groups.ts';
 import { initIdeology } from './systems/ideology.ts';
 import { traits } from './systems/leaders.ts';
 import { initCulture } from './systems/society.ts';
-import { fillHistory, initInstitutions } from './systems/state.ts';
+import { emptyMil, fillHistory, inCivilWar, initInstitutions } from './systems/state.ts';
+import { emptyWar } from './systems/war.ts';
 import { SCHEMA_VERSION, type Country, type GameState, type World } from './types.ts';
 import { trading } from './systems/trade.ts';
 import { sovereign, type Ctx } from './unlock.ts';
@@ -105,6 +106,22 @@ function addDiplomacy(s: Ctx) {
     if (!c.sfc || c.sfc.access !== undefined) continue;
     if (trading(c) && !sovereign(c)) initSfc(s, c);
     else Object.assign(c.sfc, { remit: 0, access: 1 });
+  }
+}
+
+/**
+ * Guerra e Estados que morrem (5b): todos vivos e em paz. Roda antes das outras etapas, que já perguntam quem está vivo. Numa guerra civil em
+ * curso, o começo é o mês da carga: sem isso ela poderia rachar o país no primeiro tick. Pode rodar mais de uma vez.
+ */
+function addWar(s: any) {
+  s.world.war ??= emptyWar();
+  s.handover ??= null;
+  for (const c of s.world.countries as Country[]) {
+    c.alive ??= true;
+    c.mil ??= emptyMil();
+    c.fiscal.spending.campaign ??= 0;
+    c.fiscal.spending.reparations ??= 0;
+    if (c.soc) c.soc.civilWarSince ??= inCivilWar(c) ? s.tickIndex : -1;
   }
 }
 
@@ -208,10 +225,16 @@ const migrations: Record<number, (s: any) => any> = {
     for (const c of s.world.countries as Country[]) if (c.pol) c.pol.cooldown.tradeWar = c.pol.cooldown.refugeeWave = s.tickIndex + 12;
     return { ...s, schemaVersion: 12, quarters: [] };
   },
+  // v12 → v13: mesmas séries; addWar já rodou, e as crises de guerra ganham a carência do começo da partida
+  12: (s) => {
+    for (const c of s.world.countries as Country[]) if (c.pol) c.pol.cooldown.rearCollapse = c.pol.cooldown.warDebtSpiral = s.tickIndex + 12;
+    return { ...s, schemaVersion: 13, quarters: [] };
+  },
 };
 
 export function migrate(raw: any): GameState {
   let s = raw;
+  if (s?.schemaVersion >= 3 && s.schemaVersion < 13) addWar(s);
   while (s?.schemaVersion < SCHEMA_VERSION) {
     const m = migrations[s.schemaVersion];
     if (!m) throw new Error(`Save sem migração a partir da versão ${s.schemaVersion}`);

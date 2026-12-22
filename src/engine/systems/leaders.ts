@@ -5,27 +5,28 @@ import { normal, range, type Rng } from '../rng.ts';
 import type { Country, EventKind, GameState, Leader } from '../types.ts';
 import { isDemocracy } from '../unlock.ts';
 import { openCrisis } from './crises.ts';
+import { warsOf } from './war.ts';
 import { FA_CRIT, shock } from './groups.ts';
 import { pickIdeology, pulseRevolution, type Rise } from './ideology.ts';
 import { psiShock } from './psi.ts';
 import { igniteWave, localRng, syncRegime } from './regime.ts';
 import { skillMods } from './skills.ts';
 import { affPol } from './society.ts';
-import { atWar } from './state.ts';
+import { inAnyWar, inCivilWar, inWar, startCivilWar } from './state.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 
 /** Linhas da Tabela A6.1 (taxas anuais de saída). A morte natural vem do Gompertz, não da tabela. */
 export type Row = 'primo' | 'eletiva' | 'republica' | 'personal' | 'demParl' | 'demPres' | 'partido' | 'junta';
-export const A61: Record<Row, { reg: number; coup: number; rev: number; ass: number }> = {
-  primo: { reg: 0.005, coup: 0.008, rev: 0.002, ass: 0.002 },
-  eletiva: { reg: 0.005, coup: 0.038, rev: 0.004, ass: 0.006 },
-  republica: { reg: 0.14, coup: 0.02, rev: 0.006, ass: 0.003 },
-  personal: { reg: 0.01, coup: 0.032, rev: 0.016, ass: 0.011 },
-  demParl: { reg: 0.22, coup: 0.002, rev: 0.001, ass: 0.001 },
-  demPres: { reg: 0.175, coup: 0.008, rev: 0.002, ass: 0.002 },
-  partido: { reg: 0.055, coup: 0.018, rev: 0.004, ass: 0.002 },
-  junta: { reg: 0, coup: 0.11, rev: 0.015, ass: 0.004 }, // a saída regular é a crise `juntaExit`
+export const A61: Record<Row, { reg: number; coup: number; rev: number; ass: number; ext: number }> = {
+  primo: { reg: 0.005, coup: 0.008, rev: 0.002, ass: 0.002, ext: 0.003 },
+  eletiva: { reg: 0.005, coup: 0.038, rev: 0.004, ass: 0.006, ext: 0.008 },
+  republica: { reg: 0.14, coup: 0.02, rev: 0.006, ass: 0.003, ext: 0.003 },
+  personal: { reg: 0.01, coup: 0.032, rev: 0.016, ass: 0.011, ext: 0.006 },
+  demParl: { reg: 0.22, coup: 0.002, rev: 0.001, ass: 0.001, ext: 0.001 },
+  demPres: { reg: 0.175, coup: 0.008, rev: 0.002, ass: 0.002, ext: 0.001 },
+  partido: { reg: 0.055, coup: 0.018, rev: 0.004, ass: 0.002, ext: 0.002 },
+  junta: { reg: 0, coup: 0.11, rev: 0.015, ass: 0.004, ext: 0.004 }, // a saída regular é a crise `juntaExit`
 };
 const ROW: Record<string, Row> = {
   'Monarquia Eletiva': 'eletiva',
@@ -119,12 +120,18 @@ export function isPopulist(c: Country): boolean {
   return L.tPers > 0.65 && L.tChar > 0.45 && affPol(c) > 0.42 && (isDemocracy(c) || c.regime === 'Autocracia Eleitoral');
 }
 
-type Exit = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination';
+type Exit = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'externalRemoval';
+/**
+ * Nos 3 anos depois de uma derrota (Chiozza e Goemans; Debs e Goemans): o autocrata cai 4 vezes mais por golpe ou revolta (doc: 3,5 a 5), e o
+ * eleito só perde mais eleições.
+ */
+const LOST_WAR = 4, LOST_VOTE = 1.5;
 
 /** Taxas mensais de saída (riscos concorrentes, image138) com os multiplicadores de design. */
 export function hazards(c: Country, t: number): Record<Exit, number> {
   const p = c.pol!, L = p.leader, a = c.axes, id = rowOf(c.regime), row = A61[id];
   const fa = p.groups.FA.loy, mon = monarchy(c), pop = isPopulist(c), since = p.lastCoup < 0 ? -1 : t - p.lastCoup;
+  const lost = c.mil.defeatUntil >= 0, beaten = lost && !isDemocracy(c) ? LOST_WAR : 1;
   const base = id === 'demPres' && c.gdpPerCap > RICH_DEM ? 0.002 : row.coup;
   const coup =
     (base / COUP_OK) *
@@ -133,7 +140,8 @@ export function hazards(c: Country, t: number): Record<Exit, number> {
     (pop ? 1.8 : 1) *
     (hereditary(c) && L.heir === 1 ? 5 : 1) *
     (t < p.vacuumUntil ? 3 : 1) *
-    (atWar(c) ? 1.5 : 1) *
+    (inAnyWar(c) ? 1.5 : 1) *
+    beaten *
     (1 + (4 * Math.max(0, FA_CRIT - fa)) / FA_CRIT) *
     Math.max(0.25, 1 + skillMods(c).coup);
   // Armadilha do golpe: um golpe chama outro por 5 anos. A junta já tem a sua taxa na tabela
@@ -142,11 +150,11 @@ export function hazards(c: Country, t: number): Record<Exit, number> {
     (isDemocracy(c) ? clip(1.42 - 1.2 * a.pers, 0.45) : 1); // quem concentra o poder acima de 0,35 demora mais a sair pelo voto
   return {
     death: hNat(L.age, L.health, c.demo.e0),
-    abdication: monthly(reg),
+    abdication: monthly(reg * (lost && isDemocracy(c) ? LOST_VOTE : 1)),
     coup: monthly(Math.min(0.3, coup + trap)),
-    revolt: monthly(row.rev * (pop ? 1.5 : 1) * (1 + (4 * Math.max(0, p.psi.v - 0.5)) / 0.5)),
+    revolt: monthly(row.rev * beaten * (pop ? 1.5 : 1) * (1 + (4 * Math.max(0, p.psi.v - 0.5)) / 0.5)),
     assassination: monthly(row.ass * (0.5 + 2.2 * a.pers ** 2) * (pop ? 1.3 : 1)),
-    // shortcut: remoção externa = 0 até a guerra da Fase 5
+    externalRemoval: inWar(c) ? monthly(row.ext * (c.mil.ws! < -25 ? 2.5 : 1)) : 0,
   };
 }
 
@@ -176,9 +184,9 @@ function coupFailed(s: GameState, c: Country, r: Rng) {
   personalize(c, 0.1);
   shock(c, { FA: 0.05, BUR: -0.05 });
   c.soc.trustGen = Math.max(0.05, c.soc.trustGen - 0.04);
-  if (c.axes.mil > 0.5 && c.pol!.groups.FA.loy < 0.3 && !atWar(c) && r.next() < 0.25) c.soc.civilWarUntil = t + 24;
+  if (c.axes.mil > 0.5 && c.pol!.groups.FA.loy < 0.3 && !inCivilWar(c) && r.next() < 0.25) startCivilWar(c, t, 24);
   logEvent(s, { t, c: c.id, kind: 'coupFailed', leader: c.pol!.leader.name });
-  if (c.id === s.playerId) openCrisis(s, c, 'militaryCoup', { failed: 1, war: +atWar(c) }, r);
+  if (c.id === s.playerId) openCrisis(s, c, 'militaryCoup', { failed: 1, war: +inCivilWar(c) }, r);
 }
 
 /** O golpe deu certo. Numa dinastia muda só o governante; fora dela, com exército politizado ou voto, os generais governam. Devolve se há junta. */
@@ -218,17 +226,35 @@ function oneParty(s: GameState, c: Country) {
   syncRegime(s, c);
 }
 
+/** Outro Estado derruba o governante e põe alguém da sua corrente, se ela já existir no país (A6.1, remoção externa). */
+export function removeExternalLeader(s: GameState, c: Country, by: Country, r: Rng) {
+  const p = c.pol!, a = c.axes, old = p.leader, creed = by.pol!.leader.ideology;
+  p.leader = newLeader(r, range(r, 35, 60), c, s.tickIndex);
+  if (p.ideo.share[creed] >= 0.05) {
+    p.leader.ideology = creed;
+    p.ideo.banned = p.ideo.banned.filter((m) => m !== creed);
+    if (!p.ideo.active.includes(creed)) p.ideo.active = [...p.ideo.active, creed];
+  }
+  if (isDemocracy(by)) (a.lib = clip(a.lib + 0.08)), (a.pers = clip(a.pers - 0.15));
+  syncRegime(s, c);
+  logEvent(s, { t: s.tickIndex, c: c.id, other: by.id, kind: 'externalRemoval', leader: p.leader.name, old: old.name, reign: s.tickIndex - old.since });
+}
+
 /** Mensal: envelhece, sorteia a saída e resolve a sucessão. */
 export function monthLeader(s: GameState, c: Country, r: Rng) {
   const p = c.pol!, t = s.tickIndex;
   p.leader.age += 1 / 12;
   const h = hazards(c, t);
-  const total = h.death + h.abdication + h.coup + h.revolt + h.assassination;
+  const total = h.death + h.abdication + h.coup + h.revolt + h.assassination + h.externalRemoval;
   if (r.next() >= total) return;
   let u = r.next() * total, exit: Exit = 'death';
-  for (const k of ['death', 'abdication', 'coup', 'revolt', 'assassination'] as Exit[]) {
+  for (const k of ['externalRemoval', 'death', 'abdication', 'coup', 'revolt', 'assassination'] as Exit[]) {
     exit = k;
     if ((u -= h[k]) < 0) break;
+  }
+  if (exit === 'externalRemoval') {
+    const war = warsOf(s.world, c.id)[0];
+    return removeExternalLeader(s, c, s.world.countries[(war.attackers.includes(c.id) ? war.defenders : war.attackers)[0]], r);
   }
   const old = p.leader, autocracy = !isDemocracy(c), mon = monarchy(c), dispute = mon ? pDispute(c) : 1;
   let vacuum = false, kind: EventKind = exit === 'abdication' && !mon ? 'rotation' : exit;

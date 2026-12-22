@@ -16,7 +16,7 @@ import { quarterFiscal, revenueOf, spending } from '../src/engine/systems/state.
 import { step } from '../src/engine/tick.ts';
 import type { Country, GameState } from '../src/engine/types.ts';
 import { paint } from '../src/ui/lenses.ts';
-import { stripSociety } from './helpers.ts';
+import { keepPeace, stripSociety } from './helpers.ts';
 
 afterEach(() => (eventHook.on = undefined));
 
@@ -145,7 +145,7 @@ describe('cidades (Harris–Todaro)', () => {
     for (let m = 0; m < 1200; m++) {
       step(s, []);
       if (m % 50) continue;
-      for (const c of s.world.countries) {
+      for (const c of s.world.countries.filter((c) => c.alive)) {
         expect(sum(own(s, c).map((p) => p.pop)) / c.pop, c.name).toBeCloseTo(1, 6);
         expect(sum(c.soc.ages) / c.pop, c.name).toBeCloseTo(1, 9);
       }
@@ -313,12 +313,12 @@ describe('lentes da sociedade', () => {
 
 describe('saves (v7)', () => {
   it('v6 com indústria: mesma economia, cidades paradas, GER e carência; segue sem NaN', () => {
-    const s = newGame1771(14);
+    const s = keepPeace(newGame1771(14));
     s.playerId = find(s, (c) => c.soc.minority > 0.1).id;
     run(s, 720);
     const old: any = { ...stripSociety(JSON.parse(serialize(s))), schemaVersion: 6 }, v6 = structuredClone(old);
     const m = migrate(v6);
-    expect(m.schemaVersion).toBe(12);
+    expect(m.schemaVersion).toBe(13);
     expect(m.world.countries.some((c) => c.econ.theta > 0.1)).toBe(true);
     m.world.countries.forEach((c, i) => {
       const o = old.world.countries[i];

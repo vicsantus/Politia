@@ -16,7 +16,7 @@ export const D1_BANDS: Record<number, Record<Indicator, Band>> = {
   1870: { gdp: [1350, 2400], spread: [3.8, 8.5], urban: [11, 22], literacy: [13, 28], tfr: [4.4, 5.8], e0: [29, 40], democracy: [8, 30], colonial: [35, 72], centralBank: [15, 40], tax: [9, 19] },
 };
 
-/** Isenção transitória de 1850 e 1870 (docs/specs/adiado.md): nada cria colônias até a Fase 5. */
+/** Isenção transitória de 1850 e 1870 (docs/specs/adiado.md): nada cria colônias até a Fase 5c. */
 const EXEMPT: Indicator[] = ['colonial'];
 
 /**
@@ -39,7 +39,7 @@ function sliceMean(rows: { pop: number; y: number }[], frac: number): number {
 }
 
 export function indicators(w: World): Record<Indicator, number> {
-  const C = w.countries;
+  const C = w.countries.filter((c) => c.alive);
   const pop = C.reduce((s, c) => s + c.pop, 0);
   const wavg = (f: (c: (typeof C)[number]) => number) => C.reduce((s, c) => s + c.pop * f(c), 0) / pop;
   const byY = C.map((c) => ({ pop: c.pop, y: c.gdpPerCap })).sort((a, b) => a.y - b.y);
@@ -54,7 +54,7 @@ export function indicators(w: World): Record<Indicator, number> {
     tfr: wavg((c) => c.demo.tfr),
     e0: wavg((c) => c.demo.e0),
     democracy: (100 * sov.filter(isDemocracy).length) / sov.length,
-    colonial: (100 * land.filter((p) => C[p.owner].archetype === 'colonia').length) / land.length,
+    colonial: (100 * land.filter((p) => w.countries[p.owner].archetype === 'colonia').length) / land.length,
     centralBank: (100 * sov.filter((c) => c.centralBank).length) / sov.length,
     tax: adv.reduce((s, c) => s + treasury(c), 0) / adv.length,
   };

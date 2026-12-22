@@ -1,11 +1,11 @@
-# Mini-spec — IA completa: diplomacia (Fase 5a)
+# Mini-spec — IA completa: diplomacia (Fase 5a) e guerra (Fase 5b)
 
-Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas: `docs/pesquisa/equacoes/geopolitica-doc4.md`. Código: `src/engine/systems/ai.ts`. Guerra e paz entram na 5b; colônias, na 5c. As chances são design.
+Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas: `docs/pesquisa/equacoes/geopolitica-doc4.md`. Código: `src/engine/systems/ai.ts`. Guerra e paz: `docs/pesquisa/equacoes/guerra-a5.md`. Colônias entram na 5c. As chances são design.
 
 ## Princípios
 
 - Usa `canDip`, `accepts` e `doDip`, as mesmas funções do jogador. Nenhum atalho exclusivo.
-- **Nunca propõe aliança nem acordo ao jogador.** Pode romper, rivalizar, sancionar e agir em segredo contra ele.
+- **Nunca propõe aliança nem acordo ao jogador.** Pode romper, rivalizar, sancionar, agir em segredo e declarar guerra contra ele. Ofertas de paz chegam a ele por card.
 - Decide uma vez por ano, em janeiro, em ordem de `id` e com o `rng` do estado.
 
 ## Regras
@@ -28,6 +28,20 @@ Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas:
     - As 5 maiores potências sancionam um rival de outra ideologia (distância ≥ 0,15, chance de 5%) e, com $C_{\text{est}}$ ≥ 0,45 e serviço < 20%, agem em segredo contra o rival mais ameaçador (2,5%).
     - Levanta a sanção depois de 8 anos se a rivalidade acabou, ou com 15% de chance por ano.
 
+17. **Exército e financiamento da guerra.**
+    - Corrida armamentista (Collier e Hoeffler, doc 4 §3): soma ao alvo do exército 0,65 do que o vizinho mais armado gasta acima do alvo dele, se for rival ou ameaçar em 0,55 ou mais, e 1 p.p. depois de uma derrota. Só com serviço < 15% da receita e superávit > 1% do PIB. Sem essa folga, ela dobrava as crises da Coroa.
+    - Financia com títulos. Passa a imposto de guerra com dívida ≥ 90% do PIB ou juros ≥ 10% da receita de paz, se a lealdade do GC for de 0,40 ou mais; só o larga abaixo de 0,30. Passa a emissão com crédito racionado ou dívida > 130%. Revê na declaração e a cada trimestre.
+    - Decreta a conscrição se está perdendo e ela destrava. Encerra em paz, com chance de 30% por ano, passada a janela de derrota.
+    - O orçamento anual (regras 1 a 11) olha a receita e o gasto de paz: a IA não sobe imposto comum para cobrir a guerra.
+
+18. **Guerra e paz.**
+    - Só procura guerra sem nenhuma em curso, com serviço < 15%, crédito, cansaço < 0,25 e Ψ < 0,62, e com menos de 4 guerras no mundo.
+    - Chance de 6% por ano: × 0,4 na Era 2; × 1,25 com líder de experiência militar > 0,5; × 0,7 com autocrata de formação ocidental; × 1,35 na linha-dura; × 0,65 na família aberta; × 1,6 contra portos fechados.
+    - Exige vantagem de 1,25, com os dois mobilizados e 75% da força dos aliados do alvo ao lado dele. Prefere o rival e o mais odiado. Democracias não se atacam.
+    - Honra a aliança defensiva em cerca de 3 de cada 4 chamados. Os termos estão em `guerra-a5.md`.
+    - Pede a paz mais cara que o outro lado aceita. Paz dura e anexação, só o governante de linha-dura ou com experiência militar > 0,6. Troca de governo, só com distância ideológica ≥ 0,20.
+    - No colapso da retaguarda, pede a paz com FA desleal ou placar < −20; se não, a família aberta promete reformas e as outras reprimem.
+
 ## O que falta
 
-Gasto militar pela corrida armamentista (Collier e Hoeffler), decisão de guerra e paz (A5), resposta a colônias (B4) e alinhamento de bloco (C1).
+Resposta a colônias (B4, na 5c) e alinhamento de bloco (C1, Fase 6). A IA não propõe pacto ao jogador (`adiado.md`).

@@ -13,7 +13,7 @@ export function CrisisCard({ world, year, country, onChoose }: { world: World; y
       <section className="card crisis" role="dialog" aria-modal="true" aria-labelledby="crisis-title">
         <p className="muted">{country.name} · {tickDate(crisis.opened)}</p>
         <h2 id="crisis-title">{t.name}</h2>
-        <p>{t.cause(crisis.trigger, world.countries[crisis.trigger.other]?.name ?? '')}</p>
+        <p>{t.cause(crisis.trigger, (id) => world.countries[id]?.name ?? 'outro país')}</p>
         <div className="crisis-options">
           {t.options.map((label, k) => {
             const ok = optionOk({ year, world }, country, crisis.id, k);

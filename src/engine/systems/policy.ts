@@ -12,7 +12,7 @@ import { psiShock } from './psi.ts';
 import { icn, pConst, syncRegime } from './regime.ts';
 import { skillMods } from './skills.ts';
 import { affPol } from './society.ts';
-import { adjustDebt, atWar } from './state.ts';
+import { adjustDebt, inAnyWar, inWar, warEffort } from './state.ts';
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
 /** Confiança e integridade perdidas por uma decisão, com o piso de 0,05 das duas. */
@@ -49,9 +49,16 @@ export function setLever(s: GameState, c: Country, lever: LeverId, value: number
 export type Read = (k: 'psi' | GroupId) => number;
 const real = (c: Country): Read => (k) => (k === 'psi' ? c.pol!.psi.v : c.pol!.groups[k].loy);
 
+/** Reformas do Tesouro que uma guerra cara torna aceitáveis (Peacock e Wiseman), e quanto do atrito sobra. */
+const WAR_REFORMS: DecreeId[] = ['consolidateDebt', 'centralBank', 'taxPrivileged', 'abolishTaxFarming'], WAR_FRICTION = 0.4;
+const urgent = (c: Country, id: DecreeId) => WAR_REFORMS.includes(id) && inWar(c) && c.policy.rates.army + warEffort(c) >= 15;
+
 /** Choque do decreto em cada grupo. Na purga, um exército desleal perde em vez de ganhar. */
-export const decreeShock = (c: Country, id: DecreeId, read = real(c)): Partial<Record<GroupId, number>> =>
-  id === 'purgeCircle' && read('FA') < FA_CRIT ? { ...DECREE_SHOCK[id], FA: -0.1 } : (DECREE_SHOCK[id] ?? {});
+export function decreeShock(c: Country, id: DecreeId, read = real(c)): Partial<Record<GroupId, number>> {
+  if (id === 'purgeCircle' && read('FA') < FA_CRIT) return { ...DECREE_SHOCK[id], FA: -0.1 };
+  const all = DECREE_SHOCK[id] ?? {};
+  return urgent(c, id) ? Object.fromEntries(Object.entries(all).map(([g, v]) => [g, v < 0 ? WAR_FRICTION * v : v])) : all;
+}
 
 /**
  * Vontade do governante (A6). Quem concentra o poder não o divide sem pressão: `blocked` recusa o decreto; `friction` o aceita contra a
@@ -63,7 +70,7 @@ export function agencyOf(c: Country, id: DecreeId, read = real(c)): 'aligned' | 
   if (id === 'expandSuffrage' && pers > 0.65 && read('psi') < 0.45 && L.tWest <= 0.5) return 'blocked';
   if (reform && pers > 0.55 && read('psi') < 0.45 && L.tEdu <= 0.3 && L.tWest <= 0.5) return 'friction';
   if (id === 'consolidateDebt' && pers > 0.75 && svc < 0.3 && L.tEdu < 0) return 'friction';
-  if (id === 'revokeAutonomy' && isDemocracy(c) && !atWar(c)) return 'friction';
+  if (id === 'revokeAutonomy' && isDemocracy(c) && !inAnyWar(c)) return 'friction';
   return 'aligned';
 }
 
@@ -91,7 +98,7 @@ export function vetoCheck(c: Country, id: DecreeId, read = real(c)): { by: VetoB
   const by: VetoBy[] = vetoPlayers(c).filter((g) => (loss[g] ?? 0) <= -0.1 && read(g) < 0.45);
   const presidential = c.regime === 'República Presidencial', conflict = presidential ? icn(c) : 0;
   if (conflict > 35 && POLITICAL_DECREES.includes(id) && p.coalition.reduce((t, g) => t + read(g), 0) / p.coalition.length < 0.5) by.push('LEG');
-  return { by, debt: +(Math.max(0.25, 1 + skill.veto) * Math.min(1, 0.4 + 0.25 * by.length + 0.01 * conflict)).toFixed(2), iq: +(0.02 * (0.5 + affPol(c))).toFixed(3) };
+  return { by, debt: +((urgent(c, id) ? WAR_FRICTION : 1) * Math.max(0.25, 1 + skill.veto) * Math.min(1, 0.4 + 0.25 * by.length + 0.01 * conflict)).toFixed(2), iq: +(0.02 * (0.5 + affPol(c))).toFixed(3) };
 }
 
 /** Prazo do decreto em meses: metade com a habilidade que o facilita. */
@@ -244,6 +251,12 @@ export function enactDue(s: GameState, c: Country) {
       case 'marketReform':
         c.axes.lib = clip(c.axes.lib + 0.08);
         deactivatePlan(s, c);
+        break;
+      case 'conscription': // A5: o exército vira o povo em armas; doutrina e efetivo em war.ts e state.ts
+        c.mil.conscription = true;
+        break;
+      case 'endConscription':
+        c.mil.conscription = false;
         break;
       case 'closePorts':
         c.econ.closedPorts = true;
