@@ -1,5 +1,5 @@
 import type { CommandBody } from '../engine/commands.ts';
-import { WAR_DECREES } from '../engine/content/levers.ts';
+import { DETERRENT } from '../engine/systems/blocs.ts';
 import { inWar, mobCap } from '../engine/systems/state.ts';
 import { acceptsPeace, cession, otherSide, reparation, scoreOf, sideOf, termsOf, truceOf, warsOf, type Side } from '../engine/systems/war.ts';
 import { coloniesOf } from '../engine/unlock.ts';
@@ -15,11 +15,13 @@ const people = (millions: number) => (millions >= 1 ? `${fmt(millions, 1)} mi` :
 /** Sub-aba Guerras: as forças do país, as guerras dele com a mesa de paz, e as dos outros. */
 export function WarsPanel({ view, onOrder, onSelect }: Props) {
   const { world, clock, c, data } = view, { mil } = c, id = c.id, names = (ids: number[]) => ids.map((k) => world.countries[k].name).join(', ');
-  const mine = warsOf(world, id), others = world.war.active.filter((x) => !sideOf(x, id));
-  const truces = world.countries.filter((o) => o.alive && truceOf(world, id, o.id)), debts = world.war.reparations.filter((x) => x.from === id || x.to === id);
+  const armed = mil.nukes > 0 || mil.nukeProg >= 0, mine = warsOf(world, id), others = world.war.active.filter((x) => !sideOf(x, id));
+  const truces = world.countries.filter((o) => o.alive && truceOf(world, id, o.id)), debts = world.war.reparations.filter((x) => !x.aid && (x.from === id || x.to === id));
   const order = data.queue.find((q) => q.kind === 'war' && q.action === 'finance'), asked = order?.kind === 'war' && order.action === 'finance' ? order : undefined;
   const rows: [string, string][] = [
     ['Doutrina', DOCTRINE[mil.doctrine]],
+    ...(mil.nukes > 0 ? [['Arsenal nuclear', `${fmt(mil.nukes)} ${mil.nukes === 1 ? 'ogiva' : 'ogivas'}. Com ${DETERRENT} ou mais dos dois lados, quase ninguém ataca`] as [string, string]] : []),
+    ...(mil.nukeProg >= 0 ? [['Programa nuclear', `faltam ${mil.nukeProg} meses`] as [string, string]] : []),
     ['Em armas pela guerra', `${people(mil.mob * c.pop)} · ${fmt(100 * mil.mob, 1)}% do povo, até ${fmt(100 * mobCap(c), 1)}%`],
     ...(mil.warDmg >= 0.0005 ? ([['Produção destruída', `${fmt(100 * mil.warDmg, 1)}%`]] as [string, string][]) : []),
     ...(mil.defeatUntil >= 0 ? ([['Derrota recente', `ameaça o governante até ${tickDate(mil.defeatUntil)}`]] as [string, string][]) : []),
@@ -72,8 +74,8 @@ export function WarsPanel({ view, onOrder, onSelect }: Props) {
 
       {c.pol && (
         <>
-          <h3>Conscrição</h3>
-          <Decrees ids={WAR_DECREES.filter((d) => (d === 'conscription') !== mil.conscription)} view={view} onOrder={onOrder} />
+          <h3>Conscrição{c.era >= 3 && ' e armas nucleares'}</h3>
+          <Decrees ids={[mil.conscription ? 'endConscription' : 'conscription', ...(c.era < 3 ? [] : [armed ? 'dismantle' as const : 'nuclearProgram' as const])]} view={view} onOrder={onOrder} />
         </>
       )}
 

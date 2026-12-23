@@ -9,8 +9,8 @@ import { trading } from './trade.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
-/** Transporte da era do mundo: o vapor torna a travessia barata (design). */
-const ERA_SCALE = [0.1, 0.35, 0.75];
+/** Transporte e fronteiras da era do mundo: o vapor torna a travessia barata, e as cotas do século XX a fecham em parte (design). */
+const ERA_SCALE = [0.1, 0.35, 0.75, 0.9, 0.6, 0.55, 0.55];
 /** Quem migra, por coorte: crianças, 15–24 e 25–44. */
 const MOVERS = [0.1, 0.4, 0.5];
 /** Mortalidade de fome a partir da qual a população foge. */
@@ -20,7 +20,7 @@ const FLIGHT = 0.032;
 function pull(s: GameState, from: Country, to: Country, shared: boolean, dist: number): number {
   const ratio = to.gdpPerCap / from.gdpPerCap, settler = to.colonyType === 'povoamento';
   if (to.econ.closedPorts || ratio <= 1.12) return 0;
-  const land = settler ? 3.5 : clip(to.econ.x / Math.max(0.5, to.pop) / 0.2, 0.15, 0.9) * ([0.2, 0.5, 0.9][to.era] ?? 0.9);
+  const land = settler ? 3.5 : clip(to.econ.x / Math.max(0.5, to.pop) / 0.2, 0.15, 0.9) * ([0.2, 0.5][to.era] ?? 0.9);
   const ties = 1 + 0.5 * +shared + +(from.metropole === to.id || to.metropole === from.id) + 1.5 * +settler;
   const cut = sanctionOf(s.world, to.id, from.id) || sanctionOf(s.world, from.id, to.id) ? 0.5 : 1;
   return ((to.pop ** 0.72 * land * ratio ** 0.76 * ties) / dist) * (1 + 2 * (s.world.dip.diaspora[`${from.id}>${to.id}`] ?? 0) ** 0.6) * cut;
@@ -32,7 +32,7 @@ function pull(s: GameState, from: Country, to: Country, shared: boolean, dist: n
  */
 export function yearMigration(s: GameState, famines: number[]): number[] {
   const w = s.world, all = w.countries, n = all.length, topo = topology(s.seed, w), peoples = peoplesOf(w), { diaspora } = w.dip;
-  const open = all.filter(trading), Y = all.map(gdp), scale = ERA_SCALE[w.global.perezEra] ?? ERA_SCALE[2];
+  const open = all.filter(trading), Y = all.map(gdp), scale = ERA_SCALE[w.global.perezEra];
   const flows: { from: Country; to: Country; n: number; fled: boolean }[] = [], asked = new Float64Array(n);
   const send = (from: Country, total: number, fled: boolean, weight: (to: Country) => number, enough = 0) => {
     const v = open.map((to) => (to === from ? 0 : weight(to))), t = sum(v);

@@ -21,8 +21,16 @@ const dirKey = (from: number, to: number) => `${from}>${to}`;
 export const emptyDip = (): DiplomacyState => ({ pacts: [], sanctions: [], rivals: [], hostility: {}, diaspora: {}, covertCd: {} });
 
 const between = (a: number, b: number) => (p: { a: number; b: number }) => p.a === Math.min(a, b) && p.b === Math.max(a, b);
-export const pactOf = (w: World, a: number, b: number, kind: PactKind) => w.dip.pacts.find((p) => p.kind === kind && between(a, b)(p));
-export const isRival = (w: World, a: number, b: number) => w.dip.rivals.some(([x, y]) => between(a, b)({ a: x, b: y }));
+// Laços simples: a IA faz estas duas perguntas sobre cada par de países, todo ano
+export function pactOf(w: World, a: number, b: number, kind: PactKind) {
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  for (const p of w.dip.pacts) if (p.a === lo && p.b === hi && p.kind === kind) return p;
+}
+export function isRival(w: World, a: number, b: number) {
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  for (const p of w.dip.rivals) if (p[0] === lo && p[1] === hi) return true;
+  return false;
+}
 export const sanctionOf = (w: World, from: number, to: number) => w.dip.sanctions.find((x) => x.from === from && x.to === to);
 export const hostilityOf = (w: World, from: number, to: number) => w.dip.hostility[dirKey(from, to)] ?? 0;
 export const pactCount = (w: World, id: number, kind: PactKind) => w.dip.pacts.filter((p) => p.kind === kind && (p.a === id || p.b === id)).length;
@@ -156,6 +164,16 @@ export function endPact(s: GameState, a: Country, b: Country, kind: PactKind, br
   logEvent(s, { t: s.tickIndex, c: a.id, other: b.id, kind: 'pact', pact: kind, ended: true }, feed(s, a.id, b.id));
 }
 
+/** Os dois assinam, sem perguntar se podem. */
+export function signPact(s: GameState, a: Country, b: Country, kind: PactKind) {
+  const w = s.world, t = s.tickIndex;
+  w.dip.pacts.push({ a: Math.min(a.id, b.id), b: Math.max(a.id, b.id), kind, since: t });
+  for (const c of kind === 'fta' ? [a, b] : []) shock(c, { GC: 0.04, EA: -0.04 });
+  addHostility(w, a.id, b.id, -0.15);
+  addHostility(w, b.id, a.id, -0.15);
+  logEvent(s, { t, c: a.id, other: b.id, kind: 'pact', pact: kind }, feed(s, a.id, b.id));
+}
+
 /**
  * Executa uma ação diplomática se a regra permite e, nos pactos, se o outro lado aceita. O jogador nunca assina sem pedir: proposta feita a ele
  * é recusada. `r` só é usado na operação secreta. Devolve false se nada aconteceu.
@@ -168,11 +186,7 @@ export function doDip(s: GameState, fromId: number, toId: number, action: DipAct
     case 'ally':
     case 'fta':
       if (toId === s.playerId || !accepts(s, b, a, action).ok) return false;
-      w.dip.pacts.push({ a: Math.min(fromId, toId), b: Math.max(fromId, toId), kind: action, since: t });
-      for (const c of action === 'fta' ? [a, b] : []) shock(c, { GC: 0.04, EA: -0.04 });
-      addHostility(w, fromId, toId, -0.15);
-      addHostility(w, toId, fromId, -0.15);
-      logEvent(s, { t, c: fromId, other: toId, kind: 'pact', pact: action }, feed(s, fromId, toId));
+      signPact(s, a, b, action);
       return true;
     case 'breakAlly':
     case 'breakFta':

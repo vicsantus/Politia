@@ -13,7 +13,8 @@
   color: var(--text);
 }
 * { box-sizing: border-box; }
-body { margin: 0; }
+/* A página nunca rola: se ficasse mais alta que a tela (faixas do sistema no app instalado), a barra de cima sairia por ela */
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
 button, input { font: inherit; color: inherit; }
 button {
   min-height: 44px;
@@ -32,10 +33,10 @@ input { min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .muted { color: var(--text-2); margin: 4px 0; }
 
-.app { container-type: inline-size; height: 100dvh; display: grid; grid-template-rows: auto 1fr; }
+.app { container-type: inline-size; position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .topbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  padding: 6px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
 .brand { color: var(--accent); margin-right: 6px; }
@@ -43,7 +44,7 @@ input { min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid
 .speeds { display: flex; gap: 2px; }
 .spacer { flex: 1; }
 
-.main { position: relative; min-height: 0; display: grid; grid-template-columns: 1fr; }
+.main { position: relative; min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .map-area { position: relative; min-height: 0; overflow: hidden; }
 .loading { padding: 24px; }
 .map-wrap, .map { width: 100%; height: 100%; display: block; }
@@ -63,14 +64,19 @@ input { min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid
 .legend li { display: flex; align-items: center; gap: 6px; line-height: 1.6; }
 .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 
-/* Celular: painel em bottom sheet sobre o mapa */
+/* Celular: painel sobre o mapa, com a altura em --sheet (0 a 1, Sheet.tsx). Fechado, sobra só a alça */
 .side {
-  position: absolute; left: 0; right: 0; bottom: 0; max-height: 48%; overflow: auto;
-  background: var(--surface); border-top: 1px solid var(--border); border-radius: 12px 12px 0 0;
-  padding: 0 12px max(12px, env(safe-area-inset-bottom));
+  --sheet-px: max(44px + env(safe-area-inset-bottom), var(--sheet) * 100%);
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--sheet-px); display: flex; flex-direction: column;
+  background: var(--surface); border-top: 1px solid var(--border); border-radius: 12px 12px 0 0; transition: height 0.2s ease-out;
 }
-.side:not(.open) { max-height: 56px; overflow: hidden; }
-.sheet-handle { width: 100%; border: 0; background: transparent; color: var(--text-2); }
+.side.dragging { transition: none; }
+.side[data-closed]:not(.dragging) .side-body { visibility: hidden; }
+.side-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 12px max(12px, env(safe-area-inset-bottom)); }
+.sheet-handle { flex: none; width: 100%; padding: 0; border: 0; border-radius: 12px 12px 0 0; background: transparent; touch-action: none; cursor: grab; }
+.sheet-handle:focus-visible { outline-offset: -4px; }
+.sheet-handle span { display: block; width: 44px; height: 5px; margin: 0 auto; border-radius: 3px; background: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .side { transition: none; } }
 
 .card h2 { margin: 8px 0 0; font-size: 20px; }
 .card h3 { margin: 12px 0 4px; font-size: 13px; color: var(--text-2); font-weight: 600; }
@@ -89,8 +95,9 @@ meter { width: 6em; vertical-align: middle; }
 
 /* Tablet e desktop: mapa no centro, painel fixo à direita */
 @container (min-width: 768px) {
-  .main { grid-template-columns: 1fr 360px; }
-  .side, .side:not(.open) { position: static; max-height: none; overflow: auto; border-radius: 0; border-top: 0; border-left: 1px solid var(--border); }
+  .main { grid-template-columns: minmax(0, 1fr) 360px; }
+  .side { position: static; height: auto; min-height: 0; border-radius: 0; border-top: 0; border-left: 1px solid var(--border); }
+  .side[data-closed]:not(.dragging) .side-body { visibility: visible; }
   .sheet-handle { display: none; }
 }
 @container (max-width: 767px) {
@@ -159,5 +166,5 @@ meter { width: 6em; vertical-align: middle; }
 .notice { position: absolute; left: 8px; right: 64px; bottom: 8px; z-index: 2; pointer-events: none; display: grid; justify-items: center; }
 .notice p { margin: 4px 0 0; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--surface); font-size: 14px; }
 @container (max-width: 767px) {
-  .notice { right: 8px; bottom: calc(48% + 8px); } /* acima do painel de baixo (.side: 48%) */
+  .notice { right: 8px; bottom: min(max(44px, var(--sheet) * 100%) + 8px, 100% - 64px); } /* acima do painel; com ele cobrindo o mapa, no topo dele */
 }

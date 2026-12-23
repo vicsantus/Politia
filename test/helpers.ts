@@ -1,4 +1,5 @@
-import { REGIME_DECREES } from '../src/engine/content/levers.ts';
+import { MODERN_SPENDS, MODERN_TAXES, noModern, REGIME_DECREES } from '../src/engine/content/levers.ts';
+import { SERIES } from '../src/engine/explain.ts';
 import { COALITION } from '../src/engine/systems/groups.ts';
 
 /** Tira de um save os campos da v6 (decolagem industrial), para testar as migrações. Devolve o próprio objeto. */
@@ -22,8 +23,62 @@ export function keepPeace<T extends { world: any }>(s: T): T {
   return s;
 }
 
-/** Tira de um save os campos da v14 (colônias, abolição e hegemonia). */
+/** Tira de um save os campos da v18 (petróleo, eleições, sociedade moderna e legado). */
+export function stripModern(s: any) {
+  delete s.legacy;
+  delete s.world.global?.oil;
+  for (const p of s.world.provinces ?? []) delete p.oil;
+  for (const c of s.world.countries) {
+    if (c.econ) for (const k of ['rent', 'fund', 'saving', 'thrift']) delete c.econ[k];
+    if (c.fiscal) delete c.fiscal.oilRev;
+    if (c.soc) for (const k of ['housing', 'nativism', 'net', 'lowTfr', 'urb0']) delete c.soc[k];
+    if (c.pol) for (const k of ['rule', 'nextVote', 'popYears', 'recent']) delete c.pol[k];
+  }
+  return s;
+}
+
+/** Tira de um save os campos da v17 (blocos, armas nucleares e FMI), e os da v18. */
+export function stripBlocs(s: any) {
+  stripModern(s);
+  delete s.world.bloc;
+  for (const c of s.world.countries) {
+    if (c.mil) for (const k of ['nukes', 'nukeProg']) delete c.mil[k];
+    if (c.mon) for (const k of ['fund', 'program']) delete c.mon[k];
+    if (c.fiscal) delete c.fiscal.spending.nukes;
+    for (const k of ['brink', 'blocInvite', 'pactOffer']) delete c.pol?.cooldown[k];
+  }
+  return s;
+}
+
+/** Tira de um save os campos da v16 (moeda e Estado modernos), e os da v17. */
+export function stripMoney(s: any) {
+  stripBlocs(s);
+  for (const k of ['bretton', 'anchor', 'indus']) delete s.world.global?.[k];
+  for (const c of s.world.countries) {
+    delete c.mon;
+    for (const r of [c.policy?.rates, c.policy?.target]) if (r) for (const k of Object.keys(noModern())) delete r[k];
+    if (c.fiscal) for (const k of MODERN_SPENDS) delete c.fiscal.spending[k];
+    for (const r of [c.fiscal?.revenue, ...(c.fiscal?.ratesHist ?? [])]) if (r) for (const k of MODERN_TAXES) delete r[k];
+    for (const k of ['hyperinflation', 'stagflation', 'balanceSheet', 'middleIncome', 'informalSpiral']) delete c.pol?.cooldown[k];
+  }
+  if (s.history) s.history = s.history.map((row: number[]) => row.slice(0, 1 + SERIES.indexOf('inflation')));
+  return s;
+}
+
+/** Tira de um save os campos da v15 (Eras 3 a 6), e os da v16. */
+export function stripEras(s: any) {
+  stripMoney(s);
+  for (const k of ['front', 'ideas', 'conference']) delete s.world.global?.[k];
+  for (const c of s.world.countries) {
+    for (const k of ['inst', 'energy', 'adapt', 'adaptYear']) delete c.econ?.[k];
+    delete c.soc?.fem;
+  }
+  return s;
+}
+
+/** Tira de um save os campos da v14 (colônias, abolição e hegemonia), e os da v15. */
 export function stripColonies(s: any) {
+  stripEras(s);
   delete s.world.hegemony;
   delete s.world.global?.abolitionPressure;
   for (const c of s.world.countries) {

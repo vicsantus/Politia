@@ -3,6 +3,7 @@
 import { collect, fillHistory } from '../systems/state.ts';
 import type { Country } from '../types.ts';
 import type { Ctx } from '../unlock.ts';
+import { offGold, setCurrency } from './money.ts';
 import { output, potentialGdp, THETA_MAX } from './organic.ts';
 import { keepGap } from './sfc.ts';
 
@@ -65,7 +66,7 @@ function switchModel(s: Ctx, c: Country, change: () => void) {
 export function activatePlan(s: Ctx, c: Country) {
   switchModel(s, c, () => {
     const e = c.econ, k = KY0 * potentialGdp(c), l0 = e.theta * c.pop;
-    if (c.currency === 'GOLD') c.currency = 'MET';
+    if (c.currency === 'GOLD' || c.currency === 'BW' || c.currency === 'FLOAT') setCurrency(c, c.currency === 'GOLD' ? offGold(c) : 'FIAT');
     c.sfc.stress = 0;
     e.plan = { k, k0: k, l0, y0: l0 * e.aInd, a: 1, ky0: KY0, sigma: SIGMA0, low: 0 };
   });

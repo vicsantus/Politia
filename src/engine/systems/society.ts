@@ -1,8 +1,10 @@
 // Sociedade (doc 3): coortes, escola, cidades, povos, valores, confiança e crime. Equações e design: docs/pesquisa/equacoes/sociedade-3b.md
 // e instituicoes-4a.md.
+import { access, modernity } from '../economy/eras.ts';
+import { socialNorm } from '../economy/money.ts';
 import { THETA2, wageBase } from '../economy/organic.ts';
 import { mulberry32 } from '../rng.ts';
-import type { Country, Province } from '../types.ts';
+import type { Country, Global, Province } from '../types.ts';
 import { sovereign } from '../unlock.ts';
 import { skillMods } from './skills.ts';
 import { cens, efficiency, inAnyWar, inCivilWar, inTrap } from './state.ts';
@@ -115,7 +117,7 @@ export function initSociety(c: Country, provinces: Province[]) {
     ineq: 0,
     autonomy: false,
     g0: 0, // initGini
-    sec: [], evi: [], ancSec: 0, ancEvi: 0, trustGen: 0, trust0: 0, crime: 0, crime0: 0, cc: 0, civilWarUntil: -1, civilWarSince: -1, migRate: 0, brainDrain: 0, // initCulture
+    sec: [], evi: [], ancSec: 0, ancEvi: 0, trustGen: 0, trust0: 0, crime: 0, crime0: 0, cc: 0, civilWarUntil: -1, civilWarSince: -1, migRate: 0, brainDrain: 0, housing: 0.2, nativism: 0.1, net: 0, lowTfr: 0, urb0: 0, fem: 0.7 * d.literacy, // initCulture
   };
   yearRegions(c, provinces);
 }
@@ -149,12 +151,17 @@ export const crimeTarget = (c: Country, gap = c.sfc.gap) =>
   clip(0.12 + 0.55 * c.demo.gini + 0.4 * youthShare(c) + 0.15 * informal(c) - 0.35 * c.fiscal.iq - 0.25 * c.soc.trustGen + 0.3 * Math.max(0, -gap), 0.05, 0.95);
 /** Fosso geracional: autoexpressão dos jovens menos a dos idosos. */
 export const valGap = (c: Country) => c.soc.evi[1] - c.soc.evi[4];
+/** O voto proporcional e o segundo turno obrigam a conversar: quanto baixam a polarização (doc 2; design). */
+const TAME = { smd: 0, twoRound: 0.02, pr: 0.05 };
 /** Polarização afetiva dos soberanos (doc 3 §2). Sem memória, então não vai para o estado. */
 export const affPol = (c: Country) =>
-  clip(0.35 * (1 - c.soc.cc) + 0.25 * c.pol!.psi.elite + 0.18 * Math.abs(valGap(c)) + 0.12 * (1 - c.soc.trustGen) + (inAnyWar(c) ? 0.1 : 0));
-/** Efeito da confiança (mais forte onde as instituições são fracas, Knack–Keefer) e do crime na PTF, em fração por ano (design). */
-export const socialTfp = (c: Country) =>
-  0.004 * (c.soc.trustGen - c.soc.trust0) * (1.2 - 0.6 * c.fiscal.iq) - 0.003 * Math.max(0, c.soc.crime - c.soc.crime0);
+  clip(0.35 * (1 - c.soc.cc) + 0.25 * c.pol!.psi.elite + 0.18 * Math.abs(valGap(c)) + 0.12 * (1 - c.soc.trustGen) + (inAnyWar(c) ? 0.1 : 0) - TAME[c.pol!.rule] + 0.22 * c.soc.net * (1 - c.soc.trustGen) + 0.25 * Math.max(0, c.soc.nativism - 0.15));
+/**
+ * Efeito da confiança (mais forte onde as instituições são fracas, Knack–Keefer) e do crime na PTF, em fração por ano (design). Com a técnica moderna o
+ * retorno da confiança cai a 40%: composto por 250 anos no ritmo da Era 0, ele sozinho movia o PIB em mais de 25%.
+ */
+export const socialTfp = (c: Country, g: Global) =>
+  (c.era >= 3 ? 0.0025 * (c.mon.kg[1] - 1) - 0.004 * c.mon.unrest : 0) + 0.004 * (1 - 0.6 * modernity(g)) * (c.soc.trustGen - c.soc.trust0) * (1.2 - 0.6 * c.fiscal.iq) - 0.003 * Math.max(0, c.soc.crime - c.soc.crime0);
 
 /** Cultura e coesão de partida: cada uma nasce na própria meta, sem o hiato do ano. Depois do crédito (o informal lê o desemprego). */
 export function initCulture(c: Country) {
@@ -182,11 +189,25 @@ function yearCulture(c: Country) {
   S.crime = 0.86 * S.crime + 0.14 * crimeTarget(c);
 }
 
+/** Salário a partir do qual ganhar mais não muda filhos nem anos de vida, da Era 3 em diante (o teto de `MacroSignals.wage`). */
+const WAGE_CAP = 4;
+/** Anos de vida e filhos por mulher que a medicina moderna muda onde chega inteira (os filhos, só quando ela já chegou à maioria: ao cubo), e o que a escola das meninas acima da metade tira da fecundidade (design). */
+const MEDICINE = 34, CLINICS = 0.5, CONTRACEPTION = 2.8, GIRLS = 0.7;
+/** Quase todo mundo ainda quer um filho: abaixo de 2, a meta desce cada vez mais devagar, até perto de 1,15 (design). */
+const few = (v: number) => (v >= 2 ? Math.min(8, v) : 1.15 + 0.85 * Math.exp((v - 2) / 0.85));
+/** Vida a partir da qual viver mais não tira filhos: a mortalidade cai décadas antes da fecundidade (transição demográfica; design). */
+const LONG_LIFE = 42;
+/** Escola de massa: o que a norma mundial soma à meta (Meyer), conforme o Estado (design). */
+const SCHOOLING = 0.85;
+/** Meta da escola das meninas (doc 3 §1): a escola do país, aberta a elas por valores seculares, liberdades e pela norma do mundo. */
+const femTarget = (c: Country, M: number) => c.soc.lit[0] * clip(0.4 + 0.35 * secMean(c) + 0.25 * c.axes.lib + 0.3 * M);
+
 /** Janeiro, depois da safra: fecundidade, mortalidade, coortes, escola e cultura. A fome mata por cima, em todas as idades. */
-export function yearSociety(c: Country, provinces: Province[], famine: number) {
-  const d = c.demo, S = c.soc, w = wageBase(c), before = c.pop;
-  d.e0 += ADJUST * (clip(S.kE0 * w ** 0.25 * (1 + 0.25 * c.uknow) - 8 * d.urban - 3 * Math.max(0, S.crime - S.crime0), 20, 85) - d.e0);
-  d.tfr += ADJUST * (clip(S.kTfr * w ** 0.2 * d.e0 ** -0.3 - 1.5 * d.literacy - 2 * d.urban, 1.2, 8) - d.tfr);
+export function yearSociety(c: Country, provinces: Province[], famine: number, g: Global) {
+  const d = c.demo, S = c.soc, w = c.era >= 3 ? Math.min(WAGE_CAP, wageBase(c)) : wageBase(c), before = c.pop, M = modernity(g), reached = M * access(c);
+  S.fem += 0.03 * (femTarget(c, M) - S.fem);
+  d.e0 += ADJUST * (clip(S.kE0 * w ** 0.25 * (1 + 0.25 * c.uknow) + MEDICINE * reached + CLINICS * (c.policy.rates.health - socialNorm(g).health) * M - 8 * d.urban - 3 * Math.max(0, S.crime - S.crime0), 20, 85) - d.e0);
+  d.tfr += ADJUST * (few(S.kTfr * w ** 0.2 * Math.min(LONG_LIFE, d.e0) ** -0.3 - 1.5 * d.literacy - 2 * d.urban - CONTRACEPTION * reached ** 3 - GIRLS * Math.max(0, S.fem - 0.5) - (S.lowTfr >= 5 ? 0.15 : 0) - 0.4 * Math.max(0, S.housing - 0.6)) - d.tfr);
   // Só quem faz 15 anos traz a escola de hoje; as outras coortes levam a instrução e os valores consigo
   const grow = (a: number[]) =>
     a.map((v, k) => {
@@ -197,16 +218,16 @@ export function yearSociety(c: Country, provinces: Province[], famine: number) {
   const lit = grow(S.lit);
   S.sec = grow(S.sec);
   S.evi = grow(S.evi);
-  lit[0] += 0.06 * (clip(S.school0 + 0.3 * d.urban + (0.35 * efficiency(c) * (1 + skillMods(c).school) * c.fiscal.spending.schools * c.cest) / 0.5) - lit[0]);
+  lit[0] += 0.06 * (clip(S.school0 + 0.3 * d.urban + (0.35 * efficiency(c) * (1 + skillMods(c).school) * c.fiscal.spending.schools * c.cest) / 0.5 + SCHOOLING * M ** 1.5 * (0.4 + c.cest)) - lit[0]);
   S.lit = lit;
   S.ages = ageYear(S.ages, d.tfr, d.e0).map((p) => p * (1 - famine));
   c.pop = sum(S.ages);
   d.literacy = sum(S.ages.slice(1).map((p, k) => p * lit[k + 1])) / (c.pop - S.ages[0]);
   if (sovereign(c)) yearCulture(c);
-  const g = c.pop / before;
-  for (const p of provinces) if (p.owner === c.id) p.pop *= g;
+  const growth = c.pop / before;
+  for (const p of provinces) if (p.owner === c.id) p.pop *= growth;
   // Colônia de povoamento tem fronteira aberta: a terra acompanha parte do crescimento (design)
-  if (c.colonyType === 'povoamento') c.econ.x *= 1 + 0.7 * Math.max(0, g - 1);
+  if (c.colonyType === 'povoamento') c.econ.x *= 1 + 0.7 * Math.max(0, growth - 1);
 }
 
 /** Trimestral (Harris–Todaro, image8): a cidade cresce até o prêmio esperado, e cada emprego atrai mais de um migrante. A servidão corta o ritmo à metade. */
@@ -214,7 +235,7 @@ export function quarterCities(c: Country) {
   const S = c.soc, d = c.demo;
   S.jobs = formalJobs(S.j0, c.econ.theta);
   const premium = clip(PREMIUM * Math.sqrt(cityReturn(c) / S.rho0), 1.05, 3);
-  d.urban += ((c.econ.serfdom ? 0.075 : 0.15) / 4) * (clip(S.jobs * pull(premium), 0.01, 0.85) - d.urban);
+  d.urban += ((c.econ.serfdom ? 0.075 : 0.15) / 4) * (clip(S.jobs * pull(premium), 0.01, 0.8) - d.urban);
 }
 
 /** Janeiro, depois das cidades: leva a urbanização do país ao mapa e refaz minoria, polarização e desigualdade regional. */

@@ -1,6 +1,6 @@
 // Grupos de interesse (doc 2 §2 + doc 9 B3). Números de design: docs/pesquisa/equacoes/grupos.md.
 import { signals } from '../economy/adapter.ts';
-import { ABOLITION, available, slavesOf, type Ctx } from '../unlock.ts';
+import { CEDULAR, ABOLITION, available, slavesOf, type Ctx } from '../unlock.ts';
 import type { Country, GroupId, Tax } from '../types.ts';
 import { affinity } from './ideology.ts';
 import { ruling, skillMods } from './skills.ts';
@@ -54,7 +54,8 @@ export type TermKey =
   | 'coalition' | 'base' | 'army' | 'default' | 'service' | 'arrears' | 'protection' | 'centralBank' | 'privilege' | 'guilds'
   | 'subsidy' | 'excise' | 'wage' | 'land' | 'revenue' | 'cadastre' | 'tithe' | 'clergy' | 'liberty'
   | 'centralization' | 'landCustom' | 'regional' | 'schools' | 'autonomy' | 'income' | 'unemployment'
-  | 'censorship' | 'corruption' | 'civilWar' | 'ideology' | 'skills' | 'empire' | 'slavery';
+  | 'censorship' | 'corruption' | 'civilWar' | 'ideology' | 'skills' | 'empire' | 'slavery'
+  | 'welfare' | 'modernTaxes' | 'labor' | 'inflation' | 'services';
 
 /** Peso da ideologia no poder sobre a lealdade, por ponto de afinidade a mais ou a menos que a do conservadorismo de 1771 (design). */
 const K_IDEOLOGY = 0.025;
@@ -63,13 +64,33 @@ export const terms = (s: Ctx, c: Country, g: GroupId): [TermKey, number][] => [
   ...interests(s, c, g),
   ['ideology', K_IDEOLOGY * (affinity(ruling(c), g) - affinity('conservatism', g))],
   ['skills', skillMods(c).loy[g] ?? 0],
+  ...(c.era >= 3 || c.mon.trend > 0.05 ? modern(c, g) : []),
 ];
+/** Imposto, gasto social, trabalho e carestia modernos (doc 1; design). Só entram na conta quando existem. */
+function modern(c: Country, g: GroupId): [TermKey, number][] {
+  const r = c.policy.rates, costly = -0.8 * Math.min(0.25, Math.max(0, c.mon.trend - 0.05));
+  switch (g) {
+    case 'GC':
+      return [['modernTaxes', -(r.corp / 45) * 0.12 - r.wealth * 0.05 - Math.max(0, r.income - 25) / 200 - (r.payroll / 35) * 0.05], ['labor', -0.06 * (r.unions / 100) - 0.05 * (r.epl / 100) - 0.002 * Math.max(0, r.minWage - 40)], ['inflation', costly]];
+    case 'SIN':
+      return [['welfare', 0.008 * r.transfers + 0.01 * r.health + 0.0006 * r.jobless], ['modernTaxes', -(r.vat / 27) * 0.08 - (r.payroll / 35) * 0.05], ['labor', 0.1 * (r.unions / 100) + 0.05 * (r.epl / 100) + 0.0012 * Math.min(60, r.minWage)], ['inflation', 1.3 * costly]];
+    case 'EA':
+      return [['modernTaxes', -0.03 * r.lvt - 0.03 * r.wealth], ['inflation', 0.5 * costly]];
+    case 'BUR':
+      return [['services', 0.01 * r.admin], ['inflation', costly]];
+    case 'IE':
+      return [['services', 0.012 * Math.max(0, r.schools - 1) + 0.005 * r.health], ['inflation', 0.5 * costly]];
+    default:
+      return [];
+  }
+}
 function interests(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
-  const r = c.policy.rates, a = c.axes, m = signals(c);
+  const r = c.policy.rates, a = c.axes;
   const since = c.fiscal.lastDefault < 0 ? Infinity : s.year - c.fiscal.lastDefault;
   const base: [TermKey, number] = c.pol!.coalition.includes(g) ? ['coalition', 0.65] : ['base', 0.5];
   switch (g) {
     case 'FA': {
+      const m = signals(c); // só aqui: para os 8 grupos, todo mês, eram 12% do tick
       // Soldos atrasados: calote recente, serviço da dívida acima de 45% da receita, ou déficit sem crédito (design)
       const arrears = rationed(s, c) ? 0.5 * (m.deficit / 10) : 0; // % do PIB/ano não pago (state.ts)
       return [
@@ -81,9 +102,9 @@ function interests(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
       ];
     }
     case 'GC':
-      return [base, ['protection', 0.15 * (m.protection / 100)], ['centralBank', c.centralBank ? 0.05 : 0], ['default', since < 10 ? -0.25 : 0], ['privilege', -0.15 * c.privest], ['income', -effectiveRate(s, c, 'income') / 40], ['empire', clip(0.03 * netEmpire(c), -0.06, 0.06)]];
+      return [base, ['protection', 0.15 * (clip(100 * c.econ.merc, 0, 100) / 100)], ['centralBank', c.centralBank ? 0.05 : 0], ['default', since < 10 ? -0.25 : 0], ['privilege', -0.15 * c.privest], ['income', -Math.min(CEDULAR, effectiveRate(s, c, 'income')) / 40 * (c.era >= 3 ? 0.4 : 1)], ['empire', clip(0.03 * netEmpire(c), -0.06, 0.06)]];
     case 'SIN':
-      return [base, ['guilds', 0.15 * c.gguild], ['subsidy', c.policy.subsidy ? 0.08 : 0], ['excise', -effectiveRate(s, c, 'excise') / 60], ['wage', c.wageRatio < 1 ? -0.15 : 0], ['unemployment', -0.4 * Math.max(0, m.unemployment / 100 - 0.06)]];
+      return [base, ['guilds', 0.15 * c.gguild], ['subsidy', c.policy.subsidy ? 0.08 : 0], ['excise', -effectiveRate(s, c, 'excise') / 60], ['wage', c.wageRatio < 1 ? -0.15 : 0], ['unemployment', -0.4 * Math.max(0, (100 * c.sfc.u) / 100 - 0.06)]];
     case 'EA':
       return [base, ['privilege', 0.15 * c.privest], ['land', -r.land / 50]];
     case 'BUR':
@@ -99,7 +120,7 @@ function interests(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
         ['centralization', -0.2 * Math.max(0, c.fiscal.lAdm - 0.3) * (c.soc.autonomy ? 0.3 : 1)],
         ['landCustom', -clip((r.land - c.policy.target.land) / 30, 0, 0.3)],
         ['regional', -0.2 * c.soc.ineq],
-        ['schools', -0.05 * r.schools],
+        ['schools', -0.05 * Math.min(2, r.schools)],
         ['autonomy', c.soc.autonomy ? 0.2 : 0],
         ['civilWar', inCivilWar(c) ? -0.15 : 0],
       ];

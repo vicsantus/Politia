@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { dropStale, issue, takeDue, type Command } from '../src/engine/commands.ts';
 import { CRISES } from '../src/engine/content/crises.ts';
+import { noModern } from '../src/engine/content/levers.ts';
 import { explain, SERIES, type Explained } from '../src/engine/explain.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { deserialize, migrate, serialize } from '../src/engine/save.ts';
@@ -32,7 +33,7 @@ function run(s: GameState, months: number, queue: Command[] = []) {
 }
 
 describe('ordens do jogador', () => {
-  const rates = { land: 5, tithe: 5, customs: 20, excise: 0, income: 0, army: 3, cadastre: 0, canals: 0, schools: 0, censorship: 0, propaganda: 0 };
+  const rates = { land: 5, tithe: 5, customs: 20, excise: 0, income: 0, army: 3, cadastre: 0, canals: 0, schools: 0, censorship: 0, propaganda: 0, ...noModern() };
   const customs = (value: number) => ({ kind: 'setLever', lever: 'customs', value }) as const;
 
   it('imposto e subsídio valem no trimestre (inclusive o atual); outros decretos, no mês', () => {

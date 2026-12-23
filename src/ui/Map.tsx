@@ -76,7 +76,7 @@ export function WorldMap({ seed, year, geometry, world, lens, selected, focus, o
   // zoom mínimo = mundo inteiro visível
   const minK = Math.min((fit.u1 - fit.u0) / W, (fit.v1 - fit.v0) / H);
   // Arrasta nos dois eixos em qualquer zoom: cada borda do mapa vai até o centro da tela. Assim a terra sai
-  // de baixo dos botões e do painel do celular (max-height de 48% em .side) e o mapa nunca some
+  // de baixo dos botões e do painel do celular (Sheet.tsx) e o mapa nunca some
   const axis = (pos: number, full: number, k: number) => Math.min(full / 2, Math.max(full / 2 - full * k, pos));
   const clampView = (v: View): View => {
     const k = Math.min(MAX_ZOOM, Math.max(minK, v.k));

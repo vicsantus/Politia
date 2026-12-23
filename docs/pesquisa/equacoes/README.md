@@ -8,12 +8,10 @@ Nenhuma fórmula precisa mais ser lida em imagem. Os 9 docs já trazem o LaTeX n
 
 | Arquivo | Assunto | Fase | Fonte |
 |---|---|---|---|
-| `macro-doc1.md` | Inflação, juro, câmbio, dívida, multiplicador, tributos, gastos, regulação, ciclos viciosos | 6 | doc 1 |
-| `choques-doc4.md` | Maldição dos recursos, reservas, choques externos, FMI, corrida armamentista | 6 | doc 4 |
-| `sociedade-doc3.md` | Baixa fecundidade, idosos, moradia, populismo, nativismo, internet | 6 | doc 3 |
-| `politica-doc2.md` | Eleições, execução de leis, corrupção, golpe, revolta | 6 | doc 2 |
-| `mundo1950-c.md` | Regimes monetários, IVA e IR, nuclear, Guerra Fria, descolonização, modelos de 1950, gerador de 1950, faixas do D1 até 2025 | 6 e 7 | doc 9 A1, A2, A5, C, D1 |
+| `mundo1950-c.md` | O gerador de 1950 (C4). O resto do arquivo já está no motor | 7 | doc 9 |
 | `socialismo-doc8.md` | Quatro fases, plano, vales-trabalho, EROI, falhas do plano | 8 | doc 8 |
+
+Quatro resumos de fonte foram usados na Fase 6 e ainda têm sobras, listadas em `adiado.md`: `macro-doc1.md`, `choques-doc4.md`, `sociedade-doc3.md` e `politica-doc2.md`.
 
 Leia também `docs/specs/adiado.md`, que diz o que cada fase deixou para trás.
 
@@ -39,6 +37,10 @@ Leia também `docs/specs/adiado.md`, que diz o que cada fase deixou para trás.
 | `guerra-a5.md` | Combate, paz, fronteiras, secessão | 5b |
 | `colonias-b4.md` | Tributo, independência, abolição, colônia jogável | 5c |
 | `hegemonia-doc6.md` | Ciclo de Arrighi, freios, liga | 5c |
+| `eras-6a.md` | Eras 3 a 6, adaptações, transição demográfica, conferência, descolonização | 6a |
+| `moeda-6b.md` | Inflação, juro, câmbio, Bretton Woods, impostos, gasto social e trabalho | 6b |
+| `blocos-6c.md` | Guerra Fria, armas nucleares, ajuda, guerras por procuração e FMI | 6c |
+| `moderna-6d.md` | Petróleo, modelos de desenvolvimento, eleições, sociedade moderna, crises novas e legado | 6d |
 
 ## Docs sem equação para passar
 

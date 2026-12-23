@@ -1,5 +1,5 @@
 // Histórico e "Por quê?" do país do jogador (PLANO5 §2, princípio 7). Só leitura: nada no motor depende daqui.
-import { TAXES } from './content/levers.ts';
+import { MODERN_TAXES, TAXES } from './content/levers.ts';
 import { output } from './economy/organic.ts';
 import { planSurplus } from './economy/plan.ts';
 import { isSeen, seen, seenPol } from './observed.ts';
@@ -9,7 +9,7 @@ import type { Country, GameState } from './types.ts';
 import type { Ctx } from './unlock.ts';
 
 /** Colunas de `history`, depois do tick. */
-export const SERIES = ['gdp', 'wage', 'revenue', 'debt', 'psi', 'pop', 'theta', 'urban', 'literacy', 'tfr', 'e0', 'unemp', 'gini', 'credit', 'reserves', 'iq', 'trust', 'crime'] as const; // nova coluna só no fim: o save guarda as linhas
+export const SERIES = ['gdp', 'wage', 'revenue', 'debt', 'psi', 'pop', 'theta', 'urban', 'literacy', 'tfr', 'e0', 'unemp', 'gini', 'credit', 'reserves', 'iq', 'trust', 'crime', 'inflation'] as const; // nova coluna só no fim: o save guarda as linhas
 export type Series = (typeof SERIES)[number];
 export const VALUE: Record<Series, (c: Country) => number> = {
   gdp: (c) => c.gdpPerCap,
@@ -30,6 +30,7 @@ export const VALUE: Record<Series, (c: Country) => number> = {
   iq: (c) => c.fiscal.iq,
   trust: (c) => c.soc.trustGen,
   crime: (c) => c.soc.crime,
+  inflation: (c) => c.mon.pi,
 };
 
 /** O número que a tela mostra: estimativa do censo, relatório sob censura ou valor exato. */
@@ -51,7 +52,7 @@ export type DriverKey =
   | 'harvest' | 'subsidy' | 'pop' | 'tech' | 'crafts' | 'trade' | 'industry' | 'ghost' | 'urban'
   | 'land' | 'customs' | 'tradeAccess' | 'excise' | 'legibility' | 'privilege' | 'structure' | 'boycott' | 'institutions'
   | 'commons' | 'autonomy' | 'cohorts' | 'literacy'
-  | 'cycle' | 'income' | 'gold' | 'finance' | 'integrity' | 'censorship' | 'colonial'
+  | 'cycle' | 'income' | 'modernTaxes' | 'inflation' | 'gold' | 'finance' | 'integrity' | 'censorship' | 'colonial' | 'oil'
   | 'wages' | 'elites' | 'service' | 'trust' | 'shock' | 'war' | 'other';
 export interface CausalDriver { key: DriverKey; delta: number }
 
@@ -77,12 +78,13 @@ const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: S
   revenue: {
     value: (s, x) => {
       const taxes = TAXES.reduce((t, k) => (k === 'tithe' ? t : t + revenueOf(s, x, k)), 0);
-      return taxes + (x.econ.plan ? planSurplus(x, taxes) : 0) + warTax(x) + x.fiscal.colonialRev;
+      return taxes + (x.econ.plan ? planSurplus(x, taxes) : 0) + warTax(x) + x.fiscal.colonialRev + x.fiscal.oilRev;
     },
     swaps: [
       // Antes das alíquotas: a era e a alfabetização destravam o IR, e o imposto subido no mesmo ano é da alíquota
       ['institutions', (x, b) => ((x.cest = b.cest), (x.axes = b.axes), (x.era = b.era), (x.demo.literacy = b.demo.literacy))],
-      rate('land'), rate('customs'), ['tradeAccess', (x, b) => (x.sfc.access = b.sfc.access)], rate('excise'), rate('income'),
+      rate('land'), rate('customs'), ['tradeAccess', (x, b) => (x.sfc.access = b.sfc.access)], rate('excise'), rate('income'), ['modernTaxes', (x, b) => MODERN_TAXES.forEach((k) => (x.policy.rates[k] = b.policy.rates[k]))],
+      ['inflation', (x, b) => (x.mon = b.mon)],
       ['legibility', (x, b) => (x.fiscal.lAdm = b.fiscal.lAdm)],
       ['integrity', (x, b) => ((x.fiscal.iq = b.fiscal.iq), (x.fiscal.taxFarming = b.fiscal.taxFarming))],
       ['privilege', (x, b) => (x.privest = b.privest)],
@@ -93,6 +95,7 @@ const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: S
       ['gold', (x, b) => (x.currency = b.currency)],
       ['war', (x, b) => ((x.mil = b.mil), (x.fiscal.spending.campaign = b.fiscal.spending.campaign))],
       ['colonial', (x, b) => (x.fiscal.colonialRev = b.fiscal.colonialRev)],
+      ['oil', (x, b) => (x.fiscal.oilRev = b.fiscal.oilRev)],
     ],
   },
   psi: {

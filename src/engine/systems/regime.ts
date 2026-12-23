@@ -8,6 +8,7 @@ import type { Country, CrisisId, GameState, GroupId, IdeologyState, World } from
 import { isDemocracy, sovereign, type Ctx } from '../unlock.ts';
 import { onMetropoleShock } from './colonies.ts';
 import { openCrisis } from './crises.ts';
+import { RULE } from './elections.ts';
 import { COALITION, FA_CRIT, GROUPS, target, weigh } from './groups.ts';
 import { initIdeology, pulseRevolution } from './ideology.ts';
 import { newLeader } from './leaders.ts';
@@ -121,7 +122,7 @@ function setRegime(c: Country, regime: string) {
 }
 
 /** Carência de 12 meses (design): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca. */
-const GRACE: CrisisId[] = ['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade', 'wave1848', 'impeachment', 'autogolpe', 'juntaExit', 'planStagnation', 'tradeWar', 'refugeeWave', 'rearCollapse', 'warDebtSpiral', 'bondVigilantes', 'imperialFatigue', 'coalitionWarning'];
+const GRACE: CrisisId[] = ['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade', 'wave1848', 'impeachment', 'autogolpe', 'juntaExit', 'planStagnation', 'tradeWar', 'refugeeWave', 'rearCollapse', 'warDebtSpiral', 'bondVigilantes', 'imperialFatigue', 'coalitionWarning', 'pactOffer'];
 /** Política de um soberano que nasce no tick `t`: grupos na meta, líder e carência. Com `uprising`, as ideias de quem se separou, e o líder é o da revolta. */
 export function initCountryPolitics(s: Ctx, c: Country, r: Rng, t: number, uprising?: IdeologyState) {
   const groups = Object.fromEntries(GROUPS.map((g) => [g, { w: 0, loy: 0 }])) as NonNullable<Country['pol']>['groups'];
@@ -139,6 +140,10 @@ export function initCountryPolitics(s: Ctx, c: Country, r: Rng, t: number, upris
     juntaSince: -1,
     suffrageUntil: -1,
     groomed: false,
+    rule: 'smd',
+    nextVote: -1,
+    popYears: 0,
+    recent: [],
     ideo: uprising ?? initIdeology(c),
   };
   weigh(s, c);
@@ -158,10 +163,10 @@ export const pConst = (c: Country) =>
   );
 /** Abertura política (doc 9 B3): abaixo de 0,35 a onda de 1848 pega. */
 export const oPol = (c: Country) =>
-  clip(0.35 * c.econ.theta + 0.25 * c.axes.pol + 0.2 * c.demo.urban + 0.1 * (c.era / 2) + (c.econ.theta >= 0.05 ? 0.1 * (1 - c.gguild) : 0));
+  clip(0.35 * c.econ.theta + 0.25 * c.axes.pol + 0.2 * c.demo.urban + 0.1 * Math.min(1, c.era / 2) + (c.econ.theta >= 0.05 ? 0.1 * (1 - c.gguild) : 0));
 /** Índice de conflito com o Congresso: partidos efetivos × cadeiras que faltam ao governo (doc 2). Acima de 35, o Congresso veta. */
 export function icn(c: Country): number {
-  const enpp = 1.8 + 3.5 * (1 - c.soc.cc) + 2.5 * affPol(c) + 2 * c.soc.minority;
+  const enpp = RULE[c.pol!.rule].parties - 0.8 + 3.5 * (1 - c.soc.cc) + 2.5 * affPol(c) + 2 * c.soc.minority;
   return (enpp * (100 - clip(58 - 6 * enpp, 15, 55))) / 10;
 }
 

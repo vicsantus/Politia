@@ -1,6 +1,6 @@
 # Equações — macroeconomia moderna (doc 1, Fase 6)
 
-**NÃO implementado**, salvo o que `sfc-3c.md` diz. Resumo da fonte para planejar a Fase 6 sem reler o doc 1. Onde a imagem está cortada no original, o termo completado vem entre colchetes: é a forma padrão da literatura, não a fonte.
+**Implementado em parte:** o que está em `sfc-3c.md` e `moeda-6b.md`. O que falta está em `docs/specs/adiado.md`. Resumo da fonte, para não reler o doc 1. Onde a imagem está cortada no original, o termo completado vem entre colchetes: é a forma padrão da literatura, não a fonte.
 
 Siglas: EM = emergente, AE = avançada, trim. = trimestres. Na tabela de alavancas, "+" e "−" são a direção do efeito.
 

@@ -452,7 +452,7 @@ describe('determinismo e save v11', () => {
       if (player) s.playerId = me.id;
       for (let m = 0; m < 240; m++) (me.pol!.crisis = null), step(s, []);
       const v10 = { ...stripIdeologies(JSON.parse(serialize(s))), schemaVersion: 10 }, m = migrate(structuredClone(v10));
-      expect([m.schemaVersion, m.quarters, m.history]).toEqual([SCHEMA_VERSION, [], v10.history]);
+      expect([m.schemaVersion, m.quarters, m.history.map((row) => row.slice(0, -1))]).toEqual([SCHEMA_VERSION, [], v10.history]); // a última coluna é a inflação (v16)
       m.world.countries.forEach((x, i) => {
         const { pol, econ, fiscal } = structuredClone(x), o = v10.world.countries[i];
         expect(stripIdeologies({ world: { countries: [{ ...structuredClone(x), pol, econ, fiscal }] } }).world.countries[0]).toEqual(o);

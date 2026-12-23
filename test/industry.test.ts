@@ -251,7 +251,7 @@ describe('agitação ludista', () => {
       step(s, []);
     }
     c.pol!.crisis = null;
-    c.pol!.cooldown = { crownFiscal: 1e9, gresham: 1e9, riot: 1e9, subsistence: 1e9, fiscalRevolt: 1e9, corruptionScandal: 1e9, ethnicCivilWar: 1e9, cascade: 1e9, wave1848: 1e9, impeachment: 1e9, autogolpe: 1e9, planStagnation: 1e9 };
+    c.pol!.cooldown = { crownFiscal: 1e9, gresham: 1e9, riot: 1e9, subsistence: 1e9, fiscalRevolt: 1e9, corruptionScandal: 1e9, ethnicCivilWar: 1e9, cascade: 1e9, wave1848: 1e9, impeachment: 1e9, autogolpe: 1e9, planStagnation: 1e9, pactOffer: 1e9 };
     prep(c);
     step(s, []); // janeiro de 1775
     return { s, c };
@@ -317,7 +317,7 @@ describe('"Por quê?" e saves da 3a', () => {
     const m = migrate({ ...stripSociety(stripIndustry(JSON.parse(serialize(s)))), schemaVersion: 5 });
     // Colunas antigas corrigidas pelo desvio da estimativa de hoje; as novas repetem a estimativa de hoje
     const c = s.world.countries[s.playerId], guess = (k: SeenKey) => seen(s.seed, s.year, c, k).value;
-    const row = [0, guess('gdp') / c.gdpPerCap, (2 * guess('wage')) / c.wageRatio, 3, 4, 0.5 + seenPol(s.seed, s.year, c, 'psi').value - c.pol!.psi.v, (6 * guess('pop')) / c.pop, 0, guess('urban'), guess('literacy'), guess('tfr'), guess('e0'), guess('unemp'), guess('gini'), c.sfc.credit, c.sfc.res, guess('iq'), guess('trust'), guess('crime')];
+    const row = [0, guess('gdp') / c.gdpPerCap, (2 * guess('wage')) / c.wageRatio, 3, 4, 0.5 + seenPol(s.seed, s.year, c, 'psi').value - c.pol!.psi.v, (6 * guess('pop')) / c.pop, 0, guess('urban'), guess('literacy'), guess('tfr'), guess('e0'), guess('unemp'), guess('gini'), c.sfc.credit, c.sfc.res, guess('iq'), guess('trust'), guess('crime'), 0];
     expect(m.schemaVersion).toBe(SCHEMA_VERSION);
     expect(m.history).toHaveLength(1);
     m.history[0].forEach((v, i) => expect(v).toBeCloseTo(row[i], 9));

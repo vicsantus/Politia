@@ -2,13 +2,14 @@
 // Lentes categóricas de mapa usam no máximo 3 cores (limite validado para "todos os pares"); o resto vira cinza.
 import { ERA1_THETA, ERA2 } from '../engine/economy/industry.ts';
 import { seen, seenPol } from '../engine/observed.ts';
+import { blocOf, cold } from '../engine/systems/blocs.ts';
 import { enemies } from '../engine/systems/geo.ts';
 import { TITLE } from '../engine/systems/regime.ts';
 import { minorityShare } from '../engine/systems/society.ts';
 import { ruling } from '../engine/systems/skills.ts';
 import type { Geometry, IdeologyId, World } from '../engine/types.ts';
 
-export type Lens = 'politico' | 'relevo' | 'recursos' | 'renda' | 'industria' | 'urbanizacao' | 'identidade' | 'agitacao' | 'regime' | 'ideologia' | 'colonias' | 'diplomacia';
+export type Lens = 'politico' | 'relevo' | 'recursos' | 'renda' | 'industria' | 'urbanizacao' | 'identidade' | 'agitacao' | 'regime' | 'ideologia' | 'colonias' | 'diplomacia' | 'blocos' | 'petroleo';
 export const LENSES: { id: Lens; label: string }[] = [
   { id: 'politico', label: 'Político' },
   { id: 'relevo', label: 'Relevo' },
@@ -22,12 +23,16 @@ export const LENSES: { id: Lens; label: string }[] = [
   { id: 'ideologia', label: 'Ideologia' },
   { id: 'colonias', label: 'Colônias' },
   { id: 'diplomacia', label: 'Diplomacia' },
+  { id: 'blocos', label: 'Blocos' },
+  { id: 'petroleo', label: 'Petróleo' },
 ];
 
 const CAT = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
 const NEUTRAL = '#3d4654';
 const SEQ = ['#0f4a96', '#1b64be', '#257de0', '#519ced', '#84b9f3', '#b6d5f8'];
+/** Degraus de renda até 4 mil dólares; quando a fronteira passa de 8 mil, eles se esticam em proporção até a metade dela. */
 const INCOME_BINS = [1000, 1500, 2200, 3000, 4000];
+const incomeBins = (front: number) => (front <= 8000 ? INCOME_BINS : INCOME_BINS.map((_, k) => +(1000 * (front / 2000) ** (k / 4)).toPrecision(2)));
 /** Ψ: 0,60 abre o motim e 0,72 é o limiar da revolução (crises.ts, regime.ts). */
 const PSI_BINS = [0.15, 0.3, 0.45, 0.6, 0.72];
 const PSI_LABELS = ['Calmo (< 0,15)', '0,15–0,30', '0,30–0,45', '0,45–0,60', 'Motim ou revolta (0,60–0,72)', 'Crítico (≥ 0,72)'];
@@ -96,6 +101,11 @@ export function paint(lens: Lens, world: World, political: string[], seed: numbe
         ],
       };
     }
+    case 'petroleo':
+      return {
+        fill: P.map((p) => (!p.land ? '' : p.oil === 0 ? NEUTRAL : SEQ[Math.min(5, 1 + Math.floor(p.oil * 5))])),
+        legend: [{ color: NEUTRAL, label: 'Sem jazida' }, { color: SEQ[1], label: 'Jazida pequena' }, { color: SEQ[3], label: 'Média' }, { color: SEQ[5], label: 'Gigante' }],
+      };
     case 'recursos':
       return {
         fill: P.map((p) => {
@@ -112,8 +122,8 @@ export function paint(lens: Lens, world: World, political: string[], seed: numbe
         ],
       };
     case 'renda': {
-      const bin = (v: number) => INCOME_BINS.filter((b) => v >= b).length;
-      const edges = [0, ...INCOME_BINS];
+      const bins = incomeBins(world.global.yFrontier), bin = (v: number) => bins.filter((b) => v >= b).length;
+      const edges = [0, ...bins];
       return {
         fill: byOwner((o) => SEQ[bin(seen(seed, year, C[o], 'gdp').value)]),
         legend: SEQ.map((color, i) => ({
@@ -195,6 +205,17 @@ export function paint(lens: Lens, world: World, political: string[], seed: numbe
           { color: CAT[1], label: 'Inimigo, rival ou com sanção' },
           { color: NEUTRAL, label: 'Sem relação especial' },
         ],
+      };
+    }
+    case 'blocos': {
+      const { lead } = world.bloc, on = cold(world), name = (k: number) => (on ? C[lead[k]].name : '—');
+      // A dependência segue a metrópole
+      const side = (o: number) => blocOf(world, C[o].metropole >= 0 ? C[o].metropole : o);
+      return {
+        fill: byOwner((o) => { const k = side(o); return k === undefined ? NEUTRAL : CAT[k]; }),
+        legend: on
+          ? [{ color: CAT[0], label: `Bloco de ${name(0)}` }, { color: CAT[1], label: `Bloco de ${name(1)}` }, { color: CAT[2], label: 'Não alinhado' }, { color: NEUTRAL, label: 'Sem posição' }]
+          : [{ color: NEUTRAL, label: 'O mundo não tem dois blocos hoje' }],
       };
     }
     case 'colonias': {

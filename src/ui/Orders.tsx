@@ -1,7 +1,9 @@
 import type { CommandBody } from '../engine/commands.ts';
-import { DECREE, DECREE_DEBT, LEVER } from '../engine/content/levers.ts';
+import { DECREE, LEVER } from '../engine/content/levers.ts';
+import { inForce } from '../engine/economy/eras.ts';
+import { isAdapt } from '../engine/content/eras.ts';
 import { censored, seenPol } from '../engine/observed.ts';
-import { agencyOf, decreeDelay, decreeShock, leverRange, VETO_DELAY, vetoCheck, type Read } from '../engine/systems/policy.ts';
+import { agencyOf, decreeDebt, decreeDelay, decreeShock, leverRange, VETO_DELAY, vetoCheck, type Read } from '../engine/systems/policy.ts';
 import { forecast } from '../engine/systems/state.ts';
 import { available, canOrder, rateCap } from '../engine/unlock.ts';
 import type { Country, DecreeId, GroupId, LeverId, Policy } from '../engine/types.ts';
@@ -38,7 +40,9 @@ export function Levers({ ids, view, onOrder }: { ids: LeverId[]; view: PlayerVie
             </div>
             {due[k] !== undefined && <p className="due">Hoje {fmt(c.policy.rates[k], digits)}%. Vale em {tickDate(due[k]!)}.</p>}
             {ok ? <p className="muted">{LEVER_HINT[k]}</p> : <p className="muted">Travada: exige {falta.join(' e ')}.</p>}
-            {ok && cap < def.max && v >= cap && <p className="muted">Acima de {cap}% exige cadastro &gt; 0,40 (hoje {n2(c.kcad)}) ou arrendamento fiscal.</p>}
+            {ok && k === 'land' && cap < def.max && v >= cap && <p className="muted">Acima de {cap}% exige cadastro &gt; 0,40 (hoje {n2(c.kcad)}) ou arrendamento fiscal.</p>}
+            {ok && k === 'income' && cap < def.max && v >= cap && <p className="muted">Acima de {cap}% o imposto vira progressivo: exige Era 3, alfabetização &gt; 50% e menos da metade da economia na informalidade.</p>}
+            {ok && k === 'schools' && cap < def.max && v >= cap && <p className="muted">Acima de {cap}% do PIB exige a Era 3.</p>}
           </li>
         );
       })}
@@ -73,7 +77,7 @@ export function Decrees({ ids, view, onOrder }: { ids: DecreeId[]; view: PlayerV
       {censored(c) && <li className="muted">Os avisos de veto e recusa usam os relatórios do governo. Com esta censura, podem estar errados.</li>}
       {ids.map((id) => {
         const { ok, falta } = available(ctx, c, id), pending = c.policy.pending.find((p) => p.id === id), done = !!DONE[id]?.(c);
-        const isBread = id === 'breadSubsidy', waiting = due[id] !== undefined, debt = DECREE_DEBT[id];
+        const isBread = id === 'breadSubsidy', waiting = due[id] !== undefined, debt = decreeDebt(c, id), active = isAdapt(id) && inForce(c, id); // uma adaptação em vigor pode ser revogada
         const shock = Object.entries(decreeShock(c, id, read)) as [GroupId, number][];
         const order = view.data.queue.find((q) => q.kind === 'decree' && q.id === id), negotiating = order?.kind === 'decree' && !!order.negotiate;
         const open = ok && !done && !pending && !isBread, will = open ? agencyOf(c, id, read) : 'aligned', veto = open ? vetoCheck(c, id, read) : null;
@@ -84,7 +88,7 @@ export function Decrees({ ids, view, onOrder }: { ids: DecreeId[]; view: PlayerV
               <span>{isBread ? `Subsídio do pão: ${c.policy.subsidy ? 'ligado' : 'desligado'}` : DECREE[id].label}</span>
               {!done && !pending && (
                 <button disabled={!ok} onClick={() => send(negotiating)}>
-                  {waiting ? 'Cancelar' : isBread ? (c.policy.subsidy ? 'Desligar' : 'Ligar') : 'Promulgar'}
+                  {waiting ? 'Cancelar' : isBread ? (c.policy.subsidy ? 'Desligar' : 'Ligar') : active ? 'Revogar' : 'Promulgar'}
                 </button>
               )}
             </div>
@@ -99,11 +103,12 @@ export function Decrees({ ids, view, onOrder }: { ids: DecreeId[]; view: PlayerV
                 <button aria-pressed={negotiating} onClick={() => send(!negotiating)}>Negociar</button>
               </div>
             )}
-            {pending && <p className="due">Em andamento: vale em {tickDate(pending.due)}.</p>}
+            {active && <p className="due">Em vigor desde {c.econ.adapt[id]}.</p>}
+            {pending && <p className="due">Em andamento: {active ? 'será revogada' : 'vale'} em {tickDate(pending.due)}.</p>}
             <p className="muted">
               {DECREE_EFFECT[id]}
-              {shock.length > 0 && ` Lealdade: ${shock.map(([g, v]) => `${GROUP[g]} ${signed(v, 2)}`).join(', ')}.`}
-              {debt && ` Dívida ${signed(debt)} p.p. do PIB quando valer.`}
+              {shock.length > 0 && ` ${active ? 'Revogar muda a lealdade' : 'Lealdade'}: ${shock.map(([g, v]) => `${GROUP[g]} ${signed(v, 2)}`).join(', ')}.`}
+              {debt > 0 && ` Dívida ${signed(debt)} p.p. do PIB quando valer.`}
               {DECREE[id].delay > 0 && !done && ` Leva ${Math.round(decreeDelay(c, id))} meses.`}
               {isBread && ` Custo ${c.policy.subsidy ? 'hoje' : 'se ligado agora'}: ${fmt(c.policy.subsidy ? c.fiscal.spending.subsidy : forecast(ctx, c, {}, true).fiscal.spending.subsidy, 1)}% do PIB.`}
             </p>

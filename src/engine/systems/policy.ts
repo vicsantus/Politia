@@ -1,16 +1,21 @@
 // Execução de alavancas e decretos (A1, B1, B3, A3), vontade do governante e veto (doc 2, doc 9 A6). Mesmas regras para jogador e IA.
+import { ADAPT, isAdapt } from '../content/eras.ts';
 import { DECREE, DECREE_DEBT, DECREE_SHOCK, EMPIRE_DECREES, LAPSING, LEVER, POLITICAL_DECREES, RIVAL } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
+import { inForce } from '../economy/eras.ts';
+import { offGold, setCurrency } from '../economy/money.ts';
 import { activatePlan, deactivatePlan } from '../economy/plan.ts';
 import { logEvent } from '../events.ts';
 import { available, canOrder, isDemocracy, rateCap, sovereign } from '../unlock.ts';
-import type { Country, DecreeId, GameState, GroupId, LeverId, VetoBy } from '../types.ts';
+import type { AdaptId, Country, DecreeId, GameState, GroupId, LeverId, VetoBy } from '../types.ts';
+import { PROGRAM } from './blocs.ts';
 import { abolish } from './colonies.ts';
 import { onClosePorts } from './diplomacy.ts';
 import { FA_CRIT, GROUPS, shock } from './groups.ts';
 import { personalize } from './leaders.ts';
 import { psiShock } from './psi.ts';
-import { icn, pConst, syncRegime } from './regime.ts';
+import { icn, localRng, pConst, syncRegime } from './regime.ts';
+import { cutSupply } from './energy.ts';
 import { skillMods } from './skills.ts';
 import { affPol } from './society.ts';
 import { adjustDebt, inAnyWar, inWar, warEffort } from './state.ts';
@@ -54,10 +59,16 @@ const real = (c: Country): Read => (k) => (k === 'psi' ? c.pol!.psi.v : c.pol!.g
 const WAR_REFORMS: DecreeId[] = ['consolidateDebt', 'centralBank', 'taxPrivileged', 'abolishTaxFarming'], WAR_FRICTION = 0.4;
 const urgent = (c: Country, id: DecreeId) => WAR_REFORMS.includes(id) && inWar(c) && c.policy.rates.army + warEffort(c) >= 15;
 
-/** Choque do decreto em cada grupo. Na purga, um exército desleal perde em vez de ganhar. */
+/** Uma adaptação em vigor, promulgada de novo, é revogada. */
+export const revokes = (c: Country, id: DecreeId) => isAdapt(id) && inForce(c, id);
+/** Dívida que o decreto cria quando vale. Revogar não custa nada. */
+export const decreeDebt = (c: Country, id: DecreeId) => (revokes(c, id) ? 0 : (DECREE_DEBT[id] ?? 0));
+
+/** Choque do decreto em cada grupo. Na purga, um exército desleal perde em vez de ganhar. Revogar inverte: quem ganhou com a lei perde. */
 export function decreeShock(c: Country, id: DecreeId, read = real(c)): Partial<Record<GroupId, number>> {
   if (id === 'purgeCircle' && read('FA') < FA_CRIT) return { ...DECREE_SHOCK[id], FA: -0.1 };
   const all = DECREE_SHOCK[id] ?? {};
+  if (revokes(c, id)) return Object.fromEntries(Object.entries(all).map(([g, v]) => [g, -v]));
   return urgent(c, id) ? Object.fromEntries(Object.entries(all).map(([g, v]) => [g, v < 0 ? WAR_FRICTION * v : v])) : all;
 }
 
@@ -110,6 +121,7 @@ export const decreeDelay = (c: Country, id: DecreeId) => DECREE[id].delay * (ski
  * perde com o decreto pode vetar, a menos que se negocie (`negotiate`). Opções de crise (`fromCrisis`) passam por cima dos dois.
  */
 export function decree(s: GameState, c: Country, id: DecreeId, negotiate = false, fromCrisis = false): boolean {
+  if (fromCrisis && isAdapt(id)) c.policy.pending = c.policy.pending.filter((p) => !isAdapt(p.id)); // a carta decide no lugar do que estava na fila
   if (!sovereign(c) || !available(s, c, id).ok || c.policy.pending.some((p) => p.id === id)) return false;
   if (id === 'breadSubsidy') {
     c.policy.subsidy = !c.policy.subsidy;
@@ -122,14 +134,28 @@ export function decree(s: GameState, c: Country, id: DecreeId, negotiate = false
   }
   // Decretos opostos (cercamentos, ouro) se substituem, inclusive na fila
   c.policy.pending = c.policy.pending.filter((p) => p.id !== RIVAL[id]);
+  const delay = fromCrisis && isAdapt(id) ? 0 : decreeDelay(c, id); // a carta da virada vale na hora
   c.policy.pending.push({
     id,
-    due: s.tickIndex + Math.round(decreeDelay(c, id) * (will === 'friction' ? 1.5 : 1)) + (by.length ? VETO_DELAY : 0),
+    due: s.tickIndex + Math.round(delay * (will === 'friction' ? 1.5 : 1)) + (by.length ? VETO_DELAY : 0),
     ...(will === 'friction' && { friction: true as const }),
     ...(by.length > 0 && { vetoDebt: debt, vetoIq: iq }),
   });
-  if (DECREE[id].delay === 0) enactDue(s, c);
+  if (delay === 0) enactDue(s, c);
   return true;
+}
+
+/** Liga ou desliga uma adaptação. A oposta sai junto, e as leis da era só mudam de novo daqui a 5 anos. */
+function toggleAdapt(s: GameState, c: Country, id: AdaptId) {
+  const { era, rival, lib = 0 } = ADAPT[id], on = !inForce(c, id), adapt = { ...c.econ.adapt }; // objeto novo: skills.ts guarda a soma por objeto
+  delete adapt[id];
+  if (on) {
+    if (rival) delete adapt[rival];
+    adapt[id] = s.year;
+  }
+  c.econ.adapt = adapt;
+  c.econ.adaptYear[era - 3] = s.year;
+  c.axes.lib = clip(c.axes.lib + (on ? lib : -lib));
 }
 
 /** Aplica os decretos cujo prazo venceu, com o choque imediato nos grupos (DECREE_SHOCK). */
@@ -143,11 +169,15 @@ export function enactDue(s: GameState, c: Country) {
       logEvent(s, { t: s.tickIndex, c: c.id, kind: 'veto', decree: id, by: [] }, c.id === s.playerId);
       continue;
     }
-    const loss = Object.entries(decreeShock(c, id)) as [GroupId, number][], debt = (DECREE_DEBT[id] ?? 0) + vetoDebt;
+    const loss = Object.entries(decreeShock(c, id)) as [GroupId, number][], debt = decreeDebt(c, id) + vetoDebt, ended = revokes(c, id);
     shock(c, Object.fromEntries(loss.map(([g, v]) => [g, friction && v < 0 ? 1.5 * v : v])));
     adjustDebt(c, debt);
     erode(c, friction ? 0.04 : 0, vetoIq + (friction ? 0.03 : 0));
-    logEvent(s, { t: s.tickIndex, c: c.id, kind: 'decree', decree: id, ...(debt && { debt }) }, c.id === s.playerId && !EMPIRE_DECREES.includes(id)); // a abolição tem notícia própria
+    logEvent(s, { t: s.tickIndex, c: c.id, kind: 'decree', decree: id, ...(debt && { debt }), ...(ended && { ended }) }, c.id === s.playerId && !EMPIRE_DECREES.includes(id)); // a abolição tem notícia própria
+    if (isAdapt(id)) {
+      toggleAdapt(s, c, id);
+      continue;
+    }
     switch (id) {
       case 'consolidateDebt': // B1: exige ceder o orçamento ao Legislativo (ConfLeg +0,20)
         c.fiscal.consolidated = true;
@@ -192,11 +222,27 @@ export function enactDue(s: GameState, c: Country) {
         c.sfc.lolr = true;
         break;
       case 'adoptGold': // A2: juro, comércio e aperto em state.ts e sfc.ts
-        c.currency = 'GOLD';
+        setCurrency(c, 'GOLD');
         break;
       case 'leaveGold':
-        c.currency = 'MET';
+        setCurrency(c, offGold(c));
         c.phiCred = clip(c.phiCred - 0.1);
+        break;
+      case 'issueFiat':
+        setCurrency(c, 'FIAT');
+        break;
+      case 'joinBretton': // A2: câmbio fixo ao da âncora, juro mais baixo
+        setCurrency(c, 'BW');
+        break;
+      case 'floatCurrency':
+        setCurrency(c, 'FLOAT');
+        break;
+      case 'bankIndependence': // doc 9 A2: a inércia da inflação cai em cerca de 3 anos
+        c.mon.independent = true;
+        break;
+      case 'endIndependence':
+        c.mon.independent = false;
+        c.mon.cred = clip(c.mon.cred - 0.15);
         break;
       case 'abolishTaxFarming': // A1: o Tesouro cobra direto, sem a parte do arrendatário
         c.fiscal.taxFarming = false;
@@ -224,11 +270,11 @@ export function enactDue(s: GameState, c: Country) {
         c.policy.rates.censorship = Math.min(50, c.policy.rates.censorship);
         psiShock(c, -0.2);
         break;
-      case 'expandSuffrage': // um passo por geração: 15 anos até o próximo
-        c.axes.pol = clip(c.axes.pol + 0.13);
+      case 'expandSuffrage': // um passo por geração: 15 anos até o próximo. Depois da conferência o voto universal é a norma: passo maior, a cada 5 anos
+        c.axes.pol = clip(c.axes.pol + (s.world.global.conference >= 0 ? 0.2 : 0.13));
         c.axes.lib = clip(c.axes.lib + 0.04);
         c.axes.olig = clip(c.axes.olig - 0.08);
-        c.pol!.suffrageUntil = s.tickIndex + 180;
+        c.pol!.suffrageUntil = s.tickIndex + (s.world.global.conference >= 0 ? 60 : 180);
         psiShock(c, -0.1);
         break;
       case 'formalizeSuccession':
@@ -252,6 +298,42 @@ export function enactDue(s: GameState, c: Country) {
       case 'marketReform':
         c.axes.lib = clip(c.axes.lib + 0.08);
         deactivatePlan(s, c);
+        break;
+      case 'oilFund':
+        c.econ.saving = true;
+        break;
+      case 'spendFund':
+        c.econ.saving = false;
+        break;
+      case 'oilEmbargo':
+        cutSupply(s, c, localRng(s, c));
+        break;
+      case 'voteDistrict':
+        c.pol!.rule = 'smd';
+        break;
+      case 'voteTwoRound':
+        c.pol!.rule = 'twoRound';
+        break;
+      case 'voteProportional':
+        c.pol!.rule = 'pr';
+        break;
+      case 'snapElection':
+        c.pol!.nextVote = s.tickIndex + 2;
+        break;
+      case 'nuclearProgram': // A5: 5 anos até as primeiras ogivas (blocs.ts)
+        c.mil.nukeProg = PROGRAM;
+        break;
+      case 'dismantle':
+        c.mil.nukes = 0;
+        c.mil.nukeProg = -1;
+        s.world.bloc.tension = clip(s.world.bloc.tension - 0.05);
+        break;
+      case 'joinFund': // C1: a cota sai do caixa
+        c.mon.fund = true;
+        adjustDebt(c, 0.5);
+        break;
+      case 'leaveFund':
+        c.mon.fund = false;
         break;
       case 'conscription': // A5: o exército vira o povo em armas; doutrina e efetivo em war.ts e state.ts
         c.mil.conscription = true;

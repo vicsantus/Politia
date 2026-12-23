@@ -3,9 +3,10 @@ import { logEvent } from '../events.ts';
 import { makeName } from '../gen/names.ts';
 import { normal, range, type Rng } from '../rng.ts';
 import type { Country, EventKind, GameState, Leader } from '../types.ts';
-import { isDemocracy } from '../unlock.ts';
+import { isDemocracy, votes } from '../unlock.ts';
 import { onMetropoleShock } from './colonies.ts';
 import { openCrisis } from './crises.ts';
+import { contested, pLose, pollDay } from './elections.ts';
 import { warsOf } from './war.ts';
 import { FA_CRIT, shock } from './groups.ts';
 import { pickIdeology, pulseRevolution, type Rise } from './ideology.ts';
@@ -249,12 +250,21 @@ export function monthLeader(s: GameState, c: Country, r: Rng) {
   const p = c.pol!, t = s.tickIndex;
   p.leader.age += 1 / 12;
   const h = hazards(c, t);
-  const total = h.death + h.abdication + h.coup + h.revolt + h.assassination + h.externalRemoval;
-  if (r.next() >= total) return;
-  let u = r.next() * total, exit: Exit = 'death';
-  for (const k of ['externalRemoval', 'death', 'abdication', 'coup', 'revolt', 'assassination'] as Exit[]) {
-    exit = k;
-    if ((u -= h[k]) < 0) break;
+  let exit: Exit = 'abdication';
+  // Onde há voto, a saída regular é no dia da eleição, e não um sorteio por mês
+  const reg = votes(c) ? 12 * h.abdication : 0, polled = pollDay(c, t);
+  if (votes(c)) h.abdication = 0;
+  if (polled && r.next() < pLose(c, reg)) {
+    if (contested(s, c, r)) return;
+  } else {
+    if (polled) logEvent(s, { t, c: c.id, kind: 'election', leader: p.leader.name }, c.id === s.playerId);
+    const total = h.death + h.abdication + h.coup + h.revolt + h.assassination + h.externalRemoval;
+    if (r.next() >= total) return;
+    let u = r.next() * total;
+    for (const k of ['externalRemoval', 'death', 'abdication', 'coup', 'revolt', 'assassination'] as Exit[]) {
+      exit = k;
+      if ((u -= h[k]) < 0) break;
+    }
   }
   if (exit === 'externalRemoval') {
     const war = warsOf(s.world, c.id)[0];

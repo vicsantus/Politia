@@ -7,6 +7,7 @@ import { output } from '../src/engine/economy/organic.ts';
 import { quarterSfc } from '../src/engine/economy/sfc.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { explain, SERIES, shown, VALUE } from '../src/engine/explain.ts';
+import { MODERN_TAXES } from '../src/engine/content/levers.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { censored, seenPol } from '../src/engine/observed.ts';
 import { mulberry32 } from '../src/engine/rng.ts';
@@ -103,7 +104,7 @@ describe('confiança, valores e guerra', () => {
   const year = (s: GameState, c: Country, prep: (c: Country) => void) => {
     const x = structuredClone(c);
     prep(x);
-    yearSociety(x, structuredClone(s.world.provinces), 0);
+    yearSociety(x, structuredClone(s.world.provinces), 0, s.world.global);
     return x.soc;
   };
 
@@ -137,7 +138,7 @@ describe('confiança, valores e guerra', () => {
     c.soc.lit = c.soc.lit.map(() => 0.9);
     c.demo.literacy = 0.9;
     const from = structuredClone(c.soc);
-    for (let y = 0; y < 5; y++) yearSociety(c, s.world.provinces, 0);
+    for (let y = 0; y < 5; y++) yearSociety(c, s.world.provinces, 0, s.world.global);
     for (const k of ['sec', 'evi'] as const) {
       expect(c.soc[k][0] - from[k][0]).toBeGreaterThan(3 * (c.soc[k][3] - from[k][3]));
       expect(c.soc[k][3]).toBeGreaterThan(from[k][3]);
@@ -420,7 +421,7 @@ describe('save v8 → v10', () => {
     expect([m.schemaVersion, m.quarters]).toEqual([SCHEMA_VERSION, []]);
     m.world.countries.forEach((x, i) => {
       const o = v8.world.countries[i];
-      expect([x.gdpPerCap, x.wageRatio, x.debtPct, x.cest, x.fiscal.revenue, x.pol?.psi]).toEqual([o.gdpPerCap, o.wageRatio, o.debtPct, o.cest, o.fiscal.revenue, o.pol?.psi ?? undefined]);
+      expect([x.gdpPerCap, x.wageRatio, x.debtPct, x.cest, x.fiscal.revenue, x.pol?.psi]).toEqual([o.gdpPerCap, o.wageRatio, o.debtPct, o.cest, { ...Object.fromEntries(MODERN_TAXES.map((k) => [k, 0])), ...o.fiscal.revenue }, o.pol?.psi ?? undefined]);
       // Sem arrendamento e com a integridade na de partida, o vazamento é o da v8
       const plain = { ...x, fiscal: { ...x.fiscal, iq: 0, iq0: 0 } };
       for (const k of TAXES) expect(revenueOf(m, x, k)).toBe(revenueOf(m, plain, k));

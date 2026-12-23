@@ -1,6 +1,7 @@
 // Guerra macro entre Estados (doc 9 A5; doc 4 §1): poder de combate, desgaste, ocupação, alianças e paz.
 // Equações e design: docs/pesquisa/equacoes/guerra-a5.md. A guerra não tem batalhas: por mês, cada lado soma poder, e o placar WS anda.
 import { signals } from '../economy/adapter.ts';
+import { offGold, setCurrency } from '../economy/money.ts';
 import { gdp } from '../economy/organic.ts';
 import { logEvent } from '../events.ts';
 import { normal, type Rng } from '../rng.ts';
@@ -8,6 +9,7 @@ import type { Country, GameState, PeaceDemand, Reparation, Truce, War, WarFinanc
 import { coloniesOf, isDemocracy, type Unlock } from '../unlock.ts';
 import { TAXES } from '../content/levers.ts';
 import { ambitious, honorsAlliance, warCabinet } from './ai.ts';
+import { armsBoost, escalate } from './blocs.ts';
 import { cedeColony, emancipate, provincesOf, subjugate, transferProvinces } from './territory.ts';
 import { grantDominion, onMetropoleShock, TRIBUTE_MAX } from './colonies.ts';
 import { crisisOf, openCrisis } from './crises.ts';
@@ -15,6 +17,7 @@ import { addHostility, endPact, hostilityOf, ideoDistance, isRival, pactOf, sanc
 import { enemies, neighborsOf, topology } from './geo.ts';
 import { shock } from './groups.ts';
 import { removeExternalLeader } from './leaders.ts';
+import { afterWar } from './order.ts';
 import { psiShock } from './psi.ts';
 import { collect, effortCap, inCivilWar, inWar, mobCap, mobGoal, solventDebt, syncWarState, treasury, warEffort } from './state.ts';
 import { naval, type DipCtx } from './trade.ts';
@@ -65,7 +68,8 @@ export function combatPower(c: Country, full = false): number {
   const K = 0.5 + 3 * theta + 0.5 * canals, morale = 1 - 0.5 * ww;
   if (doctrine === 'PROF') return (0.7 + 0.4 * c.cest + 0.3 * tMil) * (1 + 1.2 * theta + 0.4 * c.uknow) * E ** 0.65 * G ** 0.35 * morale;
   if (doctrine === 'LEVEE') return (0.8 + 0.4 * c.cest + 0.25 * tMil + 0.25 * (c.pol?.ideo.share.nationalism ?? 0)) * (1 + 1.8 * theta + 0.5 * c.uknow) * E ** 0.52 * (Math.sqrt(K) * G) ** 0.48 * morale;
-  return (0.9 + 0.35 * c.cest + 0.2 * tMil) * (1 + 2.2 * theta + 0.6 * c.uknow + 0.35 * c.era + 0.25 * canals) * E ** 0.35 * (K * G) ** 0.65 * morale;
+  // A guerra da era nuclear é de máquinas: menos gente, e a técnica pesa mais
+  return (doctrine === 'NUC' ? 1.5 : 1) * (0.9 + 0.35 * c.cest + 0.2 * tMil) * (1 + 2.2 * theta + 0.6 * c.uknow + 0.35 * c.era + 0.25 * canals) * E ** 0.35 * (K * G) ** 0.65 * morale;
 }
 
 /** Revolta de uma colônia: ela ataca, e luta em casa. */
@@ -81,7 +85,7 @@ const sent = (rebel: Country) => ((rebel.col?.shockUntil ?? -1) >= 0 ? EXPEDITIO
 /** Poder de cada lado no palco. Quem luta em casa não paga distância e soma o terreno; a frente passa para a casa do atacante quando ele perde. */
 function sides(s: DipCtx, war: War): { att: number; def: number } {
   const cs = s.world.countries, attHome = isRevolt(war) || war.score < 0, home = (attHome ? war.attackers : war.defenders)[0], away = (attHome ? war.defenders : war.attackers)[0];
-  const total = (ids: number[]) => ids.reduce((t, id) => t + combatPower(cs[id]) * (id === home ? 1 : projection(s, cs[id], home)), 0);
+  const total = (ids: number[]) => ids.reduce((t, id) => t + combatPower(cs[id]) * armsBoost(s.world, id) * (id === home ? 1 : projection(s, cs[id], home)), 0);
   const bonus = terrain(s, cs[home], cs[away]), att = total(war.attackers), def = (isRevolt(war) ? sent(cs[home]) : 1) * total(war.defenders);
   return attHome ? { att: att * bonus, def } : { att, def: def * bonus };
 }
@@ -119,6 +123,13 @@ export function canWar(s: DipCtx, from: Country, to: Country, kind: 'conquest' |
     kind === 'colonial' && !backward(to) && 'reino agrário ou continental sem indústria nem democracia',
     kind === 'colonial' && w.global.normDecolonization >= 0.5 && 'norma de descolonização abaixo de 0,50',
   ]);
+}
+
+/** Aliados dispostos a atacar junto (design): vizinhos do alvo ou com litoral, em paz, sem trégua nem aliança com ele, e com motivo próprio. O jogador nunca é arrastado. */
+export function willing(s: DipCtx & { playerId: number }, from: Country, to: Country): Country[] {
+  const w = s.world, topo = topology(s.seed, w);
+  return w.countries.filter((o) => o.pol && o !== from && o !== to && o.id !== s.playerId && pactOf(w, o.id, from.id, 'ally') && !pactOf(w, o.id, to.id, 'ally') && !truceOf(w, o.id, to.id) && !inWar(o) && !inCivilWar(o) && o.mil.ww < 0.3
+    && (topo.adj[o.id].has(to.id) || (topo.coastal[o.id] && topo.coastal[to.id])) && (isRival(w, o.id, to.id) || hostilityOf(w, o.id, to.id) >= 0.15 || threat(s, to, o) >= 0.5) && !(isDemocracy(o) && isDemocracy(to))).slice(0, 3);
 }
 
 /** Aliado que não atende ao chamado: o pacto acaba, com a pecha de traidor. */
@@ -183,7 +194,7 @@ export function setFinance(c: Country, mode: WarFinance) {
   if (c.mil.finance === mode) return;
   c.mil.finance = mode;
   if (mode !== 'fiat' || c.currency !== 'GOLD') return;
-  c.currency = 'MET';
+  setCurrency(c, offGold(c));
   c.phiCred = clip(c.phiCred - 0.1);
 }
 
@@ -295,7 +306,7 @@ export function signPeace(s: GameState, war: War, side: Side, demand: PeaceDeman
   // e Stasavage). Valendo para qualquer guerra, a renda dos pobres subia a cada paz e enchia os bancos de crédito
   for (const { policy, soc, mil } of all) {
     for (const k of TAXES) policy.target[k] += 0.65 * Math.max(0, policy.rates[k] - policy.target[k]);
-    if (mil.conscription && mil.mob >= MASS) soc.g0 = Math.max(0.18, soc.g0 - 0.04);
+    if (mil.conscription && mil.mob >= MASS) soc.g0 -= 0.04; // o piso do Gini está em classes.ts
   }
   w.war.active = w.war.active.filter((x) => x !== war);
   for (const a of war.attackers) for (const b of war.defenders) {
@@ -303,6 +314,7 @@ export function signPeace(s: GameState, war: War, side: Side, demand: PeaceDeman
     w.war.truces.push({ a: Math.min(a, b), b: Math.max(a, b), until: t + TRUCE });
   }
   syncWarState(w);
+  afterWar(s, war);
   if (isRevolt(war)) return endRevolt(s, war, demand, r);
   if (provs.length) transferProvinces(s, loser.id, winner.id, provs);
   const colony = demand === 'takeColony' ? prize(s, winner, loser) : undefined;
@@ -333,6 +345,7 @@ function endRevolt(s: GameState, war: War, demand: PeaceDemand, r: Rng) {
   collect(s, c);
   c.debtPct = solventDebt(c);
   if (demand === 'independence') {
+    if (w.global.conference >= 0) (c.econ.kMerc *= 0.8), (c.sfc.credit *= 0.8); // C2: sair pela guerra destrói um quinto do capital
     emancipate(s, c, r, false);
     m.mil.defeatUntil = t + DEFEAT;
     psiShock(m, 0.05), shock(m, { FA: -0.1 });
@@ -371,7 +384,7 @@ export function sueForPeace(s: GameState, c: Country, r: Rng) {
 // ── O mês de guerra ───────────────────────────────────────────────
 
 /** Parte dos mobilizados que morre por mês, e a do capital destruída por ano no palco (doc 9 A5, por doutrina; design). */
-const LOSSES = { PROF: 0.004, LEVEE: 0.007, TOTAL: 0.011 }, RUIN = { PROF: 0.03, LEVEE: 0.05, TOTAL: 0.08 };
+const LOSSES = { PROF: 0.004, LEVEE: 0.007, TOTAL: 0.011, NUC: 0.008 }, RUIN = { PROF: 0.03, LEVEE: 0.05, TOTAL: 0.08, NUC: 0.06 };
 /** Quanto o placar anda por mês com vantagem total, e a sorte das armas (design). */
 const PACE = 4, LUCK = 1.2;
 
@@ -384,12 +397,13 @@ function bury(w: World, c: Country, dead: number) {
   for (const p of w.provinces) if (p.owner === c.id) p.pop *= c.pop / was;
 }
 
-/** Doutrina (doc 9 A5): não volta atrás. */
+/** Doutrina (doc 9 A5): só a nuclear volta atrás, com o desarmamento. */
 function drill(c: Country) {
   const m = c.mil, nat = c.pol?.ideo.share.nationalism ?? 0;
   if (m.doctrine === 'PROF' && (m.conscription || nat >= 0.15 || (c.cest >= 0.35 && m.ws !== null && m.ws <= -25))) m.doctrine = 'LEVEE';
-  // shortcut: o doc pede a era Perez 3, e o motor para na 2; subir a trava quando a Fase 6 trouxer aço e eletricidade
-  else if (m.doctrine === 'LEVEE' && c.era >= 2 && c.econ.theta >= 0.3 && c.cest >= 0.55) m.doctrine = 'TOTAL';
+  else if (m.doctrine === 'LEVEE' && c.era >= 3 && c.econ.theta >= 0.3 && c.cest >= 0.55) m.doctrine = 'TOTAL';
+  else if (m.doctrine === 'TOTAL' && m.nukes > 0) m.doctrine = 'NUC';
+  else if (m.doctrine === 'NUC' && !m.nukes) m.doctrine = 'TOTAL';
 }
 
 /** Mensal, no começo da fase 5: tropas e cansaço de todos, desgaste e ocupação de cada guerra, chamados de aliados e paz. */
@@ -415,6 +429,7 @@ export function monthWars(s: GameState, r: Rng) {
     war.occupied = isRevolt(war) && loser === D ? [] : conquest(s, winners, loser, held, Math.floor((Math.abs(war.score) / 100) * provincesOf(w, loser.id).length));
     if (war.occupied.includes(loser.capital)) onMetropoleShock(s, loser);
   }
+  for (const war of [...w.war.active]) escalate(s, war, r);
   for (const c of cs) if (c.pol || inWar(c)) monthForces(s, c, dead.get(c.id) ?? 0);
   syncWarState(w);
   for (const war of [...w.war.active]) if (w.war.active.includes(war)) negotiate(s, war, r);

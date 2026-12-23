@@ -7,12 +7,14 @@
 // centrais em 1900 e 1913.
 import { takeDue, type Command } from '../src/engine/commands.ts';
 import { D1_BANDS, indicators, outOfBand, passes, type Indicator } from '../src/engine/d1.ts';
+import { isAdapt } from '../src/engine/content/eras.ts';
 import { gdp } from '../src/engine/economy/organic.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { IDEOLOGIES } from '../src/engine/content/skills.ts';
 import { GROUPS } from '../src/engine/systems/groups.ts';
 import { rowOf } from '../src/engine/systems/leaders.ts';
+import { model } from '../src/engine/systems/modern.ts';
 import { ideoStatus } from '../src/engine/systems/ideology.ts';
 import { leaderTitle, regimeLabel } from '../src/engine/systems/regime.ts';
 import { affPol, informal } from '../src/engine/systems/society.ts';
@@ -83,7 +85,10 @@ let counting = false;
 eventHook.on = (e, s) => {
   if (!counting) return;
   const inc = (o: Record<string, number>, k: string, v = 1) => (o[k] = (o[k] ?? 0) + v);
-  if (e.kind === 'era') {
+  if (e.kind === 'decree' && isAdapt(e.decree!)) inc(era6.laws, e.ended ? `-${e.decree}` : e.decree!);
+  if (e.kind === 'conference') era6.conference.push(s.year);
+  else if (e.kind === 'era') {
+    if (e.first && e.era! > 2) (era6.first[e.era!] ??= []).push(s.year);
     if (e.era !== 2) return;
     ind.era2[ind.era2.length - 1].push(s.year);
     if (e.first) inc(ind.pioneers, s.world.countries[e.c].archetype);
@@ -140,6 +145,13 @@ eventHook.on = (e, s) => {
   }
 };
 
+// Eras 3 a 6 (6a): ano do pioneiro em cada uma, conferência e leis promulgadas e revogadas (−)
+const era6 = { first: {} as Record<number, number[]>, conference: [] as number[], laws: {} as Record<string, number> };
+// Mundo moderno (6d): maior renda de petróleo, família no poder e modelo econômico por marco
+const tally = (o: Record<string, number>, k: string) => (o[k] = (o[k] ?? 0) + 1);
+const late = { rent: {} as Record<string, number[]>, rules: {} as Record<number, Record<string, number>>, models: {} as Record<number, Record<string, number>> };
+// Moeda moderna (6b): inflação dos janeiros por regime, e Ψ e dívida dos países da Era 3 em diante por marco
+const cash = { pi: {} as Record<string, number[]>, psi: {} as Record<number, number[]>, debt: {} as Record<number, number[]> };
 const results = [];
 const marks: Record<number, { pass: number; runs: number; colonial: number; out: Partial<Record<Indicator, number>>; values: Record<string, number[]> }> = {};
 let failed = false;
@@ -158,6 +170,14 @@ for (let k = 0; k < seeds; k++) {
   const a = run(seed, (s) => {
     const sov = s.world.countries.filter((c) => c.pol), traders = s.world.countries.filter(trading), Y = traders.map(gdp), total = Y.reduce((x, y) => x + y, 0);
     pol.sovereigns += sov.length / (years + 1); // em média no período: há países que nascem e que acabam
+    if (s.year >= 1950 && MARKS.includes(s.year)) {
+      (late.rent[s.year] ??= []).push(+Math.max(...sov.map((c) => c.econ.rent)).toFixed(1));
+      for (const c of sov) tally((late.rules[s.year] ??= {}), c.pol!.leader.ideology), tally((late.models[s.year] ??= {}), model(s.world.global, c) ?? 'sem modelo');
+    }
+    if (s.year >= 1900) for (const c of sov) {
+      (cash.pi[c.currency] ??= []).push(+(100 * c.mon.pi).toFixed(1));
+      if (c.era >= 3 && MARKS.includes(s.year)) (cash.psi[s.year] ??= []).push(+c.pol!.psi.v.toFixed(2)), (cash.debt[s.year] ??= []).push(Math.round(c.debtPct));
+    }
     if (s.year === 1771) gini.push(...s.world.countries.map((c) => c.demo.gini));
     for (const k of ['ca', 'ext', 'remit'] as const) fin.world = Math.max(fin.world, Math.abs(traders.reduce((x, c, i) => x + c.sfc[k] * Y[i], 0) / total));
     if (s.year in CB_BANDS) (dip.banks[s.year] ??= []).push((100 * sov.filter((c) => c.centralBank).length) / sov.length);
@@ -396,10 +416,18 @@ const colonies5c = {
   unequalTreaties: +(col.treaties / seeds).toFixed(2),
 };
 const share = (o: Record<string, number>, n: number) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, +((100 * v) / n).toFixed(1)]));
+const middle = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
+const eras6a = {
+  pioneers: Object.fromEntries(Object.entries(era6.first).map(([k, ys]) => [k, `${Math.min(...ys)} / ${middle(ys)} / ${Math.max(...ys)} em ${ys.length} de ${seeds}`])),
+  conference: middle(era6.conference), laws: share(era6.laws, seeds * 100),
+};
+const medians = (o: Record<string, number[]>) => Object.fromEntries(Object.entries(o).map(([k, xs]) => [k, middle(xs)]));
+const money6b = { inflation: medians(cash.pi), psi: medians(cash.psi), debt: medians(cash.debt) };
+const modern6d = { oilRentTop: medians(late.rent), governs: Object.fromEntries(Object.entries(late.rules).map(([y, o]) => [y, share(o, Object.values(o).reduce((a, b) => a + b, 0))])), models: Object.fromEntries(Object.entries(late.models).map(([y, o]) => [y, share(o, Object.values(o).reduce((a, b) => a + b, 0))])) };
 const ideology4c = {
   // % das rodadas com a família ativa em algum país em 1870
   runsActive1870: share(ideo.reach, seeds),
   marks: Object.fromEntries(Object.entries(ideo.marks).map(([y, m]) => [y, { plans: m.plans, activePct: share(m.active, m.n), emergentPct: share(m.emergent, m.n), rulingPct: share(m.ruling, m.n) }])),
 };
-console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, regime4b: flag('verbose') ? regime4b : undefined, ideology4c: flag('verbose') ? ideology4c : undefined, diplomacy5a: flag('verbose') ? diplomacy5a : undefined, war5b: flag('verbose') ? war5b : undefined, colonies5c: flag('verbose') ? colonies5c : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
+console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, regime4b: flag('verbose') ? regime4b : undefined, eras6a: flag('verbose') && years > 100 ? eras6a : undefined, money6b: flag('verbose') && years > 130 ? money6b : undefined, modern6d: flag('verbose') && years > 175 ? modern6d : undefined, ideology4c: flag('verbose') ? ideology4c : undefined, diplomacy5a: flag('verbose') ? diplomacy5a : undefined, war5b: flag('verbose') ? war5b : undefined, colonies5c: flag('verbose') ? colonies5c : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
 process.exit(failed ? 1 : 0);

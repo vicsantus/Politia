@@ -1,18 +1,20 @@
 import { useState } from 'react';
 import type { CommandBody } from '../engine/commands.ts';
-import { POLITICAL_DECREES } from '../engine/content/levers.ts';
+import { ELECTION_DECREES, POLITICAL_DECREES } from '../engine/content/levers.ts';
 import { censored, seenPol } from '../engine/observed.ts';
 import { groupsOf, target, terms } from '../engine/systems/groups.ts';
-import { isPopulist } from '../engine/systems/leaders.ts';
+import { pLose } from '../engine/systems/elections.ts';
+import { hazards, isPopulist } from '../engine/systems/leaders.ts';
+import { POLY, recentCrises } from '../engine/systems/modern.ts';
 import { vetoPlayers } from '../engine/systems/policy.ts';
 import { icn, leaderTitle, oPol, pConst } from '../engine/systems/regime.ts';
 import { ruling } from '../engine/systems/skills.ts';
 import type { Axes } from '../engine/types.ts';
-import { isDemocracy } from '../engine/unlock.ts';
+import { isDemocracy, votes } from '../engine/unlock.ts';
 import { Ideologies } from './Ideologies.tsx';
 import { Causes, Indicator, type PlayerView } from './Indicator.tsx';
 import { Decrees, Levers } from './Orders.tsx';
-import { AXIS, band, fmt, GROUP, HEIR, IDEOLOGY, n2, signed, TERM, tickDate, TRAIT } from './text.ts';
+import { AXIS, band, fmt, GROUP, HEIR, IDEOLOGY, n2, RULE_NAME, signed, TERM, tickDate, TRAIT } from './text.ts';
 
 /** Aba Política: o regime e os grupos, ou as ideologias. */
 export function Politics(props: { view: PlayerView; onOrder: (body: CommandBody) => void }) {
@@ -47,6 +49,8 @@ function Government({ view, onOrder }: { view: PlayerView; onOrder: (body: Comma
       </p>
       {world.global.globalWaveRev > 0.5 && <p className="due">Uma revolução em uma grande potência agita o mundo. Um país fechado e com stress político acima de 0,45 pode ser o próximo.</p>}
       {p.reformWindowUntil >= 0 && <p className="due">A morte do último governante abriu uma janela de reforma até {tickDate(p.reformWindowUntil)}.</p>}
+      {votes(c) && <p>Próxima eleição em {p.nextVote >= 0 ? tickDate(p.nextVote) : 'data a marcar'}, por voto {RULE_NAME[p.rule]}. {blind ? 'A censura esconde as pesquisas.' : `Chance de o governo perder se fosse hoje: ${fmt(100 * pLose(c, 12 * hazards(c, clock.tickIndex).abdication))}%.`}</p>}
+      {recentCrises(c, clock.tickIndex) >= POLY.count && <p className="due">Policrise: {recentCrises(c, clock.tickIndex)} crises em 24 meses. Cada nova crise pesa mais no stress político enquanto durar.</p>}
       {p.juntaSince >= 0 && <p className="due">Os militares governam desde {tickDate(p.juntaSince)}. Depois de 4 anos podem negociar a volta aos quartéis.</p>}
 
       <details className="why">
@@ -135,6 +139,10 @@ function Government({ view, onOrder }: { view: PlayerView; onOrder: (body: Comma
       <Levers ids={['censorship']} view={view} onOrder={onOrder} />
       <h3>Decretos políticos</h3>
       <Decrees ids={POLITICAL_DECREES} view={view} onOrder={onOrder} />
+      {votes(c) && <>
+        <h3>Eleições</h3>
+        <Decrees ids={ELECTION_DECREES} view={view} onOrder={onOrder} />
+      </>}
     </>
   );
 }

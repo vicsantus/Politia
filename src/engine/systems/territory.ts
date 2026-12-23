@@ -1,7 +1,7 @@
 // Fronteiras que mudam: cessão, anexação, secessão, colonização, protetorado, independência e a troca de país do jogador (doc 3 §2, doc 9 A5 e B4,
 // PLANO5 §1).
 // Equações e design: docs/pesquisa/equacoes/guerra-a5.md. Toda conta em % do PIB muda de país em dólares, então as somas do mundo não mudam.
-import { ABOLITION, available, coloniesOf, playable, rateCap } from '../unlock.ts';
+import { isDemocracy, ABOLITION, available, coloniesOf, playable, rateCap } from '../unlock.ts';
 import { DEFAULT_RATES, LEVER } from '../content/levers.ts';
 import { ghostAcres } from '../economy/industry.ts';
 import { gdp, output, wageBase } from '../economy/organic.ts';
@@ -11,6 +11,7 @@ import { logEvent } from '../events.ts';
 import { makeName } from '../gen/names.ts';
 import type { Rng } from '../rng.ts';
 import type { Archetype, ColonyType, Country, GameState, LeverId, Province, World } from '../types.ts';
+import { forgetBloc } from './blocs.ts';
 import { incomeBase } from './classes.ts';
 import { decapitate, initColony, setForced } from './colonies.ts';
 import { crisisOf, dropCrisis, openCrisis } from './crises.ts';
@@ -116,6 +117,9 @@ function absorb(w: World, to: Country, add: Country) {
   to.freeing = [to, add].filter((c) => c.forcedLabor > 0).every((c) => c.freeing) && to.forcedLabor + add.forcedLabor > 0;
   to.forcedLabor = mean(to.forcedLabor, add.forcedLabor);
   to.kcad = mean(to.kcad, add.kcad);
+  S.fem = mean(S.fem, T.fem);
+  for (const k of ['informal', 'nairu', 'unrest', 'fx'] as const) to.mon[k] = mean(to.mon[k], add.mon[k]);
+  for (const k of ['kg', 'hc'] as const) to.mon[k] = [mean(to.mon[k][0], add.mon[k][0]), mean(to.mon[k][1], add.mon[k][1])];
   to.uknow = Math.max(to.uknow, mean(to.uknow, add.uknow)); // anexar lavradores não faz engenheiro desaprender
   S.ages = S.ages.map((p, k) => p + T.ages[k]);
   to.pop = sum(S.ages);
@@ -204,6 +208,7 @@ function leaveDiplomacy(w: World, id: number) {
   for (const x of war.active) for (const k of ['attackers', 'defenders', 'theater', 'called'] as const) x[k] = x[k].filter((c) => c !== id);
   syncWarState(w);
   forgetHegemony(w, id);
+  forgetBloc(w, id);
 }
 
 /** Fim do Estado: já sem terra nem povo, sai de tudo o que o citava. O lugar dele na lista de países fica. */
@@ -269,7 +274,8 @@ export function createState(s: GameState, parentId: number, provs: number[], r: 
     name: makeName(r, new Set(w.countries.map((c) => c.name))),
     archetype: newArchetype(child, parent, provs.length, coast(w, child)),
     centralBank: false,
-    currency: child.currency === 'GOLD' ? 'MET' : child.currency,
+    currency: child.currency === 'GOLD' ? 'MET' : child.currency === 'BW' || child.currency === 'FLOAT' ? 'FIAT' : child.currency,
+    mon: { ...child.mon, cred: 0.2, independent: false, stance: 0, tight: [0, 0] }, // a confiança na moeda fica com o banco antigo
     cest: Math.max(0.22, 0.85 * parent.cest),
     kcad: 0.85 * parent.kcad,
     phiCred: Math.max(0.22, 0.75 * parent.phiCred),
@@ -427,11 +433,16 @@ export function emancipate(s: GameState, c: Country, r: Rng, peaceful: boolean) 
     c.col = null;
     if (c.archetype === 'colonia') c.archetype = topo.coastal[c.id] && (settler || (c.colonyType === 'entreposto' && c.gdpPerCap >= 2200)) ? 'maritimo' : topo.provs[c.id] >= 14 ? 'continental' : 'agrario';
     if (!settler) c.colonyType = null; // a terra aberta e a atração de imigrantes ficam com quem era de povoamento
-    c.currency = c.archetype === 'maritimo' ? 'BIM' : 'MET';
+    c.currency = w.global.conference >= 0 ? (w.global.bretton >= 0 ? 'BW' : 'FIAT') : c.archetype === 'maritimo' ? 'BIM' : 'MET'; // depois da conferência ninguém cunha prata
     c.mil = { ...emptyMil(), doctrine: c.mil.doctrine, mob: c.mil.mob, ww: c.mil.ww, warDmg: c.mil.warDmg };
     // Quem já tinha assembleia nasce república censitária; as outras, um caudilho ou uma casa real
     if (settler) Object.assign(a, { her: 0, pol: Math.max(a.pol, 0.35), lib: Math.max(a.lib, 0.45), leg: Math.max(a.leg, 0.5), pers: Math.min(a.pers, 0.35) });
     else Object.assign(a, { her: a.her > 0.5 || r.next() < 0.35 ? 0.75 : 0, pers: Math.max(a.pers, 0.45), pol: Math.max(a.pol, 0.1), lib: Math.max(a.lib, 0.15) });
+    // Depois da conferência (design): a junta monetária vira banco central, e a metrópole democrática deixa a constituição dela, que muitos não seguram
+    if (w.global.conference >= 0) {
+      if (r.next() < 0.35) c.centralBank = true;
+      if (peaceful && isDemocracy(old) && r.next() < 0.3) Object.assign(a, { her: 0, pol: Math.max(a.pol, 0.55), lib: Math.max(a.lib, 0.45), leg: Math.max(a.leg, 0.55), pers: Math.min(a.pers, 0.35) });
+    }
     c.cest = Math.max(c.cest, 0.22);
     c.phiCred = Math.max(c.phiCred, 0.25);
     c.fiscal.lastDefault = -1;
@@ -468,6 +479,7 @@ export function cedeColony(w: World, from: Country, to: Country, c: Country) {
 function takeOver(s: GameState, id: number) {
   const old = s.world.countries[s.playerId];
   s.playerId = id;
+  Object.assign(s.legacy, { slaves: false, demSince: -1, storm: -1 }); // os marcos ficam; a contagem recomeça no país novo
   s.handover = null;
   s.quarters = [];
   s.history = [];

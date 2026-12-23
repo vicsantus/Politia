@@ -1,23 +1,28 @@
 // Gatilhos, abertura e resolução das crises. Só soberanos as abrem sozinhos; a colônia do jogador recebe as que vêm da metrópole. Opções e efeitos:
 // content/crises.ts.
 import { CRISES } from '../content/crises.ts';
+import { TURN, type AdaptEra } from '../content/eras.ts';
 import { DECREE_SHOCK } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
+import { capability, tide } from '../economy/eras.ts';
+import { live } from '../economy/money.ts';
 import { planKY, stagnant } from '../economy/plan.ts';
 import { reserveGoal } from '../economy/sfc.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
 import { coloniesOf, isDemocracy, MINORITY, SABOTAGE, type Ctx } from '../unlock.ts';
-import type { Axes, Country, CrisisId, GameState, GroupId } from '../types.ts';
+import type { Axes, Country, Global, CrisisId, GameState, GroupId } from '../types.ts';
 import { aiChoose, STRONGMAN } from './ai.ts';
 import type { TradeWar } from './diplomacy.ts';
+import { countCrisis, medianVoter } from './modern.ts';
+import { canWar, odds } from './war.ts';
 import { shock } from './groups.ts';
 import { isPopulist } from './leaders.ts';
 import { decree } from './policy.ts';
 import { psiShock } from './psi.ts';
-import { oPol, syncRegime } from './regime.ts';
+import { icn, oPol, syncRegime } from './regime.ts';
 import { affPol, youthShare } from './society.ts';
-import { adjustDebt, inWar, netEmpire } from './state.ts';
+import { adjustDebt, elderly, inAnyWar, inWar, netEmpire, treasury } from './state.ts';
 import { breakAway } from './territory.ts';
 import { gravity } from './trade.ts';
 
@@ -73,7 +78,9 @@ function applyOption(s: GameState, c: Country, id: CrisisId, k: number, trigger:
   if (!c.alive) return logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id, option: k }, c.id === s.playerId); // a paz aceita acabou com o país
   if (id === 'bankingCrisis' || id === 'suddenStop') contagion(s, c);
   if (c.pol) syncRegime(s, c);
-  if (CRISES[id].cooldown) holder(c).cooldown[id] = s.tickIndex + CRISES[id].cooldown;
+  countCrisis(s, c, id);
+  // A própria escolha pode ter comprado um prazo maior (obras de prevenção)
+  if (CRISES[id].cooldown) holder(c).cooldown[id] = Math.max(s.tickIndex + CRISES[id].cooldown, holder(c).cooldown[id] ?? 0);
   logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id, option: k }, c.id === s.playerId);
 }
 
@@ -107,11 +114,14 @@ export const exclusion = (c: Country) =>
   clip((c.pol!.coalition.includes('GER') ? 0 : 0.55 * (1 - c.pol!.groups.GER.loy)) + 0.6 * c.soc.ineq - (c.soc.autonomy ? 0.25 : 0));
 
 /** O que janeiro trouxe de fora: refugiados do ano (fração da população) e a disputa comercial de cada país. */
-export interface Abroad { refugees: number[]; tradeWars: Map<number, TradeWar> }
+export interface Abroad { refugees: number[]; tradeWars: Map<number, TradeWar>; choke: Map<number, { other: number; dep: number }> }
 /** Entrada de refugiados em um ano que abre a crise. */
 const REFUGEES = 0.005;
 /** Chance anual de a IA tratar uma tarifa agressiva como guerra comercial (design). O jogador sempre decide. */
 const P_TRADE_WAR = 0.3;
+
+/** Crédito acima da tendência que quebra os bancos, em p.p.: sozinho, ou com o produto caindo. Depois da conferência há regra e seguro de depósito, e só um excesso maior os quebra. */
+export const bankLimits = (g: Global): [boom: number, bust: number] => (g.conference < 0 ? [10, 2] : [15, 6]);
 
 /** Mensal (fase 5): no máximo uma crise por país por vez, fora do cooldown. */
 export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
@@ -134,18 +144,27 @@ export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
   }
   // Doc 1 (Basileia III) e A2: crédito 10 p.p. acima da tendência, ou 2 p.p. com o produto caindo
   const x = c.sfc, creditGap = x.credit - x.trend;
-  if (ready('bankingCrisis') && !c.econ.plan && c.econ.bFin >= 0.25 && (creditGap >= 10 || (creditGap >= 2 && x.gap < -SLUMP)))
+  const [boom, bust] = bankLimits(s.world.global);
+  if (c.era >= 4 && ready('balanceSheet') && !c.econ.plan && creditGap >= 9) return open('balanceSheet', { creditGap, gap: 100 * x.gap });
+  if (ready('bankingCrisis') && !c.econ.plan && c.econ.bFin >= 0.25 && (creditGap >= boom || (creditGap >= bust && x.gap < -SLUMP)))
     return open('bankingCrisis', { creditGap, gap: 100 * x.gap });
   // A2 (image384): pressão cambial, ou reservas 35% menores em 2 trimestres com déficit externo
   // É súbita: só reabre depois de a pressão ceder por 12 meses
   if (m.pressure > SUDDEN_STOP && !ready('suddenStop')) p.cooldown.suddenStop = Math.max(p.cooldown.suddenStop!, t + 12);
-  if (ready('suddenStop') && (m.pressure > SUDDEN_STOP || (x.ca < -1 && x.res < 0.65 * x.prev[0])))
+  if (ready('suddenStop') && c.mon.program < 0 && (m.pressure > SUDDEN_STOP || (x.ca < -1 && x.res < 0.65 * x.prev[0])))
     return open('suddenStop', { pressure: m.pressure, ca: x.ca, res: x.res });
+  const money = c.mon;
+  if (live(c) && !c.econ.plan) {
+    if (ready('hyperinflation') && money.pi > 0.4) return open('hyperinflation', { pi: 100 * money.pi, cred: money.cred });
+    if (ready('stagflation') && c.era >= 3 && money.pi > 0.07 && x.gap < -0.008 && x.u > money.nairu + 0.005) return open('stagflation', { pi: 100 * money.pi, unemp: 100 * x.u });
+  }
   const rho = s.world.global.globalMetallicRatio;
   if (ready('gresham') && c.currency === 'BIM' && Math.abs(rho - f.legalRatio) > 0.5) return open('gresham', { mkt: rho, legal: f.legalRatio });
   // Doc 3 §1: jovens em 25% dos adultos, sem trabalho e na cidade
   const young = youthShare(c);
   if (ready('youthRevolt') && c.demo.urban >= 0.15 && young >= 0.25 && m.unemployment >= 15) return open('youthRevolt', { young: 100 * young, unemp: m.unemployment });
+  // Meio da era: a bolha da tecnologia nova estoura (doc 5 §3)
+  if (c.era >= 3 && c.econ.inst >= 0.5 && c.econ.adaptYear[c.era - 3] < 0) return open(TURN[c.era as AdaptEra], { era: c.era });
   // Antes do motim e da revolta regional, que são a forma branda das duas
   const S = c.soc, censorship = c.policy.rates.censorship, ger = p.groups.GER.loy, hi = exclusion(c);
   if (ready('cascade') && censorship >= 70 && p.psi.v > 0.65) return open('cascade', { cens: censorship, psi: p.psi.v });
@@ -161,7 +180,9 @@ export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
     return open('impeachment', { loy: worst, split, scandal: +scandal });
   // Quem já fechou o Legislativo volta mais cedo, e num país menos dividido, para o degrau seguinte
   const eroding = c.axes.leg <= 0.45 && c.axes.pers >= 0.35, bold = eroding || STRONGMAN.includes(L.ideology) || isPopulist(c);
-  if (ready('autogolpe') && democracy && L.tPers > 0.65 && split > (eroding ? 0.35 : 0.42) && (p.psi.v > 0.3 || x.gap < -0.015 || f.iq < 0.52) && r.next() < (bold ? 0.18 : 0.06))
+  // No recuo do entreguerras bastam um governante com vontade de mandar e um país menos dividido
+  const flow = tide(s.world.global), ebb = flow < 0;
+  if (ready('autogolpe') && democracy && L.tPers > (ebb ? 0.35 : 0.65) && split > (eroding ? 0.35 : 0.42) - (ebb ? 0.2 : 0) && (ebb || p.psi.v > 0.3 || x.gap < -0.015 || f.iq < 0.52) && r.next() < (bold ? 0.18 : ebb ? 0.09 : 0.06) * (flow > 0 ? 0.4 : 1))
     return open('autogolpe', { pers: L.tPers, split });
   if (ready('riot') && p.psi.v > 0.6) return open('riot', { psi: p.psi.v, mass: p.psi.mass, elite: p.psi.elite, state: p.psi.state });
   if (ready('regional') && S.minority >= MINORITY && ger < SABOTAGE) return open('regional', { minority: 100 * S.minority, loy: ger });
@@ -178,6 +199,25 @@ export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
   if (ready('company') && m.company > 60 && c.econ.companyLoss >= 3) return open('company', { comp: m.company / 100, years: c.econ.companyLoss });
   if (ready('corruptionScandal') && f.iq < 0.55 && r.next() < 0.3 * (0.55 - f.iq) * (1 - censorship / 100) * (0.3 + 0.7 * c.axes.lib))
     return open('corruptionScandal', { iq: f.iq, cens: censorship });
+  const rel = c.gdpPerCap / s.world.global.yFrontier, take = treasury(c);
+  if (ready('middleIncome') && s.world.global.front >= 4.5 && c.era >= 2 && c.era <= 4 && rel > 0.15 && rel < 0.4 && capability(c) < 0.85 && r.next() < 0.05) return open('middleIncome', { rel: 100 * rel, literacy: 100 * c.demo.literacy });
+  if (ready('informalSpiral') && s.world.global.conference >= 0 && c.era >= 1 && take < 13 && money.informal > 0.38 && r.next() < 0.1) return open('informalSpiral', { informal: 100 * money.informal, take });
+  // Doc 5 e doc 3, só com o mundo na Era 3 em diante: antes, mudariam o que já está calibrado
+  const g = s.world.global, front = g.front;
+  if (front >= 3) {
+    const old = elderly(c), choke = abroad?.choke.get(c.id);
+    if (ready('ecoCatastrophe') && front >= 4 && r.next() < 0.004 * (1 + front - 4) * (0.6 + c.demo.urban)) return open('ecoCatastrophe', { cost: 1 + 2 * r.next() });
+    if (choke && ready('chokepoint')) return open('chokepoint', { other: choke.other, dep: 100 * choke.dep });
+    if (ready('generalStrike') && c.era >= 3 && p.groups.SIN.loy < 0.68 && (x.u > 0.1 || c.mon.pi > 0.07 || c.econ.hist[3][1] / c.econ.hist[0][1] <= 1.01) && r.next() < 0.12 + 0.002 * c.policy.rates.unions) return open('generalStrike', { loy: p.groups.SIN.loy, unemp: 100 * x.u, pi: 100 * c.mon.pi });
+    if (ready('constitutionalImpasse') && democracy && c.era >= 3 && icn(c) > 30 && (c.debtPct > 80 || p.psi.v > 0.35) && r.next() < 0.08) return open('constitutionalImpasse', { icn: icn(c), psi: p.psi.v });
+    if (ready('housingCrisis') && S.housing > 0.75 && r.next() < 0.15) return open('housingCrisis', { housing: S.housing });
+    if (ready('demographicWinter') && S.lowTfr >= 5 && old > 0.27) return open('demographicWinter', { tfr: c.demo.tfr, old: 100 * old });
+    if (ready('pensionLock') && old > 0.24 && c.debtPct > 85 && c.policy.rates.transfers >= 7) return open('pensionLock', { old: 100 * old, debt: c.debtPct, age: medianVoter(c) });
+    if (ready('diversionaryWar') && c.era >= 2 && p.psi.v > 0.5 && !democracy && !inAnyWar(c) && r.next() < 0.1) {
+      const foe = s.world.countries.find((o) => o.pol && canWar(s, c, o, 'conquest').ok && odds(s, c, o) > 0.9);
+      if (foe) return open('diversionaryWar', { other: foe.id, psi: p.psi.v });
+    }
+  }
   if (!abroad) return;
   const refugees = abroad.refugees[c.id], war = abroad.tradeWars.get(c.id);
   if (ready('refugeeWave') && refugees >= REFUGEES) return open('refugeeWave', { refugees: 100 * refugees });

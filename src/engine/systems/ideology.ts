@@ -1,10 +1,12 @@
 // Surgimento e difusão das 13 ideologias (doc 9 A4). Equações, limiares e desvios do doc: docs/pesquisa/equacoes/ideologias-a4.md.
 import { IDEOLOGIES } from '../content/skills.ts';
+import { modernity } from '../economy/eras.ts';
 import { gdp, reach as openTo } from '../economy/organic.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
 import type { Country, GameState, GroupId, IdeologyId, IdeologyState, World } from '../types.ts';
 import { isDemocracy, type Unlock } from '../unlock.ts';
+import { patron } from './blocs.ts';
 import { peoplesOf } from './geo.ts';
 import { GROUPS, shock } from './groups.ts';
 import { erode } from './policy.ts';
@@ -55,21 +57,24 @@ export function viability(w: World, c: Country): Record<IdeologyId, number> {
   const { demo: d, econ: e, axes: a, soc } = c, g = c.pol!.groups, S = c.pol!.ideo.share, r = c.policy.rates;
   const sec = secMean(c), evi = eviMean(c), media = press(c), war = +inAnyWar(c), u = c.sfc.u, gap = c.sfc.gap, y = c.gdpPerCap;
   const stuck = e.hist[3][1] / e.hist[0][1] <= 1.03; // salário parado há 3 anos
+  const M = modernity(w.global); // 0 antes da Era 3 do mundo: até lá, as contas são as da 4c
   const left = S.socialism + S.socialDemocracy, muzzled = c.pol!.ideo.banned.some((m) => m === 'socialism' || m === 'socialDemocracy') ? 1 : cens(c);
   return {
     liberalism: sig(d.urban, 0.1, 25) * sig(d.literacy, 0.25, 10) * sig(c.classes.pi[2] + c.classes.pi[3], 0.17, 20) * sig(media, 0.2, 12) * (0.45 + 0.55 * sig(e.open, 0.13, 20)) * (0.65 + 0.175 * (sec + evi)),
     conservatism: clip(0.15 + 0.4 * (1 - 0.5 * (sec + evi)) + 0.2 * c.privest + 0.15 * (g.EA.w + g.IR.w) + (S.liberalism + S.socialism >= 0.1 ? 0.15 : 0), 0.15, 0.9),
-    nationalism: sig(d.literacy, 0.18, 10) * sig(media, 0.18, 10) * Math.max(sig(c.fiscal.lAdm, 0.35, 12), sig(soc.minority, 0.1, 20), war, +c.mil.conscription, w.global.globalWaveRev > 0.2 ? 0.9 : 0),
+    nationalism: sig(d.literacy, 0.18, 10) * sig(media, 0.18, 10) * Math.max(sig(c.fiscal.lAdm, 0.35, 12), sig(soc.minority, 0.1, 20), war, +c.mil.conscription, w.global.globalWaveRev > 0.2 ? 0.9 : 0)
+      * (1 - 0.6 * M * (1 - Math.max(war, soc.nativism))), // num Estado antigo e em paz, a nação já não é novidade: só a guerra ou o medo do estrangeiro a reacendem
     socialism: sig(e.theta, 0.13, 22) * sig(d.urban, 0.19, 16) * sig(d.literacy, 0.25, 10) * Math.max(sig(d.gini, 0.42, 18), stuck ? 0.8 : 0.3, sig(u, 0.07, 25)) * (0.65 + 0.35 * sec),
     anarchism: Math.max(sig(e.theta, 0.13, 20), sig(c.classes.pi[0], 0.35, 12)) * sig(muzzled, 0.5, 10) * sig(0.25 - a.pol, 0, 18) * Math.max(sig(sec, 0.32, 10), sig(a.cler, 0.35, 10), sig(0.45 - g.IR.loy, 0, 12)) * sig(d.literacy, 0.2, 10),
-    socialDemocracy: sig(e.theta, 0.13, 22) * sig(a.pol, 0.38, 16) * sig(g.SIN.w, 0.12, 22) * sig(d.literacy, 0.38, 10) * (0.65 + 0.35 * evi),
+    socialDemocracy: sig(e.theta, 0.13, 22) * sig(a.pol, 0.38, 16) * sig(g.SIN.w, 0.12 - 0.04 * M, 22) * sig(d.literacy, 0.38, 10) * (0.65 + 0.35 * evi),
     christianDemocracy: sig(sec, 0.38, 12) * sig(a.pol, 0.34, 16) * Math.max(sig(g.IR.w, 0.07, 30), sig(a.cler, 0.25, 14)),
     leninism: sig(S.socialism, 0.09, 32) * Math.max(sig(c.pol!.psi.v, 0.58, 14), war, sig(0.2 - a.pol, 0, 20) * sig(e.theta, 0.12, 20)) * (0.7 + 0.3 * sec),
     fascism: sig(Math.max(a.pol, oPol(c)), 0.3, 14) * Math.max(sig(-gap, 0.03, 50), sig(u, 0.12, 24)) * sig(S.socialism + S.leninism, 0.13, 28) * Math.max(sig(a.mil, 0.4, 12), sig(r.army, 4.5, 1.5), war) * (1 - 0.5 * evi),
     developmentalism: sig(0.6 * w.global.yFrontier - y, 0, 0.002) * sig(d.urban, 0.18, 16) * sig(c.cest, 0.38, 14) * (w.global.perezEra >= 2 ? 1 : 0.15) * sig(0.24 - e.theta, 0, 18),
-    neoliberalism: Math.max(sig(c.debtPct, 75, 0.06), sig(treasury(c), 24, 0.3)) * sig(e.bFin, 0.52, 14) * sig(S.socialDemocracy + S.developmentalism + S.leninism, 0.15, 22) * (c.era >= 2 ? 1 : 0.05),
+    // A estagflação desmoraliza o pacto keynesiano e abre a porta (doc 9 A4)
+    neoliberalism: Math.max(sig(c.debtPct, 75, 0.06), sig(treasury(c), 30, 0.3), sig(c.mon.trend, 0.07, 60)) * sig(e.bFin, 0.52 - 0.12 * M, 14) * sig(S.socialDemocracy + S.developmentalism + S.leninism, 0.15 - 0.05 * M, 22) * (c.era >= 2 ? 1 : 0.05) * clip(0.1 + 2 * (w.global.front - 4.5)),
     ecologism: sig(y, 16000, 0.0004) * sig(evi, 0.62, 14) * sig(d.literacy, 0.8, 14) * sig(0.08 - u, 0, 30),
-    populism: sig(affPol(c), 0.45, 14) * Math.max(sig(0.45 - c.fiscal.iq, 0, 14), sig(-gap, 0.02, 50), stuck ? 0.65 : 0.15) * sig(a.pol, 0.38, 16) * sig(media, 0.45, 12),
+    populism: sig(affPol(c), 0.45 - 0.1 * M, 14) * Math.max(sig(0.45 - c.fiscal.iq, 0, 14), sig(-gap, 0.02, 50), stuck ? 0.65 : 0.15, M * sig(soc.nativism, 0.3, 14)) * sig(a.pol, 0.38, 16) * sig(media, 0.45, 12) * (1 + 0.5 * soc.nativism + 0.4 * soc.net),
   };
 }
 
@@ -84,10 +89,10 @@ const normalize = (S: IdeologyState['share']) => {
   const sum = IDEOLOGIES.reduce((t, m) => t + S[m], 0);
   for (const m of IDEOLOGIES) S[m] /= sum;
 };
-/** Refaz a lista de famílias que disputam o poder, com histerese. Devolve as que entraram. */
-function updateActive(c: Country, wave = false): IdeologyId[] {
+/** Refaz a lista de famílias que disputam o poder, com histerese. Devolve as que entraram. `plural`: no mundo moderno há mais partidos, e cada um precisa de menos gente. */
+function updateActive(c: Country, wave = false, plural = 0): IdeologyId[] {
   const I = c.pol!.ideo, was = I.active, now = ruling(c);
-  I.active = IDEOLOGIES.filter((m) => m === now || I.share[m] >= (was.includes(m) ? FADE : wave ? WAVE : ACTIVATE));
+  I.active = IDEOLOGIES.filter((m) => m === now || I.share[m] >= (was.includes(m) ? FADE : wave ? WAVE : ACTIVATE) - 0.05 * plural);
   return I.active.filter((m) => !was.includes(m));
 }
 
@@ -105,15 +110,18 @@ export function yearIdeologies(s: GameState, { X, idx }: Gravity = gravity(s)) {
       const weight = (k: number) => Y[k] * (0.4 + sov[k].econ.open);
       if (c.era >= 1 && (lead < 0 || weight(i) > weight(lead))) lead = i;
     });
+  const at = new Map(sov.map((c, i) => [c.id, i]));
   sov.forEach((c, i) => {
+    // Num bloco, a ideia vem do líder dele, e não do hegêmona (C1)
+    const chief = patron(w, c.id), top = chief ? (at.get(chief.id) ?? lead) : lead;
     const I = c.pol!.ideo, S = before[i], V = viability(w, c), media = press(c), censor = cens(c), open = openTo(c), row = idx[c.id];
     const links = sov.map((o, j) => (X[row][idx[o.id]] + X[idx[o.id]][row]) * prox[i][j] * loud(o));
     const total = links.reduce((a, b) => a + b, 0), reach = total > 0 ? clip(0.35 + 2 * open, 0.35) / total : 0;
     const example = sov.map((o) => (inPulse(o, t) ? 1 + HEURISTIC / (0.25 + oPol(c)) : 1));
-    const pull = lead >= 0 && lead !== i ? (pulled * VERTICAL * 0.35 * clip(2 * open) * Y[lead] * loud(sov[lead])) / (Y[lead] + Y[i]) : 0;
+    const pull = top >= 0 && top !== i ? ((top === lead ? pulled : 1.3) * VERTICAL * 0.35 * clip(2 * open) * Y[top] * loud(sov[top])) / (Y[top] + Y[i]) : 0;
     const next = {} as IdeologyState['share'];
     for (const m of IDEOLOGIES) {
-      const D = links.reduce((a, l, j) => a + l * reach * before[j][m] * example[j], 0) + (pull && pull * before[lead][m]);
+      const D = links.reduce((a, l, j) => a + l * reach * before[j][m] * example[j], 0) + (pull && pull * before[top][m]);
       const repress = I.banned.includes(m) ? 0.45 + 0.55 * censor : 0;
       next[m] = Math.max(0, S[m] + (ALPHA_V * V[m] + ALPHA_D * D * (0.35 + 0.65 * V[m]) - REPRESS * repress) * media - DECAY * (1 - V[m]) * S[m]);
     }
@@ -130,7 +138,7 @@ export function yearIdeologies(s: GameState, { X, idx }: Gravity = gravity(s)) {
     I.share = next;
     normalize(next);
     const wave = w.global.globalWaveRev > 0.5 || sov.some((o, j) => prox[i][j] >= 0.5 && inPulse(o, t));
-    for (const m of updateActive(c, wave)) logEvent(s, { t, c: c.id, kind: 'ideology', ideology: m }, c.id === s.playerId);
+    for (const m of updateActive(c, wave, modernity(w.global))) logEvent(s, { t, c: c.id, kind: 'ideology', ideology: m }, c.id === s.playerId);
   });
 }
 

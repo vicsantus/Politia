@@ -1,24 +1,53 @@
 // Alavancas e decretos das Eras 0 a 2 (doc 9 A1, B1, B2, B3, A3; Anexo 1; doc 3). Números de design:
 // docs/pesquisa/equacoes/fiscal-a1.md e sociedade-3b.md.
-import type { Archetype, DecreeId, GroupId, LeverId, Tax } from '../types.ts';
+import type { AdaptId, Archetype, DecreeId, GroupId, LeverId, ModernSpend, ModernTax, Rule, Tax } from '../types.ts';
+import { ADAPT, ADAPTS } from './eras.ts';
 
-export const TAXES: Tax[] = ['land', 'tithe', 'customs', 'excise', 'income'];
-/** Alavancas do Tesouro. A censura fica na aba Política. */
-export const FISCAL_LEVERS: LeverId[] = [...TAXES, 'army', 'cadastre', 'canals', 'schools'];
+/** Impostos das Eras 3 e 4 (doc 1). */
+export const MODERN_TAXES: ModernTax[] = ['payroll', 'corp', 'lvt', 'wealth', 'vat'];
+export const TAXES: Tax[] = ['land', 'tithe', 'customs', 'excise', 'income', ...MODERN_TAXES];
+/** Gasto social e econômico moderno. `jobless` é a parte do salário que o seguro repõe, e não um gasto direto. */
+export const MODERN_SPENDS: ModernSpend[] = ['health', 'transfers', 'jobless', 'admin', 'subsidies', 'energy', 'audit'];
+export const SPENDS: LeverId[] = ['army', 'cadastre', 'canals', 'schools', ...MODERN_SPENDS];
+/** Regras da moeda e do trabalho. */
+export const RULES: Rule[] = ['policyRate', 'capControl', 'minWage', 'epl', 'unions'];
+/** Alavancas do Tesouro que mudam o orçamento. A censura fica na aba Política. */
+export const FISCAL_LEVERS: LeverId[] = [...TAXES, ...SPENDS];
+/** Todas as alavancas modernas em zero: como nascem os países de 1771 e os saves antigos. */
+export const noModern = () => Object.fromEntries([...MODERN_TAXES, ...MODERN_SPENDS, ...RULES].map((k) => [k, 0])) as Record<ModernTax | ModernSpend | Rule, number>;
 
 export const LEVER: Record<LeverId, { label: string; max: number; step: number }> = {
   land: { label: 'Imposto sobre a terra', max: 20, step: 1 },
   tithe: { label: 'Dízimo (vai para a Igreja)', max: 10, step: 1 },
   customs: { label: 'Alfândega', max: 40, step: 1 },
   excise: { label: 'Excise (consumo)', max: 20, step: 1 },
-  income: { label: 'IR cedular (lucros e salários)', max: 15, step: 1 },
+  income: { label: 'Imposto de renda', max: 50, step: 1 },
+  payroll: { label: 'Encargos na folha (seguro social)', max: 35, step: 1 },
+  corp: { label: 'Imposto sobre o lucro', max: 45, step: 1 },
+  lvt: { label: 'Valor da terra', max: 5, step: 0.5 },
+  wealth: { label: 'Grandes fortunas', max: 3, step: 0.5 },
+  vat: { label: 'IVA (consumo)', max: 27, step: 1 },
   army: { label: 'Gasto militar (% do PIB)', max: 10, step: 0.5 },
   cadastre: { label: 'Levantamento cadastral (% do PIB)', max: 1, step: 0.1 },
   canals: { label: 'Canais, estradas e prospecção (% do PIB)', max: 3, step: 0.5 },
-  schools: { label: 'Escolas (% do PIB)', max: 2, step: 0.1 },
+  schools: { label: 'Escolas (% do PIB)', max: 7, step: 0.1 },
+  health: { label: 'Saúde (% do PIB)', max: 10, step: 0.5 },
+  transfers: { label: 'Aposentadorias e transferências (% do PIB)', max: 18, step: 0.5 },
+  jobless: { label: 'Seguro-desemprego (% do salário)', max: 80, step: 10 },
+  admin: { label: 'Serviços públicos (% do PIB)', max: 12, step: 0.5 },
+  subsidies: { label: 'Subsídio à indústria (% do PIB)', max: 3, step: 0.5 },
+  energy: { label: 'Subsídio à energia (% do PIB)', max: 3, step: 0.5 },
+  audit: { label: 'Fiscalização digital (% do PIB)', max: 0.5, step: 0.1 },
+  policyRate: { label: 'Juro básico (% ao ano)', max: 40, step: 0.5 },
+  capControl: { label: 'Controle de capitais (%)', max: 100, step: 10 },
+  minWage: { label: 'Salário mínimo (% do salário mediano)', max: 80, step: 5 },
+  epl: { label: 'Proteção contra demissão (%)', max: 100, step: 10 },
+  unions: { label: 'Direitos dos sindicatos (%)', max: 100, step: 10 },
   censorship: { label: 'Censura da imprensa (%)', max: 100, step: 10 }, // anda 1 passo por trimestre (policy.ts)
   propaganda: { label: 'Propaganda externa (% do PIB)', max: 0.6, step: 0.2 },
 };
+
+const fromAdapts = <T,>(f: (id: AdaptId) => T) => Object.fromEntries(ADAPTS.map((id) => [id, f(id)])) as Record<AdaptId, T>;
 
 /** Prazo em meses até o efeito. */
 export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
@@ -56,25 +85,48 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
   abolitionCompensated: { label: 'Abolir a escravidão com indenização', delay: 12 },
   abolitionGradual: { label: 'Lei do ventre livre (abolição gradual)', delay: 6 },
   abolitionImmediate: { label: 'Abolir a escravidão já, sem indenização', delay: 0 },
+  issueFiat: { label: 'Adotar o papel-moeda', delay: 6 },
+  joinBretton: { label: 'Aderir a Bretton Woods', delay: 6 },
+  floatCurrency: { label: 'Deixar o câmbio flutuar', delay: 0 },
+  bankIndependence: { label: 'Dar autonomia ao banco central', delay: 12 },
+  endIndependence: { label: 'Tirar a autonomia do banco central', delay: 0 },
+  nuclearProgram: { label: 'Programa nuclear', delay: 0 },
+  dismantle: { label: 'Desarmar o arsenal nuclear', delay: 6 },
+  joinFund: { label: 'Aderir ao FMI', delay: 6 },
+  leaveFund: { label: 'Sair do FMI', delay: 0 },
+  oilFund: { label: 'Criar um fundo soberano do petróleo', delay: 12 },
+  spendFund: { label: 'Gastar o fundo soberano', delay: 0 },
+  oilEmbargo: { label: 'Embargo do petróleo', delay: 0 },
+  voteDistrict: { label: 'Voto distrital em um turno', delay: 12 },
+  voteTwoRound: { label: 'Voto distrital em dois turnos', delay: 12 },
+  voteProportional: { label: 'Voto proporcional', delay: 12 },
+  snapElection: { label: 'Antecipar a eleição', delay: 0 },
+  ...fromAdapts((id) => ({ label: ADAPT[id].label, delay: 12 })),
 };
 
 /** Decretos que mudam o próprio regime. */
 export const REGIME_DECREES: DecreeId[] = ['grantConstitution', 'expandSuffrage', 'formalizeSuccession', 'groomSuccessor', 'purgeCircle'];
 /** Decretos que, no fim do prazo, só valem se os pré-requisitos ainda existirem. */
-export const LAPSING: DecreeId[] = [...REGIME_DECREES, 'centralPlanning', 'marketReform', 'closePorts', 'abolitionCompensated', 'abolitionGradual'];
+export const LAPSING: DecreeId[] = [...REGIME_DECREES, ...ADAPTS, 'centralPlanning', 'marketReform', 'closePorts', 'abolitionCompensated', 'abolitionGradual'];
+/** Regras do voto e o calendário, na aba Política. */
+export const ELECTION_DECREES: DecreeId[] = ['snapElection', 'voteDistrict', 'voteTwoRound', 'voteProportional'];
+/** O que se faz com a renda do petróleo, na aba Tesouro. */
+export const OIL_DECREES: DecreeId[] = ['oilFund', 'spendFund', 'oilEmbargo'];
 /** Decretos da aba Mundo. */
 export const WORLD_DECREES: DecreeId[] = ['closePorts', 'openPorts'];
+/** Decretos da aba Indústria: as adaptações das eras. */
+export const INDUSTRY_DECREES: DecreeId[] = ADAPTS;
 /** Decretos do painel de guerras. */
-export const WAR_DECREES: DecreeId[] = ['conscription', 'endConscription'];
+export const WAR_DECREES: DecreeId[] = ['conscription', 'endConscription', 'nuclearProgram', 'dismantle'];
 /** Decretos do painel do império. */
 export const EMPIRE_DECREES: DecreeId[] = ['abolitionCompensated', 'abolitionGradual', 'abolitionImmediate'];
 /** Decretos da aba Política; os outros ficam no Tesouro. */
 export const POLITICAL_DECREES: DecreeId[] = [...REGIME_DECREES, 'civilService', 'bigBangReform', 'abolishSerfdom', 'autonomy', 'revokeAutonomy'];
 /** Custo de um decreto quando entra em vigor, em p.p. do PIB somados à dívida (design). */
-export const DECREE_DEBT: Partial<Record<DecreeId, number>> = { abolishTaxFarming: 2, bigBangReform: 2 };
+export const DECREE_DEBT: Partial<Record<DecreeId, number>> = { abolishTaxFarming: 2, bigBangReform: 2, ...Object.fromEntries(ADAPTS.flatMap((id) => (ADAPT[id].debt ? [[id, ADAPT[id].debt]] : []))) };
 
 /** Decretos opostos: ordenar um tira o outro da fila e do prazo. */
-export const RIVAL: Partial<Record<DecreeId, DecreeId>> = { promoteEnclosures: 'banEnclosures', banEnclosures: 'promoteEnclosures', adoptGold: 'leaveGold', leaveGold: 'adoptGold', autonomy: 'revokeAutonomy', revokeAutonomy: 'autonomy', closePorts: 'openPorts', openPorts: 'closePorts', conscription: 'endConscription', endConscription: 'conscription' };
+export const RIVAL: Partial<Record<DecreeId, DecreeId>> = { promoteEnclosures: 'banEnclosures', banEnclosures: 'promoteEnclosures', adoptGold: 'leaveGold', leaveGold: 'adoptGold', autonomy: 'revokeAutonomy', revokeAutonomy: 'autonomy', closePorts: 'openPorts', openPorts: 'closePorts', conscription: 'endConscription', endConscription: 'conscription', bankIndependence: 'endIndependence', endIndependence: 'bankIndependence', nuclearProgram: 'dismantle', dismantle: 'nuclearProgram', joinFund: 'leaveFund', leaveFund: 'joinFund', oilFund: 'spendFund', spendFund: 'oilFund', issueFiat: 'adoptGold', joinBretton: 'floatCurrency', floatCurrency: 'joinBretton', ...Object.fromEntries(ADAPTS.flatMap((id) => (ADAPT[id].rival ? [[id, ADAPT[id].rival]] : []))) };
 
 /** Choque imediato na lealdade dos grupos quando o decreto vale (B3: "−35 pontos" = −0,35; o resto é design). */
 export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, number>>>> = {
@@ -112,10 +164,26 @@ export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, numb
   abolitionCompensated: { EA: -0.05, IE: 0.1, GC: 0.04 },
   abolitionGradual: { EA: -0.1, IE: 0.04 },
   abolitionImmediate: { EA: -0.6, IE: 0.15, SIN: 0.1 },
+  issueFiat: { GC: -0.1, SIN: 0.05 },
+  joinBretton: { GC: 0.08, BUR: 0.05 },
+  floatCurrency: { GC: 0.03 },
+  bankIndependence: { GC: 0.12, SIN: -0.08 },
+  endIndependence: { GC: -0.15, SIN: 0.05 },
+  nuclearProgram: { FA: 0.12, IE: -0.05 },
+  dismantle: { FA: -0.2, IE: 0.1 },
+  joinFund: { GC: 0.06, SIN: -0.03 },
+  leaveFund: { GC: -0.08, SIN: 0.05 },
+  oilFund: { SIN: -0.08, BUR: 0.05, IE: 0.05 },
+  spendFund: { SIN: 0.12, GC: -0.05 },
+  oilEmbargo: { FA: 0.05, GC: -0.05 },
+  voteDistrict: { EA: 0.05, IE: -0.04 },
+  voteTwoRound: { IE: 0.03 },
+  voteProportional: { SIN: 0.06, IE: 0.05, EA: -0.05 },
+  ...fromAdapts((id) => ADAPT[id].shock),
 };
 
 /** Alíquotas de partida (p.p.) por arquétipo: o gerador escala os impostos até a receita-alvo. Também é o alvo da IA mínima. */
-export const DEFAULT_RATES: Record<Archetype, Record<Tax, number>> = {
+export const DEFAULT_RATES: Record<Archetype, Record<'land' | 'tithe' | 'customs' | 'excise' | 'income', number>> = {
   maritimo: { land: 4, tithe: 5, customs: 20, excise: 8, income: 0 },
   cidade: { land: 2, tithe: 4, customs: 15, excise: 10, income: 0 },
   continental: { land: 8, tithe: 8, customs: 12, excise: 5, income: 0 },

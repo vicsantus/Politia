@@ -10,6 +10,8 @@ import { empireYear } from './ai.ts';
 import { crisisOf, openCrisis } from './crises.ts';
 import { cinc, isRival, unlock } from './diplomacy.ts';
 import { topology, type Topo } from './geo.ts';
+import { yearBlocs } from './blocs.ts';
+import { yearOrder } from './order.ts';
 import { localRng } from './regime.ts';
 import { psiShock } from './psi.ts';
 import { ruling } from './skills.ts';
@@ -180,6 +182,8 @@ function yearColonies(s: GameState, r: Rng, flows: Gravity = gravity(s)) {
   }
   const power = cinc(w);
   for (const c of [...w.countries]) if (c.pol && c.id !== s.playerId) empireYear(s, c, r, power, flows);
+  yearOrder(s, r);
+  yearBlocs(s, r);
 }
 
 // ── Expansão ──────────────────────────────────────────────────────
@@ -197,6 +201,7 @@ export function canColonize(s: Ctx & Pick<GameState, 'seed'>, m: Country, f: Cou
     inAnyWar(m) && 'paz',
     m.mil.ww >= 0.25 && 'cansaço de guerra abaixo de 25%',
     rationed(s, m) && 'crédito sem racionamento',
+    s.world.global.normDecolonization >= 0.5 && 'norma de descolonização abaixo de 0,50',
   ]);
 }
 

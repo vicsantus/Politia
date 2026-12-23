@@ -1,14 +1,21 @@
 // Tesouro e capacidade fiscal (doc 9 A1 + B1). Equações e design: docs/pesquisa/equacoes/fiscal-a1.md e economia-era0.md.
 import { gdp, openness, potentialGdp } from '../economy/organic.ts';
+import { live, tanzi } from '../economy/money.ts';
 import { planSpending, planSurplus } from '../economy/plan.ts';
-import { FISCAL_START, LEVER, DEFAULT_RATES, TAXES } from '../content/levers.ts';
+import { DEFAULT_RATES, FISCAL_START, LEVER, MODERN_SPENDS, TAXES } from '../content/levers.ts';
 import { range, type Rng } from '../rng.ts';
-import { available, coloniesOf, LAND_CAP, NO_CADASTRE, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
-import type { Country, LeverId, MilState, Policy, Tax, World } from '../types.ts';
+import { available, CEDULAR, coloniesOf, LAND_CAP, NO_CADASTRE, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
+import type { Country, LeverId, MilState, ModernSpend, Policy, Tax, World } from '../types.ts';
 import { skillMods } from './skills.ts';
 
-const CHI: Record<Tax, number> = { land: 0.55, tithe: 0.3, customs: 0.25, excise: 0.35, income: 0.65 };
-const GAMMA: Record<Tax, number> = { land: 1.5, tithe: 1.0, customs: 0.8, excise: 1.2, income: 1.8 };
+const CHI: Record<Tax, number> = { land: 0.55, tithe: 0.3, customs: 0.25, excise: 0.35, income: 0.65, payroll: 0.4, corp: 0.5, lvt: 0.2, wealth: 0.85, vat: 0.45 };
+const GAMMA: Record<Tax, number> = { land: 1.5, tithe: 1.0, customs: 0.8, excise: 1.2, income: 1.8, payroll: 1.4, corp: 1.3, lvt: 1.2, wealth: 0.6, vat: 1.6 };
+/** Alíquota de receita máxima (doc 1, Laffer): a de um país avançado e a de um emergente. Os números do doc para lucro (22%) são efetivos; aqui a alíquota é legal. */
+const PEAK: Partial<Record<Tax, [advanced: number, emerging: number]>> = { income: [63, 38], payroll: [48, 30], corp: [44, 32], lvt: [10, 8], wealth: [4, 2.5], vat: [34, 26] };
+const laffer = (c: Country, k: Tax, rate: number) => {
+  const p = PEAK[k];
+  return p ? Math.max(0, 1 - rate / (2 * (p[1] + (p[0] - p[1]) * clip((c.cest - 0.35) / 0.35)))) : 1;
+};
 export const S_C = 0.8; // consumo/PIB em 1771 (A3; valor cortado na imagem, design)
 const ETA_CAD = 25; // design: η = 2,5 do doc dá ~250 anos, contra os 20–40 do texto
 const DELTA_CAD = 0.005;
@@ -50,10 +57,13 @@ export function syncWarState(w: World) {
     for (const id of defenders) w.countries[id].mil.ws = Math.min(w.countries[id].mil.ws ?? 100, 0 - score);
   }
 }
+/** Programa nuclear e manutenção do arsenal, em % do PIB por ano (doc 9 A5: 0,8 a 1,5 por 5 anos). */
+export const nukeCost = (c: Country) => (c.mil.nukeProg >= 0 ? 1 : c.mil.nukes > 0 ? 0.3 : 0);
 /** Teto da mobilização, em fração do povo, por doutrina (doc 9 A5). */
 export function mobCap(c: Country): number {
   if (c.mil.doctrine === 'PROF') return 0.006 + 0.016 * clip(c.cest + 0.04 * c.policy.rates.army);
   if (c.mil.doctrine === 'LEVEE') return 0.02 + 0.04 * clip(0.5 * c.cest + 0.5 * +c.mil.conscription + 0.4 * (c.pol?.ideo.share.nationalism ?? 0));
+  if (c.mil.doctrine === 'NUC') return 0.01 + 0.03 * clip(c.cest) + 0.04 * +c.mil.conscription;
   return 0.06 + 0.08 * clip((c.gdpPerCap - 2000) / 3500);
 }
 /** Até onde a guerra leva a mobilização: sem conscrição, 45% do teto; o cansaço tira parte. */
@@ -65,6 +75,7 @@ export function effortCap(c: Country): number {
   if (!c.pol) return MILITIA;
   if (c.mil.doctrine === 'PROF') return 8 + 10 * clip(c.cest + 0.4 * c.phiCred);
   if (c.mil.doctrine === 'LEVEE') return 15 + 15 * clip(c.cest + 0.3 * c.econ.theta);
+  if (c.mil.doctrine === 'NUC') return 15 + 25 * +c.mil.conscription;
   return 35 + 41 * clip((c.gdpPerCap - 2500) / 6000);
 }
 /** Gasto da guerra além do exército de paz, em % do PIB por ano: acompanha a mobilização. */
@@ -94,13 +105,15 @@ export function empireUsd(o: Country): number {
 /** Saldo do império no Tesouro da metrópole, em % do PIB. A alfândega do comércio colonial já está na receita comum. */
 export const netEmpire = (c: Country) => c.fiscal.colonialRev - c.fiscal.spending.empire;
 
-export const emptyMil = (): MilState => ({ doctrine: 'PROF', conscription: false, finance: 'bonds', mob: 0, ww: 0, warDmg: 0, defeatUntil: -1, ws: null });
+export const emptyMil = (): MilState => ({ doctrine: 'PROF', conscription: false, finance: 'bonds', mob: 0, ww: 0, warDmg: 0, defeatUntil: -1, nukes: 0, nukeProg: -1, ws: null });
 
 /** Meta da integridade: restrições − oportunidades (doc 2 §4, image6). */
 export function iqTarget(c: Country): number {
   const f = c.fiscal, a = c.axes;
   const curbs = 0.45 * a.lib + 0.3 * a.leg + 0.25 * c.cest + 0.12 * +f.civilService - 0.12 * cens(c);
-  const chances = 0.35 * c.privest + 0.25 * c.gguild + 0.2 * c.econ.comp + 0.2 * a.pers + 0.12 * +f.taxFarming;
+  // Subsídio e dólar de dois preços compram favor (doc 1)
+  const favors = 0.03 * c.policy.rates.subsidies + 0.15 * Math.min(1, c.mon?.pfx ?? 0);
+  const chances = 0.35 * c.privest + 0.25 * c.gguild + 0.2 * c.econ.comp + 0.2 * a.pers + 0.12 * +f.taxFarming + favors;
   return clip(0.55 + 0.5 * (curbs - chances) + (f.bigBangUntil >= 0 ? 0.15 : 0) + skillMods(c).iq, 0.05, 0.95);
 }
 /** Armadilha de Rothstein (doc 3 §3): pouca confiança e muita corrupção se sustentam, e só o Big Bang as destrava. */
@@ -124,6 +137,8 @@ export const leak = (c: Country, k: Tax) =>
       skillMods(c).leak,
   );
 
+/** Economia que emite nota. */
+const formal = (c: Country) => 1 - c.mon.informal;
 /** Base do tributo como fração do PIB. */
 function base(c: Country, k: Tax): number {
   const e = c.econ;
@@ -138,22 +153,42 @@ function base(c: Country, k: Tax): number {
     }
     case 'excise': return c.demo.urban * S_C;
     case 'income': return (e.yInd + e.yMerc + 0.5 * e.yMan) / Y; // lucros, aluguéis e salários fora do campo
+    // Impostos modernos: só alcançam a economia formal (doc 1). As frações do PIB são design
+    case 'payroll': return 0.5 * (1 - agr) * formal(c);
+    case 'corp': return (0.2 * (e.yInd + e.yMerc + 0.5 * e.yMan) * formal(c)) / Y;
+    case 'vat': return 0.5 * formal(c);
+    case 'lvt': return 0.8 * c.demo.urban + 0.3 * agr; // a terra vale perto de um PIB, e a da cidade quase tudo
+    case 'wealth': return 2 * c.demo.gini;
   }
 }
 
 /** Receita efetiva em % do PIB (A1). */
 export function revenueOf(s: Ctx, c: Country, k: Tax): number {
-  if (!available(s, c, k).ok) return 0;
-  return c.policy.rates[k] * base(c, k) * Math.max(0, 1 - leak(c, k));
+  const rate = c.policy.rates[k];
+  if (!rate || !available(s, c, k).ok) return 0;
+  const gross = rate * base(c, k) * Math.max(0, 1 - leak(c, k)) * tanzi(c);
+  // O IR cedular segue como era; o que passa dele é progressivo, só alcança a economia formal e tem curva de Laffer
+  if (k === 'income') return (gross * (Math.min(CEDULAR, rate) + Math.max(0, rate - CEDULAR) * formal(c) * laffer(c, k, rate - CEDULAR))) / rate;
+  return gross * laffer(c, k, rate);
 }
 
 /** Tributos que entram no Tesouro (sem o dízimo, que vai para a Igreja). */
-const taxes = (c: Country) => c.fiscal.revenue.land + c.fiscal.revenue.customs + c.fiscal.revenue.excise + c.fiscal.revenue.income;
+function taxes(c: Country): number {
+  const r = c.fiscal.revenue;
+  let t = 0;
+  for (const k of TAXES) if (k !== 'tithe') t += r[k];
+  return t;
+}
 /** Excedente das estatais, só na planificação. */
 export const stateSurplus = (c: Country) => (c.econ.plan ? planSurplus(c, taxes(c)) : 0);
 /** Receita do Tesouro. */
-export const treasury = (c: Country) => taxes(c) + stateSurplus(c) + warTax(c) + c.fiscal.colonialRev;
-export const spending = (c: Country) => Object.values(c.fiscal.spending).reduce((a, b) => a + b, 0);
+export const treasury = (c: Country) => taxes(c) + stateSurplus(c) + warTax(c) + c.fiscal.colonialRev + c.fiscal.oilRev;
+export function spending(c: Country): number {
+  const sp = c.fiscal.spending;
+  let t = 0;
+  for (const k in sp) t += sp[k as keyof typeof sp]; // Object.values().reduce() aqui era 14% do tempo do tick
+  return t;
+}
 /**
  * Receita e gasto sem a guerra e as indenizações. É o que a IA equilibra (ai.ts): quem subisse imposto para cobrir a guerra teria recessão e quebra
  * de bancos. Caixa, dívida e racionamento cobram tudo.
@@ -168,10 +203,12 @@ export function domesticBudget(c: Country): { T: number; G: number } {
   return { T: T - c.fiscal.colonialRev, G: G - c.fiscal.spending.empire };
 }
 
+/** O que o credor cobra a mais de uma moeda que perde valor, e a menos sob Bretton Woods, com o capital preso (repressão financeira, A2; design). */
+const inflationRisk = (c: Country) => (live(c) ? Math.min(0.08, 0.3 * Math.max(0, c.mon.trend - 0.05)) - (c.currency === 'BW' ? 0.01 : 0) : 0);
 /** Prêmio de risco soberano (B1, image176) + 2 p.p. para dívida não consolidada + 1 p.p. com o grande capital sabotando (design) − 1,5 p.p. no Padrão-Ouro (A2: −100 a −250 pontos-base) − 2 p.p. por ponto de integridade ganho (doc 1). `privilege`: o que o mundo paga para guardar os títulos do hegêmona (doc 6). */
 export function rSov(c: Country, privilege = 0): number {
   const phi = c.phiCred, d = c.debtPct / 100;
-  const rate = 0.03 + 0.075 * (1 - phi) + 0.04 * Math.max(0, d - 0.8) * (1 - 0.7 * phi) + (c.fiscal.consolidated ? 0 : 0.02) + (sabot(c, 'GC') ? 0.01 : 0) - (c.currency === 'GOLD' ? 0.015 : 0) - 0.02 * (c.fiscal.iq - c.fiscal.iq0) - privilege;
+  const rate = 0.03 + 0.075 * (1 - phi) + 0.04 * Math.max(0, d - 0.8) * (1 - 0.7 * phi) + (c.fiscal.consolidated ? 0 : 0.02) + (sabot(c, 'GC') ? 0.01 : 0) - (c.currency === 'GOLD' ? 0.015 : 0) - 0.02 * (c.fiscal.iq - c.fiscal.iq0) - privilege + inflationRisk(c);
   return Math.max(Math.min(rate, 0.01), rate + skillMods(c).rSov); // habilidade não leva o juro abaixo de 1%
 }
 
@@ -196,6 +233,14 @@ export const rationed = (s: Ctx, c: Country) => sovereign(c) && c.fiscal.lastDef
 /** Juro a menos do hegêmona, até a crise terminal (doc 6: prêmio de conveniência; design). O gerador ainda não tem hegemonia. */
 const bondPrivilege = ({ hegemony: h }: World, c: Country) => (h?.id === c.id && h.phase < 4 ? 0.008 * (h.triad[c.id]?.[2] ?? 0) : 0);
 
+/** Gente com 65 anos ou mais, fração do povo. */
+export const elderly = (c: Country) => (c.soc ? c.soc.ages[4] / c.pop : 0);
+/** Promessa de aposentadoria: acima de 20% de idosos, cada um custa mais (doc 3: +0,34% do PIB por ponto; aqui, na proporção do que o país já paga). */
+export const pensionDrift = (c: Country) => 1 + 1.2 * Math.max(0, elderly(c) - 0.2);
+
+/** Gasto moderno em % do PIB. O seguro repõe parte do salário de quem está sem emprego formal na cidade (design: o salário urbano vale 60% do PIB por pessoa). */
+const spendOf = (c: Country, k: ModernSpend) => (k === 'jobless' ? 0.6 * c.policy.rates.jobless * (c.sfc?.u ?? 0) * c.demo.urban : k === 'transfers' ? c.policy.rates.transfers * pensionDrift(c) : c.policy.rates[k]);
+
 export function collect(s: Ctx, c: Country) {
   const f = c.fiscal;
   f.lAdm = lAdm(c);
@@ -210,6 +255,8 @@ export function collect(s: Ctx, c: Country) {
   sp.debt = f.coupon * c.debtPct;
   sp.war = inCivilWar(c) ? 1.5 : 0;
   sp.propaganda = c.policy.rates.propaganda;
+  sp.nukes = nukeCost(c);
+  for (const k of MODERN_SPENDS) sp[k] = spendOf(c, k);
   sp.campaign = warEffort(c) * (c.mil.finance === 'fiat' ? 0.5 : 1); // a emissão paga a outra metade
   sp.reparations = (-100 * netReparations(s.world, c.id)) / (gdp(c) || 1) + 0; // + 0: o JSON do save não guarda −0
   sp.plan = c.econ.plan ? planSpending(c, stateSurplus(c)) : 0;
@@ -274,8 +321,11 @@ const taxRates = (c: Country) => Object.fromEntries(TAXES.map((k) => [k, c.polic
 const modernBanks = (c: Country, mach: number) =>
   sovereign(c) && !c.centralBank && c.era < 2 && mach > 0 ? 0.6 * Math.min(1, Math.sqrt(mach)) * clip(0.25 + 0.75 * c.cest + 0.35 * c.demo.literacy) : 0;
 
+/** O modelo de Estado moderno que se copia (Meyer; design): na era do censo e da máquina de escrever ninguém começa do zero. Fecha metade da distância até aqui. */
+const TEMPLATE = 0.55;
+
 /** Anual: Φ_cred (B1), cadastro (A1), juro médio rumo ao marginal, profundidade bancária, históricos da revolta fiscal, capacidade estatal e integridade. */
-export function yearFiscal(c: Country, mach = 0) {
+export function yearFiscal(c: Country, mach = 0, modern = 0) {
   const f = c.fiscal, e = c.econ, a = c.axes;
   // Meta em média geométrica (design): o produto puro leva a Grã-Bretanha a ~0,18, contra o invariante 3
   c.phiCred += 0.035 * (Math.cbrt(a.leg * a.lib * e.bFin) - c.phiCred);
@@ -283,19 +333,22 @@ export function yearFiscal(c: Country, mach = 0) {
   f.coupon += 0.05 * (f.rSov - f.coupon);
   const kY = e.kMerc / gdp(c);
   // θ na meta: na industrialização kMerc/Y cai, e só com ele os bancos encolheriam nos países industriais
-  const goalFin = Math.min(0.9, 0.5 * kY + 0.5 * e.theta + (c.centralBank ? 0.2 : 0) + modernBanks(c, mach) + skillMods(c).fin);
+  const goalFin = Math.min(0.9, 0.3 * clip((c.era + e.inst - 3) / 3) + 0.5 * kY + 0.5 * e.theta + (c.centralBank ? 0.2 : 0) + modernBanks(c, mach) + skillMods(c).fin);
   e.bFin += (goalFin > e.bFin && modernBanks(c, mach) ? 0.06 : 0.02) * (goalFin - e.bFin);
   if (sabot(c, 'GC')) e.bFin = Math.max(0, e.bFin - 0.02); // greve de capital (doc 2)
   f.revHist = [...f.revHist.slice(1), domesticBudget(c).T];
   f.ratesHist = [...f.ratesHist.slice(1), taxRates(c)];
   if (!sovereign(c)) return;
-  const goal = clip(0.14 + 0.24 * c.kcad + 0.2 * c.demo.literacy + 0.16 * f.iq + 0.1 * +f.civilService + 0.08 * Math.min(1, treasury(c) / 14) - 0.1 * +f.taxFarming + skillMods(c).cest, 0.1, 0.95);
+  const own = 0.14 + 0.24 * c.kcad + 0.2 * c.demo.literacy + 0.16 * f.iq + 0.1 * +f.civilService + 0.08 * Math.min(1, treasury(c) / 14) + 0.012 * Math.min(8, c.policy.rates.admin) - 0.1 * +f.taxFarming + skillMods(c).cest;
+  const goal = clip(own + 0.35 * modern * Math.max(0, TEMPLATE - own), 0.1, 0.95);
   // Piso de 0,20 (design): abaixo dele os tributos travam e a receita vai a 0 sem volta
   c.cest = clip(c.cest + 0.03 * (goal - c.cest) - (inCivilWar(c) ? 0.015 : 0) - (sabot(c, 'BUR') ? 0.008 : 0), 0.2, 0.95);
   // Histerese (doc 1, image7): corromper é mais de 3 vezes mais rápido que limpar
   const q = iqTarget(c), pace = q < f.iq ? 0.16 : f.bigBangUntil >= 0 ? 0.1 : 0.045 * (inTrap(c) ? 0.3 : 1);
   f.iq += pace * (q - f.iq);
 }
+
+export const noSpend = () => Object.fromEntries(MODERN_SPENDS.map((k) => [k, 0])) as Record<ModernSpend, number>;
 
 /** Censura de costume de um regime. Só soberanos a têm. */
 export const customCensorship = (c: Country) => (sovereign(c) ? 10 * Math.round(10 * clip(1 - c.axes.lib - 0.15 * c.axes.leg, 0.1, 0.9)) : 0);
@@ -324,10 +377,11 @@ export function initInstitutions(c: Country, migrated = false) {
 export function initFiscal(s: Ctx, c: Country, r: Rng) {
   const start = FISCAL_START[c.archetype];
   c.fiscal = {
-    revenue: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0 },
+    revenue: Object.fromEntries(TAXES.map((k) => [k, 0])) as Record<Tax, number>,
     // Chefias (fronteira) não têm Tesouro: sem corte, sem déficit
-    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0, propaganda: 0, campaign: 0, reparations: 0, empire: 0 },
+    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0, propaganda: 0, campaign: 0, reparations: 0, empire: 0, nukes: 0, ...noSpend() },
     colonialRev: 0,
+    oilRev: 0,
     coupon: 0.025 + 0.05 * (1 - c.phiCred), // GB Φ 0,8 → 3,5% (âncora 3,3%); França Φ 0,2 → 6,5% (âncora 6,8%)
     rSov: 0,
     lAdm: lAdm(c),

@@ -163,7 +163,7 @@ export function generateGeography(seed: number): { geometry: Geometry; provinces
       coal: 0,
       metals: 0,
       plantation: 0,
-      settlerMortality: 0,
+      oil: 0, settlerMortality: 0,
       pop: 0,
       people: -1,
       urb: 0,

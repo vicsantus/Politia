@@ -137,7 +137,7 @@ describe('Ψ, grupos e crises', () => {
     expect(seen.some((e) => e.crisis === 'fiscalRevolt')).toBe(false);
     const c = sov(s);
     s.playerId = c.id;
-    c.fiscal.ratesHist[0] = { land: 1, tithe: 2, customs: 3, excise: 4, income: 0 };
+    Object.assign(c.fiscal.ratesHist[0], { land: 1, tithe: 2, customs: 3, excise: 4, income: 0 });
     c.pol!.crisis = { id: 'fiscalRevolt', opened: s.tickIndex, trigger: { rise: 3, lAdm: 0.3, leg: 0.1 } };
     resolveCrisis(s, 0);
     expect(c.policy.rates).toMatchObject({ land: 1, tithe: 2, customs: 3 });

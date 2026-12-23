@@ -1,7 +1,8 @@
 // Habilidades da família no poder (docs/specs/skills.md). Fora do poder ficam dormentes: continuam compradas, sem efeito.
+import { ADAPT } from '../content/eras.ts';
 import { COST, GOAL_BONUS, INCOME, LOYALTY, SCALE, SKILL, type SkillKey } from '../content/skills.ts';
 import { logEvent } from '../events.ts';
-import type { Country, DecreeId, GameState, GroupId, IdeologyId } from '../types.ts';
+import type { AdaptId, Country, DecreeId, GameState, GroupId, IdeologyId } from '../types.ts';
 import { isDemocracy, type Unlock } from '../unlock.ts';
 import { inAnyWar, cens } from './state.ts';
 
@@ -71,13 +72,28 @@ const EMPTY = none();
 /** Família no poder. No gerador ainda não há governo nem líder. */
 export const ruling = (c: Country): IdeologyId => c.pol?.leader?.ideology ?? 'conservatism';
 
-/** Soma dos bônus em vigor. A IA não compra nós, então quase sempre é a constante vazia. */
+/** Efeitos das adaptações das eras. A soma fica guardada por objeto: `econ.adapt` é trocado inteiro quando uma lei muda (policy.ts). */
+const adapted = new WeakMap<Country['econ']['adapt'], SkillMods>();
+function adaptMods(c: Country): SkillMods {
+  const adapt = c.econ?.adapt; // o gerador ainda não tem economia
+  if (!adapt) return EMPTY;
+  let out = adapted.get(adapt);
+  if (!out) {
+    const ids = Object.keys(adapt) as AdaptId[];
+    out = ids.length ? none() : EMPTY;
+    for (const id of ids) for (const [k, v] of Object.entries(ADAPT[id].mods) as [SkillKey, number][]) out[k] += v;
+    adapted.set(adapt, out);
+  }
+  return out;
+}
+
+/** Soma das habilidades da família no poder e das adaptações em vigor. A IA não compra nós, então quase sempre é a conta pronta. */
 export function skillMods(c: Country): SkillMods {
-  const owned = c.pol?.ideo.owned;
-  if (!owned?.length) return EMPTY;
+  const owned = c.pol?.ideo.owned, base = adaptMods(c);
+  if (!owned?.length) return base;
   const now = ruling(c), mine = owned.map((id) => SKILL.get(id)!).filter((k) => k.ideology === now);
-  if (!mine.length) return EMPTY;
-  const out = none();
+  if (!mine.length) return base;
+  const out: SkillMods = { ...base, loy: { ...base.loy }, fast: [...base.fast] };
   for (const { tier, effects } of mine)
     for (const e of effects) {
       const g = e.slice(1) as GroupId;

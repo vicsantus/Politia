@@ -81,7 +81,7 @@ export function yearHegemony(s: GameState, { X, idx }: Gravity) {
     logEvent(s, { t, c: now.id, kind: 'hegemon', phase: next });
   }
   // Belle époque: o capital vai para o topo (doc 6, bomba de riqueza)
-  if (h.phase === 3) now.soc.g0 = Math.min(0.65, now.soc.g0 + 0.003);
+  if (h.phase === 3 && now.demo.gini < 0.65) now.soc.g0 += 0.003;
   if (h.overstretch >= 0.6) psiShock(now, 0.015);
 }
 /** PTF que o hegêmona sobre-estendido perde por ano. */

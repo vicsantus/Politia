@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CRISES } from '../src/engine/content/crises.ts';
 import { signals } from '../src/engine/economy/adapter.ts';
+import { live } from '../src/engine/economy/money.ts';
 import { obstacles, takeoff } from '../src/engine/economy/industry.ts';
 import { gdp, output, potentialGdp } from '../src/engine/economy/organic.ts';
 import { capital, interest, pressure, quarterSfc } from '../src/engine/economy/sfc.ts';
@@ -73,7 +74,7 @@ describe('contas', () => {
         }
         const quarter = s.tickIndex % 3 === 0;
         // Livro-caixa à parte, em valor: dívida menos caixa, e metal menos dívida externa
-        const book = sov.map((c) => ({ gov: ((c.debtPct - c.sfc.cash) * gdp(c)) / 100, out: ((c.sfc.res - c.sfc.ext) * gdp(c)) / 100, gap: c.sfc.gap, merc: c.econ.merc + c.econ.comp, tight: rationed(s, c), pay: c.mil.finance }));
+        const book = sov.map((c) => ({ gov: ((c.debtPct - c.sfc.cash) * gdp(c)) / 100, out: ((c.sfc.res - c.sfc.ext) * gdp(c)) / 100, gap: c.sfc.gap, merc: c.econ.merc + c.econ.comp, tight: rationed(s, c), pay: c.mil.finance, live: live(c) }));
         crises = [];
         decrees = [];
         fleets = [];
@@ -107,8 +108,8 @@ describe('contas', () => {
           const now = ((c.debtPct - f.cash) * Y) / 100;
           // Três casos em que o estado não guarda o que o trimestre pagou: calote no mês do fechamento, que refaz as contas
           // do ano, e decreto que muda o PIB mercantil entre o fechamento do Tesouro e o da demanda,
-          // e guerra que muda de financiamento no mesmo mês
-          if (quarter && (halved(c) || b.pay !== c.mil.finance || b.merc !== c.econ.merc + c.econ.comp)) return void skipped++;
+          // e guerra que muda de financiamento no mesmo mês. E quem emite: a inflação que ninguém esperava corrói a dívida (6b)
+          if (quarter && (halved(c) || live(c) || b.live || b.pay !== c.mil.finance || b.merc !== c.econ.merc + c.econ.comp)) return void skipped++;
           checked++;
           // Só quem fechou o Tesouro no teto exato devolve a sobra ao setor privado
           const closed = ((f.cash - c.debtPct + spent) * Y) / (potentialGdp(c) * (1 + b.gap));

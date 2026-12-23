@@ -1,13 +1,17 @@
 // IA mínima dos países (docs/specs/ia-minima.md). Mesmas alavancas, decretos e travas do jogador.
 import { CRISES } from '../content/crises.ts';
+import { ADAPT, ADAPTS, adaptsOf } from '../content/eras.ts';
 import { FISCAL_START, LEVER } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
+import { capability, inForce, tide } from '../economy/eras.ts';
 import { coalAccess, takeoff } from '../economy/industry.ts';
+import { taylor } from '../economy/money.ts';
 import type { Rng } from '../rng.ts';
 import { available, coloniesOf, isDemocracy, rateCap, SABOTAGE, slavesOf } from '../unlock.ts';
-import type { Country, CrisisId, GameState, GroupId, IdeologyId, LeverId, Tax, War } from '../types.ts';
+import type { Country, CrisisId, GameState, GroupId, IdeologyId, LeverId, Tax, War, World } from '../types.ts';
+import { canBorrow, shield } from './blocs.ts';
 import { canColonize, canProtect, demandProtectorate, grantDominion, pSubmit, TRIBUTE_STEP } from './colonies.ts';
-import { optionLoy, optionOk } from './crises.ts';
+import { crisisOf, openCrisis, optionLoy, optionOk } from './crises.ts';
 import { accepts, addHostility, canDip, cinc, commonThreat, doDip, hostilityOf, ideoDistance, isRival, pactCount, pactOf, rivalCount, RUPTURE, sanctionOf, tariffSurge, threat } from './diplomacy.ts';
 import { FA_CRIT, strongest } from './groups.ts';
 import { canUnequal, imposeUnequal } from './hegemony.ts';
@@ -17,19 +21,23 @@ import { isPopulist } from './leaders.ts';
 import { decree, setLever } from './policy.ts';
 import { eviMean, pConst } from './regime.ts';
 import { ruling } from './skills.ts';
-import { inAnyWar, inTrap, inWar, peaceBudget, rationed, revenueOf } from './state.ts';
+import { collect, inAnyWar, inTrap, inWar, peaceBudget, rationed, revenueOf } from './state.ts';
 import { colonizeFrontier } from './territory.ts';
 import { gravity, type Gravity } from './trade.ts';
-import { canWar, odds, setFinance, startWar } from './war.ts';
+import { canWar, odds, setFinance, startWar, willing } from './war.ts';
 
 /** Chance anual, por era, de fundar o banco central quando ele está liberado (design; calibra o BC% do D1). */
-const P_BANK = [0.007, 0.02, 0.02];
+const P_BANK = [0.007, 0.016, 0.014, 0.012, 0.02, 0.1, 0.1];
+/** Depois da conferência o banco central é parte do que é ser um Estado: chance anual × capacidade (design). */
+const P_BANK_NORM = 0.12;
 /** Depois que as máquinas baratas se espalham (`mach`), o banco central vira moda (regra 14; design, calibra 1900 e 1913). */
-const MODERN_WORLD = 0.15, P_CONSOLIDATE = 0.14, P_BANK_MODERN = 0.04;
+const MODERN_WORLD = 0.15, P_CONSOLIDATE = 0.14, P_BANK_MODERN = 0.01;
 /** Chance anual de criar o emprestador de última instância e de adotar o ouro quando liberados (design). */
 const P_LOLR = 0.3, P_GOLD = 0.15;
-/** Chance anual de ampliar o voto com pressão máxima (design; calibra a faixa de democracias do D1 em 1850 e 1870). */
-const P_VOTE = 0.22;
+/** Chance anual de ampliar o voto com pressão máxima, e quanto ela cresce por era (design; calibra a faixa de democracias do D1). */
+const P_VOTE = 0.22, VOTE_ERA = [1, 1.4, 0.75, 0.6, 1.4, 1.8, 1.8];
+/** Maré democrática: quanto o recuo do entreguerras e a terceira onda mudam a vontade de dividir o poder, e a chance por ano que a onda soma (design). */
+const EBB = 0.25, FLOOD = 1, EBB_LATE = 0.5, P_OPENING = 0.02;
 /** Pressão cambial acima da qual a IA larga o ouro em vez de defendê-lo (design); a parada súbita abre em 20. */
 const P_LEAVE = 22;
 /** Grupo pressionado → alavanca aliviada (regra 5). */
@@ -51,7 +59,15 @@ const P_FARMING = [0.3, 0.18, 0.08];
 const P_PEACE = 0.18, P_THAW = 0.6;
 
 /** Teto do gasto com escolas (% do PIB) por era (design; com mais, a alfabetização de 1870 passa da faixa do D1). */
-const SCHOOLS = [0.1, 0.2, 0.6];
+const SCHOOLS = [0.1, 0.2, 0.4, 0.6, 1.5, 2, 2];
+
+/** Regra 22: a adaptação que cada família prefere nas Eras 3 a 6, pela ordem da carta (design). */
+const PREFER: Record<IdeologyId, [number, number, number, number]> = {
+  liberalism: [0, 1, 0, 0], conservatism: [1, 1, 0, 2], nationalism: [2, 2, 2, 2], socialism: [0, 0, 1, 1], anarchism: [0, 0, 1, 1], socialDemocracy: [0, 0, 1, 1], christianDemocracy: [0, 0, 1, 1],
+  leninism: [2, 2, 2, 2], fascism: [2, 2, 2, 2], developmentalism: [2, 0, 2, 2], neoliberalism: [1, 1, 0, 0], ecologism: [0, 0, 1, 1], populism: [2, 0, 2, 2],
+};
+/** Chance de a IA fugir da preferência na carta, e de promulgar por ano outra adaptação de que gosta (design). */
+const P_MAVERICK = 0.15, P_ADAPT = 0.06;
 
 /** Chance anual de um país calmo e folgado procurar uma guerra, vantagem mínima e guerras no mundo que o fazem esperar (regra 18; design, calibra 10 a 40 por século). */
 const P_WAR = 0.06, EDGE = 1.25, MAX_WARS = 4;
@@ -84,6 +100,101 @@ export function honorsAlliance(s: GameState, c: Country, war: War, r: Rng): bool
   return r.next() < Math.min(0.95, Math.max(0.15, 0.72 + 0.12 * +kin + 0.1 * +scared - 0.25 * +spent));
 }
 
+// ── Regra 23: o Estado moderno ────────────────────────────────────
+
+/** Quanto cada família gasta com o social, contra o normal da renda do país, e quanto protege o trabalho, 0–1 (design). */
+const WELFARE: Record<IdeologyId, [spend: number, labor: number]> = {
+  liberalism: [0.92, 0.35], conservatism: [0.92, 0.3], nationalism: [0.92, 0.35], socialism: [1.15, 0.8], anarchism: [0.8, 0.6], socialDemocracy: [1.15, 0.7], christianDemocracy: [1.08, 0.55],
+  leninism: [1.1, 0.5], fascism: [0.92, 0.2], developmentalism: [0.92, 0.4], neoliberalism: [0.85, 0.12], ecologism: [1.08, 0.55], populism: [1.05, 0.6],
+};
+/** Impostos que a IA usa para pagar o Estado social, a alíquota até onde vai e quanto cada ponto incomoda a coalizão (design). */
+const LEVY: [Tax, max: number, pain: number][] = [['payroll', 24, 1], ['income', 32, 1], ['vat', 21, 0.8], ['corp', 28, 1.2], ['excise', 8, 1.3], ['lvt', 1.5, 1.4], ['land', 6, 1.6], ['wealth', 1, 1.8]];
+/** Quanto cada linha muda por ano, em p.p. do PIB ou da base. */
+const PHASE_IN = 1, LEVY_STEPS = 4, CUTS = 3;
+/** Famílias que protegem a indústria nascente com tarifa alta, a substituição de importações do pós-guerra (design). */
+const CLOSERS: IdeologyId[] = ['nationalism', 'socialism', 'populism'];
+/** O que a austeridade corta. */
+const SOFT: LeverId[] = ['transfers', 'admin', 'health', 'subsidies', 'energy', 'canals'];
+
+/** Metas de gasto pela renda (Wagner), pela técnica do mundo, pelo voto e pela família no poder, em % do PIB. */
+function socialGoals(g: GameState['world']['global'], c: Country): Partial<Record<LeverId, number>> {
+  const rise = Math.min(1, Math.max(0, (g.front - 3.2) / 2.25 + (g.conference >= 0 ? 0.12 : 0))), rich = Math.min(1, Math.max(0, Math.log(c.gdpPerCap / 1500) / Math.log(14)));
+  const [spend, labor] = WELFARE[ruling(c)], total = rise * (7 + 19.5 * rich) * spend * (isDemocracy(c) ? 1 : 0.85) * Math.min(1.05, c.cest / 0.65);
+  const part = (x: number, step: number) => Math.round((x * total) / step) * step;
+  return {
+    schools: Math.max(part(0.17, 0.1), Math.min(2, SCHOOLS[c.era])), health: part(0.2, 0.5), transfers: part(0.38, 0.5), admin: part(0.25, 0.5), canals: 1.5,
+    jobless: g.front >= 4 ? Math.round(7 * rise * spend * rich) * 10 : 0, audit: g.front >= 5 ? 0.3 : 0,
+    minWage: 5 * Math.round((10 + 50 * labor) / 5), epl: 10 * Math.round(9 * labor * rise), unions: CLOSED.includes(ruling(c)) ? 0 : 10 * Math.round(10 * labor),
+  };
+}
+
+/** O orçamento de quem já tem Estado para isso: primeiro a meta de gasto, depois o imposto que a paga. Aceita um déficit pequeno, menor quanto maior a dívida. */
+function modernBudget(s: GameState, c: Country, svc: number, race: number) {
+  const g = s.world.global, rates = c.policy.rates, goals = socialGoals(g, c), tight = svc > 0.3 || rationed(s, c) || c.debtPct > 110;
+  const toward = (k: LeverId, goal: number, most: number) => {
+    const d = Math.min(most, Math.max(-most, goal - rates[k]));
+    if (Math.abs(d) >= LEVER[k].step / 2 && !(tight && d > 0)) setLever(s, c, k, rates[k] + d);
+  };
+  for (const [k, v] of Object.entries(goals) as [LeverId, number][]) toward(k, v, k === 'jobless' || k === 'epl' || k === 'unions' ? 10 : k === 'minWage' ? 5 : PHASE_IN);
+  // Os líderes dos blocos correm um contra o outro; quem tem guarda-chuva gasta pouco (C1)
+  toward('army', Math.min(LEVER.army.max, c.policy.target.army + race + (s.world.bloc.lead.includes(c.id) ? 1 + 4 * s.world.bloc.tension : 0)), 0.5);
+  // Sem imposto de renda nem sobre valor agregado, a alfândega segue sendo o que há
+  // Modelos do C3: o desenvolvimentista paga a fábrica que exporta, e quem fecha a porta para criar indústria só o faz até o mundo da informação
+  const now = ruling(c), guard = CLOSERS.includes(now) && c.era <= 3 && c.cest > 0.32 && g.conference >= 0 && g.front < 5.3;
+  toward('subsidies', now === 'developmentalism' && c.cest > 0.4 ? 1.5 : 0, 0.5);
+  toward('customs', guard ? 28 : c.era < 3 && !rates.vat ? Math.min(c.policy.target.customs, 14) : Math.max(5, Math.min(c.policy.target.customs, 14 - 4 * (g.front - 3))), 1);
+  collect(s, c);
+  const { T, G } = peaceBudget(c), room = c.debtPct < 45 ? 2.2 : c.debtPct < 80 ? 1.2 : c.debtPct < 110 ? 0 : -1.5;
+  let need = G - T - room;
+  const gain = (k: Tax) => revenueOf(s, { ...c, policy: { ...c.policy, rates: { ...rates, [k]: rates[k] + LEVER[k].step } } }, k) - revenueOf(s, c, k);
+  for (let n = 0; n < LEVY_STEPS && need > 0.15; n++) {
+    const pick = LEVY.filter(([k, max]) => rates[k] + LEVER[k].step <= Math.min(max, rateCap(c, k, LEVER[k].max)) && available(s, c, k).ok).map(([k, , pain]) => ({ k, worth: gain(k) / pain / (1 + rates[k] / 30) })).sort((a, b) => b.worth - a.worth)[0];
+    if (!pick || pick.worth <= 0) break;
+    const more = gain(pick.k);
+    setLever(s, c, pick.k, rates[pick.k] + LEVER[pick.k].step);
+    need -= more;
+  }
+  // Imposto no limite e a conta não fecha: austeridade, do maior gasto para o menor
+  for (let n = 0; n < CUTS && tight && need > 0.5; n++) {
+    const k = SOFT.filter((x) => rates[x] >= LEVER[x].step).sort((a, b) => rates[b] - rates[a])[0];
+    if (!k) break;
+    setLever(s, c, k, rates[k] - LEVER[k].step);
+    need -= LEVER[k].step;
+  }
+  // Sobra grande: devolve primeiro o que mais incomoda
+  for (let n = 0; n < 2 && need < -2.5; n++) {
+    const pick = [...LEVY].reverse().find(([k]) => rates[k] >= LEVER[k].step);
+    if (!pick) break;
+    const less = revenueOf(s, c, pick[0]);
+    setLever(s, c, pick[0], rates[pick[0]] - LEVER[pick[0]].step);
+    need += less - revenueOf(s, c, pick[0]);
+  }
+}
+
+/** Regra 24: moeda. Taylor onde o juro é do país, adesão a Bretton Woods, e papel e flutuação quando ele acaba. */
+function moneyYear(s: GameState, c: Country, r: Rng) {
+  const g = s.world.global, now = ruling(c), m = c.mon, right = now === 'neoliberalism' || now === 'liberalism' || now === 'conservatism';
+  if (available(s, c, 'joinBretton').ok && r.next() < P_BRETTON) decree(s, c, 'joinBretton');
+  else if (g.bretton === -2 && available(s, c, 'issueFiat').ok && r.next() < 0.3) decree(s, c, 'issueFiat');
+  else if (g.bretton === -2 && c.currency === 'FIAT' && available(s, c, 'floatCurrency').ok && m.trend < 0.2 && r.next() < 0.15) decree(s, c, 'floatCurrency');
+  if (g.front >= 5 && available(s, c, 'bankIndependence').ok && r.next() < (right || m.trend > 0.08 ? 0.14 : 0.06)) decree(s, c, 'bankIndependence', right);
+  else if (now === 'populism' && m.independent && r.next() < 0.08) decree(s, c, 'endIndependence');
+  if (available(s, c, 'policyRate').ok) {
+    const soft = now === 'populism' ? 2 : 0;
+    setLever(s, c, 'policyRate', taylor(c) - soft);
+  }
+  // 26. Petróleo: guarda quem é íntegro, gasta o populista. E a regra do voto, rara, onde a sociedade tem muitas divisões
+  if (c.econ.rent >= 3 && available(s, c, 'oilFund').ok && now !== 'populism' && r.next() < Math.max(0, 0.5 * (c.fiscal.iq - 0.55))) decree(s, c, 'oilFund');
+  else if (c.econ.saving && (now === 'populism' || c.debtPct > 100) && r.next() < 0.2) decree(s, c, 'spendFund');
+  if (isDemocracy(c) && m.trend < 1 && r.next() < P_REFORM) decree(s, c, c.soc.cc < 0.6 ? 'voteProportional' : 'voteTwoRound');
+  if (g.conference >= 0 && now !== 'leninism' && available(s, c, 'joinFund').ok && r.next() < P_JOIN) decree(s, c, 'joinFund');
+  if (available(s, c, 'capControl').ok) setLever(s, c, 'capControl', now === 'neoliberalism' ? 0 : c.currency === 'BW' ? 60 : c.currency === 'FIAT' ? 50 : right ? 10 : 20);
+}
+/** Chance anual de uma democracia trocar a regra do voto (design). */
+const P_REFORM = 0.012;
+/** Chance anual de aderir a Bretton Woods e ao FMI quando pode, e de pedir o empréstimo numa crise: em geral, e com populistas ou leninistas no poder (design). */
+const P_BRETTON = 0.35, P_JOIN = 0.25, P_FUND = [0.65, 0.2];
+
 /** Regras 1–6 e 8–18, em janeiro, depois da economia. As 19 a 21 estão em empireYear. */
 export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), power = cinc(s.world)) {
   const rates = c.policy.rates, T = c.policy.target, g = c.pol!.groups;
@@ -94,8 +205,11 @@ export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), pow
   const move = (k: LeverId, dir: number) => !(k === 'army' && dir > 0 && rationed(s, c)) && setLever(s, c, k, rates[k] + dir * LEVER[k].step);
   /** Receita a mais com +1 p.p.: desconta vazamento, base e contrabando. */
   const gain = (k: Tax) => revenueOf(s, { ...c, policy: { ...c.policy, rates: { ...rates, [k]: rates[k] + 1 } } }, k) - revenueOf(s, c, k);
+  // 23. Da Era 3 em diante, ou depois da conferência, o orçamento parte do gasto
+  const modern23 = s.world.global.front >= 3.2 && (c.era >= 3 || s.world.global.conference >= 0);
+  if (modern23) modernBudget(s, c, svc, svc < 0.15 ? Math.min(LEVER.army.max - T.army, armsRace(s, c, power)) : 0);
   // 3. Correção fiscal: o tributo que mais rende ainda abaixo do teto; senão, corta o exército
-  if (svc > 0.35 || deficit > 2) {
+  else if (svc > 0.35 || deficit > 2) {
     const room = (['land', 'customs', 'excise', 'income'] as Tax[]).filter((k) => available(s, c, k).ok && rates[k] + 1 <= rateCap(c, k, LEVER[k].max));
     if (room.length) move(room.reduce((a, b) => (gain(b) > gain(a) ? b : a)), 1);
     else if (g.FA.loy >= FA_CRIT && rates.army > FISCAL_START[c.archetype].army[0]) move('army', -1);
@@ -120,17 +234,19 @@ export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), pow
   // 6. Decretos e cadastro. 14. Bancos centrais modernos
   const { mach } = s.world.global, late = mach > MODERN_WORLD;
   if (available(s, c, 'consolidateDebt').ok && (svc > 0.3 || (late && r.next() < P_CONSOLIDATE))) decree(s, c, 'consolidateDebt');
-  if (available(s, c, 'centralBank').ok && r.next() < P_BANK[c.era] + (late ? P_BANK_MODERN * Math.min(1.5, Math.sqrt(mach)) : 0)) decree(s, c, 'centralBank');
+  if (available(s, c, 'centralBank').ok && r.next() < (s.world.global.conference >= 0 ? P_BANK_NORM * capability(c) : 0) + P_BANK[c.era] + (late ? P_BANK_MODERN * Math.min(1.5, Math.sqrt(mach)) : 0)) decree(s, c, 'centralBank');
   // Cadastro: com folga, ou quando a terra bate no teto de 5% sem cadastro (A1: a reforma que destrava a terra)
   const landCapped = rates.land >= rateCap(c, 'land', LEVER.land.max);
   // Quem ainda arrenda os impostos precisa do cadastro para cobrá-los direto
   const farmed = c.fiscal.taxFarming && svc < 0.35 && deficit < 1;
-  if (c.kcad < 0.4 && (deficit < 0 || landCapped || farmed) && rates.cadastre < (landCapped ? 0.6 : farmed ? 0.4 : 0.3)) move('cadastre', 1);
-  else if ((c.kcad >= 0.4 || (deficit > 2 && !landCapped)) && rates.cadastre > 0) move('cadastre', -1);
+  const mapped = modern23 ? 0.6 : 0.4; // o imposto sobre valor agregado pede cadastro de 0,50
+  if (c.kcad < mapped && (deficit < 0 || landCapped || farmed || modern23) && rates.cadastre < (landCapped || modern23 ? 0.6 : farmed ? 0.4 : 0.3)) move('cadastre', 1);
+  else if ((c.kcad >= mapped || (deficit > 2 && !landCapped && !modern23)) && rates.cadastre > 0) move('cadastre', -1);
   // 8. Indústria: só aposta quem já tem metade do retorno exigido. Os canais são o primeiro gasto a cair no aperto
   const t = takeoff(s, c), near = t.irr > 0.5 * t.hurdle, full = coalAccess(c) >= 1 || c.econ.canals >= 0.95;
-  if (rates.canals > 0 && (svc > 0.35 || deficit > 2 || rationed(s, c) || full)) move('canals', -1);
-  else if (near && !full && rates.canals < 2 && svc < 0.3 && deficit <= 0 && !rationed(s, c)) move('canals', 1);
+  // Com o orçamento moderno, obra e escola já estão na meta de gasto
+  if (!modern23 && rates.canals > 0 && (svc > 0.35 || deficit > 2 || rationed(s, c) || full)) move('canals', -1);
+  else if (!modern23 && near && !full && rates.canals < 2 && svc < 0.3 && deficit <= 0 && !rationed(s, c)) move('canals', 1);
   if (near) decree(s, c, 'patents');
   if (c.gguild > 0.6 && t.irr < t.hurdle) {
     const free = takeoff(s, { ...c, gguild: c.gguild - 0.5 });
@@ -138,13 +254,14 @@ export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), pow
   }
   decree(s, c, 'infantIndustry');
   // 9. Sociedade: escolas com folga de verdade, e as primeiras a cair depois dos canais. Cercamentos para quem pode se industrializar
-  if (rates.schools > 0 && rates.canals === 0 && (svc > 0.35 || deficit > 2 || rationed(s, c))) move('schools', -1);
-  else if (rates.schools < SCHOOLS[c.era] && svc < 0.2 && deficit <= -0.5 && !rationed(s, c)) move('schools', 1);
+  if (!modern23 && rates.schools > 0 && rates.canals === 0 && (svc > 0.35 || deficit > 2 || rationed(s, c))) move('schools', -1);
+  else if (!modern23 && rates.schools < SCHOOLS[c.era] && svc < 0.2 && deficit <= -0.5 && !rationed(s, c)) move('schools', 1);
   if (near && c.econ.enclosure < 1 && c.econ.enclosing === 'free') decree(s, c, 'promoteEnclosures');
+  if (s.world.global.front >= 3.2) moneyYear(s, c, r);
   // 10. Moeda e IR: troca alfândega por IR, como Peel em 1842, se o grande capital aguenta. Sair do ouro, só na parada súbita
-  if (available(s, c, 'income').ok && rates.income < 5 && rates.customs > 10 && g.GC.loy > 0.45) move('income', 1), move('customs', -1);
+  if (!modern23 && available(s, c, 'income').ok && rates.income < 5 && rates.customs > 10 && g.GC.loy > 0.45) move('income', 1), move('customs', -1);
   if (available(s, c, 'lolr').ok && r.next() < P_LOLR) decree(s, c, 'lolr');
-  if (available(s, c, 'adoptGold').ok && r.next() < P_GOLD) decree(s, c, 'adoptGold');
+  if (s.world.global.conference < 0 && available(s, c, 'adoptGold').ok && r.next() < P_GOLD) decree(s, c, 'adoptGold');
   // 11. Instituições (4a): reforma com o Tesouro folgado, abertura com o país calmo, e censura quando Ψ sobe num regime fechado.
   // Nunca revoga a autonomia. O arrendamento sai aos poucos, e só quando o cadastro sustenta o imposto da terra
   const now = ruling(c), modern = MODERN.includes(now), settled = c.era >= 1 || c.axes.leg >= 0.45;
@@ -157,16 +274,22 @@ export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), pow
   if (inTrap(c) && available(s, c, 'bigBangReform').ok && r.next() < 0.03) decree(s, c, 'bigBangReform');
   // 12. Regime (4b): constituição de cima quando a pressão e o governante ajudam, voto aos poucos, e a sucessão e a purga de quem é autocrata
   const p = c.pol!, L = p.leader, a = c.axes, psi = p.psi.v, reform = p.reformWindowUntil >= 0;
-  const share = CLOSED.includes(now) ? 0 : OPEN.includes(now) ? 1.5 : now === 'conservatism' && a.pers > 0.6 ? 0.8 : 1; // vontade de dividir o poder
-  if (available(s, c, 'grantConstitution').ok && a.leg < 0.5 && pConst(c) >= 0.5 && (L.tEdu > 0.3 || L.tWest > 0.5 || svc >= 0.45 || reform) && r.next() < share * (0.032 + (reform ? 0.06 : 0) + (L.tWest > 0.5 ? 0.03 : 0)))
+  const flow = tide(s.world.global, c.era);
+  const share = (flow < 0 ? EBB : flow > 0 ? FLOOD : s.world.global.front >= 6 ? EBB_LATE : 1) * (CLOSED.includes(now) ? 0 : OPEN.includes(now) ? 1.5 : now === 'conservatism' && a.pers > 0.6 ? 0.8 : 1); // vontade de dividir o poder
+  if (available(s, c, 'grantConstitution').ok && (a.leg < 0.5 || flow > 0) && pConst(c) >= (flow > 0 ? 0.35 : 0.5) && (L.tEdu > 0.3 || L.tWest > 0.5 || svc >= 0.45 || reform || flow > 0) && r.next() < share * ((flow > 0 ? P_OPENING : 0) + 0.032 + (reform ? 0.06 : 0) + (L.tWest > 0.5 ? 0.03 : 0)))
     decree(s, c, 'grantConstitution', true);
-  if (available(s, c, 'expandSuffrage').ok && a.leg >= 0.5 && a.pol < 0.8 && g.EA.loy >= 0.3) {
+  if (available(s, c, 'expandSuffrage').ok && a.leg >= (flow > 0 ? 0.45 : 0.5) && a.pol < 0.8 && g.EA.loy >= 0.3) {
     const press = 0.3 * Math.min(1, (g.GC.w + g.SIN.w) / 0.45) + 0.3 * c.demo.literacy + 0.25 * eviMean(c) + 0.15 * L.tWest;
-    if (r.next() < share * P_VOTE * press * Math.max(0.04, 1 - a.olig) * Math.max(0.35, 1 - g.EA.w) * [1, 1.4, 1.8][c.era] * (reform ? 1.5 : 1)) decree(s, c, 'expandSuffrage', true);
+    if (r.next() < share * P_VOTE * press * Math.max(0.04, 1 - a.olig) * Math.max(0.35, 1 - g.EA.w) * VOTE_ERA[c.era] * (reform ? 1.5 : 1)) decree(s, c, 'expandSuffrage', true);
   }
   if (available(s, c, 'formalizeSuccession').ok && g.EA.loy >= 0.45 && r.next() < 0.012) decree(s, c, 'formalizeSuccession');
   if (available(s, c, 'groomSuccessor').ok && L.age >= 50 && L.heir < 2 && r.next() < 0.04) decree(s, c, 'groomSuccessor');
   if (!isDemocracy(c) && a.pers >= 0.5 && a.pers < 0.85 && L.tPers > 0.65 && psi > 0.5 && r.next() < 0.03) decree(s, c, 'purgeCircle');
+  // 22. Adaptações da era: a que a família prefere, se a carta foi por outro lado ou se o governo mudou de mãos
+  if (c.era >= 3) {
+    const fit = ADAPTS.find((id) => adaptsOf(ADAPT[id].era)[PREFER[now][ADAPT[id].era - 3]] === id && !inForce(c, id) && available(s, c, id).ok);
+    if (fit && r.next() < P_ADAPT) decree(s, c, fit);
+  }
   // 13. Ideologia: privilégio, guildas, planificação, imprensa e proscrição
   if (modern && available(s, c, 'taxPrivileged').ok && (g.EA.loy >= 0.45 || svc > 0.35) && r.next() < 0.15) decree(s, c, 'taxPrivileged', svc > 0.35);
   if ((now === 'liberalism' || now === 'neoliberalism') && c.gguild > 0.3 && g.SIN.loy >= 0.4 && r.next() < 0.1) decree(s, c, 'abolishGuilds');
@@ -211,6 +334,12 @@ function abroadYear(s: GameState, c: Country, r: Rng, flows: Gravity, power: Map
     const fit = peers.filter((o) => dep(o) >= 0.02 && canDip(s, c, o, 'fta').ok && accepts(s, o, c, 'fta', power, flows).ok);
     if (fit.length) act(fit[Math.floor(r.next() * fit.length)], 'fta');
   }
+  // Proposta ao jogador: só a que a IA assinaria se ele pedisse, e quem decide é ele, num card
+  const you = w.countries[s.playerId];
+  if (you?.pol && !crisisOf(you) && (you.pol.cooldown.pactOffer ?? -1) <= s.tickIndex && r.next() < P_OFFER) {
+    const kind = (['ally', 'fta'] as const).find((k) => pactCount(w, me, k) < 2 && canDip(s, c, you, k).ok && accepts(s, c, you, k, power, flows).ok);
+    if (kind) openCrisis(s, you, 'pactOffer', { other: me, fta: +(kind === 'fta') }, r);
+  }
   // 16. Balanceamento de Walt: rivaliza com quem mais ameaça e se alia a quem teme o mesmo país
   const fear = new Map(others.map((o) => [o, threat(s, o, c, power)])), [foe, top] = [...fear].reduce((x, y) => (y[1] > x[1] ? y : x));
   if (top >= 0.62 && rivalCount(w, me) < 2 && canDip(s, c, foe, 'rival').ok && r.next() < 0.18) act(foe, 'rival');
@@ -247,18 +376,27 @@ function abroadYear(s: GameState, c: Country, r: Rng, flows: Gravity, power: Map
   const plans = others.flatMap((o) => {
     const kind = o.econ.closedPorts && c.era >= 1 ? 'openPorts' as const : 'conquest' as const;
     if ((dem && isDemocracy(o)) || u >= mood * (kind === 'openPorts' ? 1.6 : 1) || !canWar(s, c, o, kind, power).ok) return [];
+    if (u >= mood * shield(w, c, o)) return [];
     const edge = odds(s, c, o);
     return edge >= EDGE ? [{ o, kind, want: Math.min(3, edge) + (isRival(w, me, o.id) ? 2 : 0) + 2 * hostilityOf(w, me, o.id) }] : [];
   });
   if (!plans.length) return;
   const best = plans.reduce((x, y) => (y.want > x.want ? y : x));
-  startWar(s, me, best.o.id, best.kind, r);
+  // Coalizão por escolha, só no mundo da Era 3 em diante: antes, mudaria as guerras que calibram 1771 a 1870
+  startWar(s, me, best.o.id, best.kind, r, w.global.front >= 3 && best.kind === 'conquest' && r.next() < 0.5 ? willing(s, c, best.o).map((o) => o.id) : []);
 }
 
+/** Chance anual, por país, de propor um pacto ao jogador (design). */
+const P_OFFER = 0.12;
 /** Regra 19 (design): tributo que a IA cobra no máximo, em % do PIB da colônia. */
 const AI_TRIBUTE = 2;
 /** Regra 20: chance anual de colonizar uma fronteira (os demais; marítimos e industriais), de exigir um protetorado e de ir à guerra por ele (Eras 0 e 1; Era 2), vantagem mínima e guerras coloniais no mundo que fazem esperar (design; calibram a área colonial do D1). */
-const P_COLONIZE = [0.15, 0.25], P_DEMAND = [0.03, 0.05], P_COLONIAL = [0.015, 0.04], COLONIAL_EDGE = 2, MAX_COLONIAL = 3;
+const P_COLONIZE = [0.15, 0.25], P_DEMAND = [0.03, 0.06], P_COLONIAL = [0.015, 0.045], COLONIAL_EDGE = 2, MAX_COLONIAL = 3;
+/** A partilha perde o fôlego quando mais de 55% da terra já tem dono, e para em 80% (design): sem isso, em 1 de 6 mundos sobravam 6 soberanos em 1938. */
+const scramble = (w: World) => {
+  const land = w.provinces.filter((p) => p.land);
+  return Math.min(1, Math.max(0, (0.8 - land.filter((p) => w.countries[p.owner].metropole >= 0).length / land.length) / 0.25));
+};
 /** Regra 21: chance anual de um tratado desigual. */
 const P_UNEQUAL = 0.1;
 
@@ -289,7 +427,7 @@ export function empireYear(s: GameState, c: Country, r: Rng, power: Map<number, 
   }
   // Protetorados, e guerra a quem não se curva
   if (svc < 0.18 && !rationed(s, c) && !inAnyWar(c) && c.mil.ww < 0.2 && w.war.active.filter((x) => x.kind === 'colonial').length < MAX_COLONIAL) {
-    const late = +(c.era >= 2), u = r.next();
+    const late = +(c.era >= 2), u = r.next() / Math.max(1e-6, scramble(w));
     if (u < P_DEMAND[late] + P_COLONIAL[late]) {
       const all = w.countries.filter((o) => o !== c && canWar(s, c, o, 'colonial', power).ok).map((o) => ({ o, edge: odds(s, c, o) })).filter((x) => x.edge >= COLONIAL_EDGE);
       const weak = u < P_DEMAND[late] ? all.filter(({ o }) => canProtect(s, c, o, power).ok) : [], pick = (weak.length ? weak : u < P_DEMAND[late] ? [] : all).sort((x, y) => y.edge / topo.dist[c.id][y.o.id] - x.edge / topo.dist[c.id][x.o.id])[0];
@@ -327,9 +465,22 @@ export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng, trigger
   if (id === 'bondVigilantes') return isDemocracy(c) || c.debtPct > 110 ? 0 : optionOk(s, c, id, 1) && c.phiCred >= 0.5 ? 1 : 2;
   if (id === 'imperialFatigue') return s.world.hegemony.overstretch >= 0.7 || signals(c).fiscalStress > 30 ? 0 : OPEN.includes(ruling(c)) ? 1 : HAWKS.includes(ruling(c)) ? 2 : 0;
   if (id === 'coalitionWarning') return r.next() < (HAWKS.includes(ruling(c)) ? 0.6 : 0.3) ? 1 : 0;
+  if ((id === 'suddenStop' || id === 'crownFiscal') && canBorrow(c) && r.next() < P_FUND[+(ruling(c) === 'populism' || ruling(c) === 'leninism')]) return CRISES[id].options.length - 1;
+  if (id === 'brink') return r.next() < 0.35 ? 0 : HAWKS.includes(ruling(c)) || r.next() < 0.55 ? 1 : 2;
+  if (id === 'contestedElection') return c.pol!.leader.tPers > 0.62 && r.next() < 0.5 ? 2 : r.next() < 0.75 ? 0 : 1;
+  if (id === 'diversionaryWar') return HAWKS.includes(ruling(c)) && r.next() < 0.3 ? 0 : r.next() < 0.5 ? 1 : 2;
+  if (id === 'pandemic') return isPopulist(c) ? 0 : r.next() < (c.phiCred > 0.4 && c.debtPct < 100 ? 0.5 : 0.1) ? 2 : 1;
+  if (id === 'energyShock') return c.debtPct < 90 && r.next() < 0.45 ? 0 : r.next() < 0.5 ? 1 : 2;
+  if (id === 'demographicWinter' || id === 'housingCrisis' || id === 'pensionLock' || id === 'chokepoint') return Math.floor(3 * r.next());
   if (id === 'bankingCrisis' && optionOk(s, c, id, 0)) return 0;
   if (id === 'suddenStop' && optionOk(s, c, id, 1) && signals(c).pressure >= P_LEAVE) return 1;
   const p = c.pol!;
+  if (id === 'hyperinflation') return r.next() < (STRONGMAN.includes(ruling(c)) ? 0.35 : 0.7) ? 0 : 1;
+  if (id === 'stagflation') return ['neoliberalism', 'liberalism', 'conservatism'].includes(ruling(c)) || c.mon.trend > 0.12 ? 0 : r.next() < 0.5 ? 2 : 1;
+  if (id === 'balanceSheet') return c.debtPct < 90 && r.next() < 0.8 ? 0 : optionOk(s, c, id, 2) ? 2 : 1;
+  if (id === 'middleIncome') return ['developmentalism', 'nationalism', 'leninism', 'fascism'].includes(ruling(c)) ? 1 : ['liberalism', 'neoliberalism'].includes(ruling(c)) ? 2 : 0;
+  if (id === 'informalSpiral') return r.next() < 0.6 ? 0 : 1;
+  if (id.startsWith('turn')) return r.next() < P_MAVERICK ? Math.floor(3 * r.next()) : PREFER[ruling(c)][c.era - 3];
   if (id === 'wave1848') return optionOk(s, c, id, 0) ? 0 : r.next() < 0.9 ? 1 : 2; // sem tropa, reprimir derruba o regime
   if (id === 'juntaExit') return p.psi.v > 0.35 || s.tickIndex - p.juntaSince >= 96 || r.next() < 0.5 ? 0 : 1;
   const now = ruling(c), open = OPEN.includes(now), disloyal = p.groups.FA.loy < FA_CRIT, svc = signals(c).fiscalStress / 100;

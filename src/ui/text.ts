@@ -1,3 +1,4 @@
+import { ADAPT, ADAPT_YEARS, adaptsOf } from '../engine/content/eras.ts';
 import { DECREE } from '../engine/content/levers.ts';
 import { LOYALTY, SCALE, SKILL, type Skill, type SkillKey } from '../engine/content/skills.ts';
 import type { Factor } from '../engine/economy/industry.ts';
@@ -6,7 +7,7 @@ import type { ColonialAction } from '../engine/systems/colonies.ts';
 import type { DipAction } from '../engine/systems/diplomacy.ts';
 import { DEMANDS } from '../engine/systems/war.ts';
 import type { TermKey } from '../engine/systems/groups.ts';
-import type { AbolitionRoute, Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, Era, EventKind, GameEvent, GroupId, HegemonyPhase, IdeologyId, LeverId, PactKind, PeaceDemand, VetoBy, WarDoctrine, WarFinance, WarKind } from '../engine/types.ts';
+import type { AbolitionRoute, AdaptId, Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, ElectionRule, Era, EventKind, GameEvent, GroupId, HegemonyPhase, IdeologyId, LegacyId, LeverId, ModelId, PactKind, PeaceDemand, VetoBy, WarDoctrine, WarFinance, WarKind } from '../engine/types.ts';
 
 export const ARCH: Record<Archetype, string> = {
   maritimo: 'Império Marítimo',
@@ -28,6 +29,9 @@ export const CURRENCY: Record<Currency, string> = {
   GOLD: 'Padrão-Ouro (GOLD)',
   METROPOLE: 'Moeda da metrópole',
   ESCAMBO: 'Escambo',
+  FIAT: 'Papel-moeda (FIAT)',
+  BW: 'Bretton Woods (câmbio fixo)',
+  FLOAT: 'Câmbio flutuante',
 };
 const MONTHS = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'];
 export const fmtDate = (year: number, month: number) => `${MONTHS[month - 1]} ${year}`;
@@ -39,7 +43,31 @@ export const ERA: Record<Era, string> = {
   0: 'Era 0 · Economia orgânica',
   1: 'Era 1 · Mecanização',
   2: 'Era 2 · Vapor e ferrovias',
+  3: 'Era 3 · Aço e eletricidade',
+  4: 'Era 4 · Petróleo e produção em massa',
+  5: 'Era 5 · Informação',
+  6: 'Era 6 · Energia limpa e IA',
 };
+/** O que cada adaptação das eras faz (engine/content/eras.ts). A lealdade e a dívida aparecem à parte. */
+const ADAPT_EFFECT: Record<AdaptId, string> = {
+  progressiveReform: 'Quebra monopólios e regula os bancos: integridade +0,05, desigualdade menor e massas 10% menos mobilizadas.',
+  cartels: 'Escala para exportar: a tecnologia da era se espalha 15% mais rápido, com mais desigualdade, corrupção e agitação.',
+  publicPower: 'O Estado liga a rede inteira: 12% a mais do ganho de produtividade que falta na era.',
+  fordistPact: 'Salário acompanha a produtividade: menos desigualdade e agitação, 8% a mais do ganho que falta na era, e bancos mais contidos.',
+  orthodoxy: 'Moeda firme e gasto contido: juro 0,6 p.p. menor e comércio 5% maior, mas 5% a menos do ganho que falta e mais agitação.',
+  corporatism: 'O Estado organiza patrões e sindicatos: a tecnologia corre 15% mais rápido e há menos golpes. Liberdades −0,10.',
+  deregulation: 'Crédito farto e fusões: a tecnologia corre 10% mais rápido e os bancos crescem, com mais desigualdade e agitação.',
+  techAntitrust: 'Divide os gigantes e retreina trabalhadores: menos desigualdade e agitação, e 5% a mais do ganho que falta.',
+  digitalState: 'Empresas nacionais protegidas: a tecnologia corre 10% mais rápido e a capacidade do Estado sobe, com menos comércio e integridade.',
+  openAi: 'Adoção livre: a tecnologia corre 20% mais rápido, e a desigualdade e a agitação sobem.',
+  justTransition: 'Compensa regiões e trabalhadores: confiança +0,03, menos agitação e 10% a mais do ganho que falta.',
+  fossilShield: 'Protege minas, poços e bancos expostos: menos agitação hoje, mas a tecnologia corre 10% mais devagar e rende 5% menos.',
+};
+const turnCard = (name: string, cause: string, era: number) => ({
+  name,
+  cause: () => `${cause} Metade da tecnologia da era já está instalada, e a bolha estourou: os bancos sentem. Escolha a primeira resposta. As outras duas ficam na aba Indústria, e podem ser promulgadas daqui a ${ADAPT_YEARS} anos.`,
+  options: adaptsOf(era).map((id) => `${ADAPT[id].label}. ${ADAPT_EFFECT[id]}${ADAPT[id].debt ? ` Dívida +${ADAPT[id].debt} p.p. do PIB.` : ''}`),
+});
 export const HEIR = ['sem herdeiro', 'herdeiro contestado', 'herdeiro claro'] as const;
 export const GROUP: Record<GroupId, string> = {
   FA: 'Forças Armadas',
@@ -130,6 +158,36 @@ type Trigger = Record<string, number>;
 
 /** Nome, causa (com os valores do gatilho e os nomes dos países que ele cita) e rótulo de cada opção, na ordem de content/crises.ts. */
 export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, name: (id: number) => string) => string; options: string[]; locked?: Record<number, string> }> = {
+  hyperinflation: {
+    name: 'Hiperinflação',
+    cause: (t) => `Os preços sobem ${pct(t.pi)} ao ano, e a credibilidade da moeda é ${n2(t.cred)}. O salário some antes do fim do mês.`,
+    options: ['Estabilizar de verdade (banco central autônomo e aperto: a inflação cai a um quarto, com recessão)', 'Trocar a moeda e cortar zeros (alívio que passa se o déficit seguir)', 'Seguir emitindo (credibilidade fiscal −0,10)'],
+  },
+  stagflation: {
+    name: 'Estagflação',
+    cause: (t) => `Inflação de ${pct(t.pi)} com desemprego de ${pct(t.unemp)}: estimular alimenta os preços, e frear alimenta as filas de emprego.`,
+    options: ['Choque de juros (credibilidade +0,30 e recessão agora)', 'Tabelar os preços (a inflação cai um quarto, e nasce um câmbio paralelo)', 'Estimular (dívida +2 p.p., inflação +2 p.p., menos desemprego)'],
+  },
+  balanceSheet: {
+    name: 'Recessão de balanços',
+    cause: (t) => `O crédito passou ${fmt(t.creditGap, 1)} p.p. da tendência, a bolha estourou, e todos querem pagar dívida ao mesmo tempo.`,
+    options: ['O Estado gasta no lugar de quem poupa (dívida +6 p.p. do PIB)', 'Austeridade e limpeza (a quebra é maior, credibilidade +0,03)', 'Juro zero e compra de títulos (mais desigualdade)'],
+    locked: { 2: 'exige papel-moeda ou câmbio flutuante, com banco central' },
+  },
+  middleIncome: {
+    name: 'Armadilha da renda média',
+    cause: (t) => `A renda está em ${pct(t.rel)} da do país mais rico: salário alto demais para copiar e técnica curta demais para inventar (${pct(t.literacy)} sabem ler).`,
+    options: ['Apostar em escola e pesquisa (escolas +1 p.p. do PIB, dívida +1 p.p.; rende em 7 anos)', 'Subsidiar campeões nacionais (subsídio +1 p.p. do PIB, menos confiança)', 'Abrir o mercado (alfândega −5 p.p., comércio maior)'],
+  },
+  informalSpiral: {
+    name: 'Economia fora da nota',
+    cause: (t) => `Pelo menos ${pct(t.informal)} da economia é informal, e o Tesouro só arrecada ${pct(t.take)} do PIB.`,
+    options: ['Simplificar o imposto e o cadastro (dívida +0,5 p.p.)', 'Baixar o encargo da folha em 5 p.p. e anistiar', 'Fiscalizar com a polícia (Ψ sobe)'],
+  },
+  turnSteel: turnCard('A bolha do aço e da eletricidade', 'Trustes engolem as oficinas, e greves param as usinas.', 3),
+  turnOil: turnCard('A quebra da produção em massa', 'As fábricas produzem mais do que se compra, a bolsa cai e o desemprego dispara.', 4),
+  turnInfo: turnCard('A bolha da informação', 'Empresas de tecnologia que nunca deram lucro quebram, e quem perdeu o emprego para o computador não volta a ele.', 5),
+  turnGreen: turnCard('A virada da energia e da IA', 'Poços e minas valem menos a cada ano, e a inteligência artificial chega aos escritórios.', 6),
   fiscalRevolt: {
     name: 'Revolta fiscal',
     cause: (t) => `A receita subiu ${fmt(t.rise, 1)} p.p. do PIB em 2 anos, com legibilidade administrativa ${n2(t.lAdm)} e sem consentimento do Legislativo (${n2(t.leg)}).`,
@@ -153,8 +211,9 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, name: 
       'Tributar nobreza e clero (privilégio −0,40)',
       'Convocar os estamentos (+Legislativo, Ψ −0,20)',
       'Antecipações e venda de ofícios (juro +1 p.p.)',
+      'Pedir ao FMI (parte da dívida passa a 4% ao ano; acabam os subsídios, e a rua protesta)',
     ],
-    locked: { 0: 'calote há menos de 10 anos', 1: 'não há privilégio a tributar' },
+    locked: { 0: 'calote há menos de 10 anos', 1: 'não há privilégio a tributar', 4: 'exige ser membro do FMI, sem empréstimo em curso' },
   },
   vacuum: {
     name: 'Vácuo sucessório',
@@ -196,8 +255,8 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, name: 
   suddenStop: {
     name: 'Parada súbita',
     cause: (t) => `Pressão cambial em ${fmt(t.pressure)} de 100, conta corrente de ${signed(t.ca, 1)}% do PIB e reservas de ${fmt(t.res, 1)}%: o crédito externo secou e o metal foge.`,
-    options: ['Defender a moeda com juro alto (crédito −10%, bancos sob estresse)', 'Suspender o Padrão-Ouro (credibilidade −0,10)', 'Tarifa de emergência (alfândega +3 p.p.)'],
-    locked: { 1: 'o país não está no Padrão-Ouro', 2: 'a alfândega já está em 38% ou mais' },
+    options: ['Defender a moeda com juro alto (crédito −10%, bancos sob estresse)', 'Suspender o Padrão-Ouro (credibilidade −0,10)', 'Tarifa de emergência (alfândega +3 p.p.)', 'Pedir ao FMI (reservas +5% do PIB, até a meta; acabam os subsídios, e a rua protesta)'],
+    locked: { 1: 'o país não está no Padrão-Ouro', 2: 'a alfândega já está em 38% ou mais', 3: 'exige ser membro do FMI, sem empréstimo em curso' },
   },
   youthRevolt: {
     name: 'Revolta da juventude',
@@ -385,6 +444,76 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, name: 
       'Insistir na primazia (exército +0,5 p.p.; sobre-extensão, desgaste e stress sobem)',
     ],
   },
+  energyShock: {
+    name: 'Choque do petróleo',
+    cause: (t) => `O barril custa ${fmt(t.price, 1)} vezes o normal, e o seu país depende dele em ${pct(t.dep)}. Combustível, frete e comida sobem juntos.`,
+    options: ['Programa nuclear e de substituição (dívida +3 p.p.; a dependência cai 30 pontos)', 'Tabelar e racionar (subsídio à energia +1 p.p. do PIB; nasce um câmbio paralelo)', 'Deixar o preço subir (inflação +1,5 p.p., rua irritada; a dependência cai 15 pontos)'],
+  },
+  chokepoint: {
+    name: 'Cadeia cortada',
+    cause: (t, name) => `${name(t.other)} está em guerra, e ${pct(t.dep)} do seu PIB passa pelo comércio com esse país. Faltam peças nas fábricas.`,
+    options: ['Fabricar em casa e estocar (dívida +2 p.p., comércio um pouco menor)', 'Deixar o mercado achar outro fornecedor (recessão curta, inflação +1 p.p.)', 'Escoltar os navios (dívida +1 p.p., mais hostilidade)'],
+  },
+  constitutionalImpasse: {
+    name: 'Governo e Congresso parados',
+    cause: (t) => `O índice de conflito com o Congresso chegou a ${fmt(t.icn)}, com stress ${n2(t.psi)}. O orçamento não passa.`,
+    options: ['Antecipar a eleição para daqui a 3 meses', 'Ceder ao Congresso (Legislativo +0,05, transferências −1 p.p. do PIB)', 'Governar por decreto (personalismo +0,10, Legislativo −0,10; irrita os intelectuais)'],
+  },
+  contestedElection: {
+    name: 'Eleição contestada',
+    cause: (t) => `O governo perdeu nas urnas, num país rachado (polarização ${n2(t.split)}). Aliados falam em fraude e pedem que o governante fique.`,
+    options: ['Aceitar o resultado e entregar o cargo', 'Anular e repetir a eleição em 4 meses', 'Ficar no poder (personalismo +0,15, liberdades −0,12, participação −0,10; Ψ sobe)'],
+  },
+  generalStrike: {
+    name: 'Greve geral',
+    cause: (t) => `As centrais param o país: desemprego de ${pct(t.unemp)}, inflação de ${pct(t.pi)} e salário que não anda.`,
+    options: ['Dar o aumento (salário mínimo +5 pontos, inflação +1 p.p.; irrita o grande capital)', 'Fechar um pacto entre patrões e centrais (dívida +1 p.p., sindicatos +10 pontos)', 'Mandar a tropa (pior se o exército for desleal)'],
+  },
+  pandemic: {
+    name: 'Pandemia',
+    cause: (t) => `Uma doença nova corre o mundo pelas rotas de comércio. Gravidade ${n2(t.sev)}; hospitais e saneamento seguram ${pct(100 * t.ready)} dela.`,
+    options: ['Negar e manter tudo aberto (morrem mais, e a confiança cai)', 'Isolar cedo e por focos (metade das mortes, recessão curta)', 'Confinar e pagar as famílias (um quarto das mortes, dívida +4 p.p., recessão maior)'],
+  },
+  housingCrisis: {
+    name: 'Crise da moradia',
+    cause: (t) => `A cidade cresce mais rápido do que se constrói (aperto de ${n2(t.housing)}). O aluguel come o salário, e os jovens adiam os filhos.`,
+    options: ['Congelar aluguéis (alívio pequeno; irrita os donos)', 'Construir habitação pública (dívida +3 p.p., alívio grande)', 'Liberar a construção (alívio médio; agrada o grande capital)'],
+  },
+  diversionaryWar: {
+    name: 'Os generais têm um plano',
+    cause: (t, name) => `Com o stress em ${n2(t.psi)}, o círculo do governo propõe uma guerra rápida contra ${name(t.other)} para unir o país.`,
+    options: ['Apostar na guerra (Ψ −0,10 agora; perder ameaça o governante)', 'Só mostrar força (exército +1 p.p. do PIB, dívida +1 p.p.)', 'Recusar (irrita o exército)'],
+  },
+  ecoCatastrophe: {
+    name: 'Catástrofe',
+    cause: (t) => `Enchente, vazamento ou usina: cidades inteiras param, e o prejuízo passa de ${fmt(2 * t.cost, 1)}% do capital do país.`,
+    options: ['Minimizar e indenizar pouco (confiança −0,05, integridade −0,02)', 'Socorro de emergência (dívida +2 p.p.)', 'Obras de prevenção (dívida +4 p.p.; por 20 anos não se repete)'],
+  },
+  demographicWinter: {
+    name: 'Inverno demográfico',
+    cause: (t) => `Nascem ${fmt(t.tfr, 1)} filhos por mulher há mais de 5 anos, e ${pct(t.old)} do povo já tem 65 anos ou mais.`,
+    options: ['Creche, licença e moradia para quem tem filhos (transferências +1 p.p. do PIB; nascem mais)', 'Abrir a imigração (mais gente em idade de trabalhar; o nativismo sobe)', 'Apostar em máquinas (produtividade +2%; irrita os trabalhadores)'],
+  },
+  pensionLock: {
+    name: 'Previdência travada',
+    cause: (t) => `${pct(t.old)} do povo tem 65 anos ou mais, a dívida está em ${pct(t.debt)} do PIB, e a idade média de quem vota é ${fmt(t.age)} anos.`,
+    options: ['Subir a idade mínima (transferências −2 p.p. do PIB; rua irritada)', 'Cobrar mais de quem trabalha (encargo na folha +4 pontos)', 'Empurrar para o próximo governo (dívida +4 p.p.)'],
+  },
+  brink: {
+    name: 'À beira do abismo',
+    cause: (t, name) => `A tensão com ${name(t.other)} chegou a ${n2(t.tension)}. Mísseis e navios dos dois lados estão frente a frente, e cada hora sem acordo aproxima a guerra.`,
+    options: ['Recuar em segredo (tensão −0,30; irrita o exército)', 'Bloqueio firme (em 7 de 10 casos ele recua; nos outros, ninguém cede, e há um risco pequeno de guerra)', 'Propor um tratado de armas (tensão −0,40, arsenais 30% menores; irrita o exército)'],
+  },
+  blocInvite: {
+    name: 'De que lado você está?',
+    cause: (t, name) => `${name(t.other)} convida o seu país para o bloco que lidera contra ${name(t.foe)}. Dá para mudar depois, na aba Mundo.`,
+    options: ['Entrar no bloco', 'Declarar-se não alinhado', 'Não responder'],
+  },
+  pactOffer: {
+    name: 'Proposta de outro governo',
+    cause: (t, name) => (t.fta ? `${name(t.other)} propõe um acordo de comércio com o seu país.` : `${name(t.other)} propõe uma aliança defensiva: vocês temem o mesmo inimigo. Se ele for atacado, você será chamado.`),
+    options: ['Assinar', 'Recusar'],
+  },
   coalitionWarning: {
     name: 'O mundo se junta contra você',
     cause: (t) => `O seu império tem ${pct(t.share)} do PIB mundial e está em guerra de conquista. ${fmt(t.foes)} potências negociam uma liga.`,
@@ -452,7 +581,31 @@ export const REVOLT_PEACE: Partial<Record<PeaceDemand, { label: string; effect: 
   moderate: { label: 'Submissão da colônia', effect: 'A revolta acaba, e o tributo sobe 0,5 p.p.' },
   independence: { label: 'Independência', effect: 'A colônia vira um Estado soberano.' },
 };
-export const DOCTRINE: Record<WarDoctrine, string> = { PROF: 'Exército profissional', LEVEE: 'Povo em armas (levée en masse)', TOTAL: 'Guerra total' };
+export const DOCTRINE: Record<WarDoctrine, string> = { PROF: 'Exército profissional', LEVEE: 'Povo em armas (levée en masse)', TOTAL: 'Guerra total', NUC: 'Dissuasão nuclear' };
+/** Modelos de desenvolvimento (engine/systems/modern.ts): o nome que as leis em vigor dão à economia. */
+export const MODEL: Record<ModelId, { label: string; effect: string }> = {
+  welfare: { label: 'Estado de bem-estar', effect: 'Democracia com gasto social de 12% do PIB ou mais. Cresce firme, e sofre com energia cara e população idosa.' },
+  isi: { label: 'Substituição de importações', effect: 'Alfândega de 24% ou mais. A fábrica nasce protegida e se acomoda: acima de 25%, a produtividade perde ritmo.' },
+  asian: { label: 'Desenvolvimentista exportador', effect: 'Subsídio à indústria, Estado capaz e porta aberta: a produtividade ganha até 1,2% ao ano.' },
+  plan: { label: 'Economia planificada', effect: 'As fábricas são do Estado. Cresce enquanto há braços no campo, e depois estagna.' },
+  agro: { label: 'Exportador primário', effect: 'Pouca indústria, ou petróleo acima de 12% do PIB. Vive do preço do que vende.' },
+  market: { label: 'Economia de mercado', effect: 'Nenhum dos modelos marcantes do pós-guerra.' },
+};
+/** Marcos do país do jogador. */
+export const LEGACY: Record<LegacyId, { label: string; how: string }> = {
+  industry: { label: 'Primeira nação industrial', how: 'Chegar à Era 2 antes de todos.' },
+  abolition: { label: 'Fim da escravidão', how: 'Acabar com o trabalho forçado no país e nas colônias.' },
+  hegemony: { label: 'Hegemonia duradoura', how: 'Liderar o mundo por 20 anos sem entrar em decadência.' },
+  democracy: { label: 'Oitenta anos de democracia', how: 'Sem interrupção.' },
+  storm: { label: 'Sobreviver a uma policrise', how: 'Passar por três crises em 24 meses e chegar 5 anos depois sem guerra civil.' },
+};
+export const RULE_NAME: Record<ElectionRule, string> = { smd: 'distrital em um turno', twoRound: 'distrital em dois turnos', pr: 'proporcional' };
+/** Ações da ordem mundial sobre outro país (engine/systems/blocs.ts). */
+export const BLOC: Record<'aid' | 'arm' | 'strike', { label: string; button: string; effect: string }> = {
+  aid: { label: 'Ajuda externa', button: 'Ajudar', effect: 'Ele recebe 2% do PIB dele por ano, durante 5 anos, cresce mais e fica mais perto de você.' },
+  arm: { label: 'Enviar armas', button: 'Enviar', effect: 'Dívida +0,9 p.p. A força dele sobe 40% por 3 anos, e os inimigos dele passam a hostilizar você.' },
+  strike: { label: 'Ataque nuclear', button: 'Atacar', effect: 'Mata até 18% do povo dele e destrói metade do capital. Se ele, ou o líder do bloco dele, tiver ogivas, a resposta cai sobre o seu país. A guerra acaba sem ganhos, e o mundo inteiro passa a hostilizar você.' },
+};
 export const FINANCE: Record<WarFinance, { label: string; effect: string }> = {
   bonds: { label: 'Títulos', effect: 'O caixa e a dívida pagam tudo.' },
   tax: { label: 'Imposto', effect: 'Paga 40% do esforço e cansa 18% menos. Irrita o grande capital a cada trimestre.' },
@@ -495,7 +648,7 @@ export function eventText(e: GameEvent, country: string, other = 'outro país'):
     case 'bonaparte': return `${country}: golpe bonapartista; ${e.leader} se faz imperador.`;
     case 'consolidated': return `${country}: a república revolucionária se consolida.`;
     case 'era': return `${country} ${e.first ? 'é o primeiro país do mundo a entrar' : 'entra'} na ${ERA[e.era!]}.`;
-    case 'decree': return `${country}: entra em vigor o decreto “${DECREE[e.decree!].label}”${e.debt ? ` (dívida ${signed(e.debt, 1)} p.p. do PIB)` : ''}.`;
+    case 'decree': return e.ended ? `${country}: a lei “${DECREE[e.decree!].label}” é revogada.` : `${country}: entra em vigor o decreto “${DECREE[e.decree!].label}”${e.debt ? ` (dívida ${signed(e.debt, 1)} p.p. do PIB)` : ''}.`;
     case 'regime': return `${country}: novo regime, ${e.regime}${e.leader ? `. Assume ${e.leader}` : ''}.`;
     case 'coupFailed': return `${country}: golpe militar fracassa; ${e.leader} continua no poder, mais forte.`;
     case 'junta': return `${country}: uma junta militar derruba ${e.old}; assume ${e.leader}.`;
@@ -528,6 +681,19 @@ export function eventText(e: GameEvent, country: string, other = 'outro país'):
     case 'dominion': return e.ok === false ? `${other} nega o Estatuto de Domínio a ${country}.` : `${country} vira Domínio de ${other}, com governo próprio.`;
     case 'independence': return e.ok ? `${country} se torna independente de ${other}, em paz.` : `${country} vence a guerra e se torna independente de ${other}.`;
     case 'abolition': return `${country}: ${ROUTE[e.route!]}${e.debt ? ` (dívida ${signed(e.debt, 1)} p.p. do PIB)` : ''}.`;
+    case 'oil': return e.ok ? `${country} corta o petróleo do mundo: o preço dispara.` : `Guerra e pane nas jazidas: falta petróleo, e o preço dispara no mundo inteiro.`;
+    case 'plague': return 'Uma pandemia corre o mundo.';
+    case 'election': return `${country}: ${e.leader} vence a eleição e segue no cargo.`;
+    case 'legacy': return `${country}: marco histórico, ${LEGACY[e.legacy!].label.toLowerCase()}.`;
+    case 'bloc': return e.ended ? (e.ok ? `Acaba a Guerra Fria entre ${country} e ${other}: os dois lados se entendem.` : `Acaba a Guerra Fria: o bloco de ${other} se desfaz, e ${country} fica sem rival.`) : `Começa uma Guerra Fria: ${country} e ${other} dividem o mundo em dois blocos.`;
+    case 'align': return e.other !== undefined ? `${country} entra no bloco de ${other}.` : e.ended ? `${country} deixa de ter posição entre os blocos.` : `${country} se declara não alinhado.`;
+    case 'proxy': return `${country}: a guerra civil vira palco dos dois blocos, que armam cada lado.`;
+    case 'nuke': return `${country} testa a sua primeira bomba atômica.`;
+    case 'strike': return `${country} lança um ataque nuclear contra ${other}${e.ok ? ', e a resposta vem na mesma hora' : ''}. A guerra acaba em ruínas.`;
+    case 'arms': return `${country} envia armas a ${other}.`;
+    case 'aid': return `${country} passa a dar ajuda externa a ${other}.`;
+    case 'bretton': return e.ended ? `O sistema de Bretton Woods acaba: a moeda de ${country} deixa de valer ouro, e cada país escolhe o seu câmbio.` : `Começa o sistema de Bretton Woods: câmbio fixo na moeda de ${country}, para quem quiser aderir.`;
+    case 'conference': return `As potências se reúnem numa conferência mundial, liderada por ${country}: conquista e império perdem a legitimidade, e as colônias começam a se libertar.`;
     case 'hegemon': return e.phase === undefined ? `${country} se torna a potência hegemônica do mundo.` : `${country}, o hegêmona, entra em nova fase: ${PHASE[e.phase].label}.`;
     case 'externalRemoval': return `${country}: ${other} derruba ${e.old} e impõe ${e.leader}.`;
     case 'skill': return `${country}: nova habilidade, ${SKILL.get(e.skill!)!.label} (${IDEOLOGY[e.ideology!]}).`;
@@ -558,6 +724,7 @@ export const INDICATOR: Record<Series, { label: string; value: (v: number) => st
   iq: { label: 'Integridade do governo', value: n2, digits: 2, unit: '' },
   trust: { label: 'Confiança entre as pessoas', value: n2, digits: 2, unit: '' },
   crime: { label: 'Criminalidade', value: n2, digits: 2, unit: '' },
+  inflation: { label: 'Inflação', value: (v) => `${fmt(100 * v, 1)}% ao ano`, digits: 1, unit: 'p.p.' },
 };
 
 /** Faixa de uma estimativa, sem a unidade (que já está no valor ao lado). */
@@ -593,6 +760,8 @@ export const DRIVER: Record<DriverKey, string> = {
   trust: 'Lealdade dos grupos',
   cycle: 'Ciclo: demanda acima ou abaixo do normal',
   income: 'Alíquota do IR',
+  modernTaxes: 'Folha, lucro, IVA, terra e fortunas',
+  inflation: 'Inflação',
   gold: 'Padrão-Ouro (comércio)',
   finance: 'Pressão cambial e bancos',
   integrity: 'Corrupção e arrendamento fiscal',
@@ -600,6 +769,7 @@ export const DRIVER: Record<DriverKey, string> = {
   shock: 'Choques de crises e revoltas',
   war: 'Guerra: braços em armas, destruição e imposto de guerra',
   colonial: 'Tributo das colônias',
+  oil: 'Renda do petróleo',
   other: 'Outros',
 };
 
@@ -638,6 +808,11 @@ export const TERM: Record<TermKey, string> = {
   skills: 'Habilidades da família no poder',
   empire: 'Lucro ou prejuízo do império',
   slavery: 'Escravidão mantida contra a pressão do mundo',
+  welfare: 'Saúde, aposentadorias e seguro-desemprego',
+  modernTaxes: 'Impostos modernos',
+  labor: 'Leis do trabalho',
+  inflation: 'Inflação acima de 5%',
+  services: 'Serviços públicos, escola e saúde',
 };
 
 export const LEVER_HINT: Record<LeverId, string> = {
@@ -646,6 +821,23 @@ export const LEVER_HINT: Record<LeverId, string> = {
   customs: 'Quanto mais alta, mais contrabando: a receita para de crescer perto de 40%.',
   excise: 'Subir irrita os trabalhadores urbanos.',
   income: 'Cobra de fábricas, comércio e ofícios. Reduz a desigualdade, mas irrita o grande capital. Com Estado fraco, quase tudo é sonegado.',
+  payroll: 'Paga o seguro social. Irrita trabalhadores e patrões, e a partir de certo ponto empurra emprego para fora da nota.',
+  corp: 'Só alcança a economia formal. Irrita o grande capital.',
+  lvt: 'Taxa o valor do terreno, sem punir quem constrói. Irrita a elite agrária.',
+  wealth: 'Reduz a desigualdade. Irrita o grande capital e a elite agrária, e parte da fortuna foge.',
+  vat: 'Rende muito e é difícil de sonegar, mas pesa mais em quem ganha menos: irrita os trabalhadores.',
+  health: 'Aumenta a expectativa de vida e forma gente mais produtiva em cerca de 7 anos. Agrada trabalhadores e intelectuais.',
+  transfers: 'Reduz a desigualdade e o stress das massas, e sustenta o consumo na recessão. Agrada os trabalhadores.',
+  jobless: 'Parte do salário que o Estado repõe a quem perde o emprego. Amortece a recessão, mas alonga o desemprego.',
+  admin: 'Polícia, justiça e repartições: aumenta a capacidade do Estado aos poucos. Agrada a burocracia.',
+  subsidies: 'Com Estado capaz e porta aberta, ensina a fábrica a exportar, e a produtividade sobe até 1,2% ao ano. Sem isso, só alimenta favores: a integridade cai um pouco.',
+  energy: 'Segura a conta de luz e acalma a rua. Custa todo ano.',
+  audit: 'Cruza dados e tira negócios da informalidade.',
+  policyRate: 'Subir segura a inflação e atrai capital, e derruba o produto e o emprego. O efeito cheio leva mais de um ano. Parado por muito tempo com a inflação subindo, ele deixa os preços dispararem.',
+  capControl: 'Segura a fuga de capital. Com moeda cara ou inflação, abre um câmbio paralelo, que corrompe.',
+  minWage: 'Agrada os trabalhadores e reduz a desigualdade. Acima de 55% do salário mediano, destrói emprego formal.',
+  epl: 'Quem tem emprego fica seguro: demite-se menos, e contrata-se menos.',
+  unions: 'Aumenta o salário e a lealdade dos trabalhadores. Irrita o grande capital.',
   army: 'Baixar irrita as Forças Armadas. Com lealdade abaixo de 0,45, a repressão falha.',
   cadastre: 'Agrada a burocracia e melhora a arrecadação aos poucos. Acima de 0,40 de cadastro, a terra passa de 5% sem precisar de arrendatários.',
   schools: 'Ensina primeiro os jovens: a média dos adultos leva décadas. Rende mais com capacidade estatal. Irrita um pouco as regiões.',
@@ -655,6 +847,7 @@ export const LEVER_HINT: Record<LeverId, string> = {
 };
 
 export const DECREE_EFFECT: Record<DecreeId, string> = {
+  ...ADAPT_EFFECT,
   consolidateDebt: 'Legislativo +0,20 e juro de dívida nova 2 p.p. menor.',
   centralBank: 'Mais crédito bancário, que sustenta a credibilidade.',
   abolishGuilds: 'Guildas −0,50: a indústria avança mais rápido.',
@@ -669,14 +862,30 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   autonomy: 'Lealdade das regiões sobe, mas elas retêm parte do imposto da terra.',
   lolr: 'Na crise bancária, o banco central pode emprestar aos bancos solventes: a saída mais barata.',
   adoptGold: 'Juro 1,5 p.p. menor e comércio 18% maior. Em troca, quando falta metal o juro sobe em dobro.',
-  leaveGold: 'Volta à moeda metálica. Credibilidade −0,10.',
+  leaveGold: 'Volta à moeda metálica ou, da Era 3 em diante, passa ao papel-moeda. Credibilidade −0,10.',
+  issueFiat: 'A moeda deixa de valer metal. Você escolhe o juro básico e pode cobrir déficit com emissão, mas a inflação passa a correr.',
+  joinBretton: 'Câmbio fixo na moeda-âncora: juro menor e inflação perto da âncora. Em troca, você não escolhe o juro básico.',
+  floatCurrency: 'O câmbio absorve choques externos. Desvalorizar encarece o importado e a dívida em moeda estrangeira.',
+  bankIndependence: 'O banco decide o juro básico sozinho, para manter a inflação em 2%, e para de cobrir o seu déficit. A credibilidade da moeda sobe aos poucos.',
+  oilFund: 'Sete décimos da renda do petróleo saem do orçamento e vão para o fundo, que devolve 3% ao ano. A maldição dos recursos e a Doença Holandesa caem para 40%.',
+  spendFund: 'A renda volta inteira ao orçamento, e o fundo é gasto a 12% ao ano.',
+  oilEmbargo: 'O preço do petróleo dobra no mundo. Você ganha mais por barril, quem importa entra em crise e passa a hostilizar você.',
+  voteDistrict: 'Mandato de 4 anos e meio, poucos partidos e governo forte. Racha mais o país.',
+  voteTwoRound: 'Mandato de 4 anos. O segundo turno obriga a conversar: polarização −0,02.',
+  voteProportional: 'Mandato de 3 anos e muitos partidos: polarização −0,05, mas o Congresso veta mais.',
+  snapElection: 'O país vota em 2 meses. Bom quando o emprego e a renda vão bem.',
+  nuclearProgram: 'Custa 1% do PIB por ano e leva 5 anos até as primeiras ogivas. Depois, 0,3% ao ano. Quem tem 20 ogivas quase nunca é atacado. Irrita as potências do outro lado.',
+  dismantle: 'As ogivas são destruídas, e o programa para. A tensão do mundo cai um pouco. Dá para recomeçar do zero.',
+  joinFund: 'A cota custa 0,5 p.p. do PIB. Numa parada súbita ou numa crise fiscal, você pode pedir um empréstimo barato, em troca de cortar subsídios.',
+  leaveFund: 'O país deixa de poder pedir ajuda numa crise.',
+  endIndependence: 'Você volta a escolher o juro básico, e o banco volta a cobrir parte do déficit com emissão. A credibilidade cai depressa.',
   abolishTaxFarming: 'O Tesouro cobra direto: o vazamento da terra e da excise cai 12 p.p., e a integridade e a capacidade do Estado sobem aos poucos. Com cadastro até 0,40, o imposto da terra cai para 5%.',
   civilService: 'Cargos por concurso: capacidade do Estado e integridade sobem ao longo de décadas.',
   bigBangReform: 'Por 10 anos, a integridade e a confiança se recuperam pelo menos 2× mais rápido e saem da armadilha da corrupção.',
   abolishSerfdom: 'Privilégio −0,20. As cidades crescem 2× mais rápido, e a indústria avança um terço mais.',
   revokeAutonomy: 'A capital volta a receber todo o imposto da terra. As regiões se revoltam com facilidade.',
   grantConstitution: 'Liberdades +0,20, Legislativo +0,25, personalismo −0,25, privilégio −0,40, censura até 50% e stress −0,20. Evita a revolução, mas o Legislativo passa a dar veto ao maior grupo fora do governo.',
-  expandSuffrage: 'Participação +0,13, liberdades +0,04 e stress −0,10. Só pode se repetir depois de 15 anos. Com participação de 0,50 e liberdades de 0,40, o país vira democracia.',
+  expandSuffrage: 'Participação +0,13, liberdades +0,04 e stress −0,10. Só pode se repetir depois de 15 anos. Depois da conferência mundial o passo é de +0,20, a cada 5 anos. Com participação de 0,50 e liberdades de 0,40, o país vira democracia.',
   formalizeSuccession: 'A coroa deixa de ser eletiva: menos disputa a cada morte e menos golpes.',
   groomSuccessor: 'A próxima sucessão tem um quarto do risco de disputa e agrada o exército e a burocracia. Vale uma vez.',
   purgeCircle: 'Personalismo +0,15 e fim do vácuo sucessório: menos golpes, mais atentados. Custa capacidade do Estado −0,08, Legislativo −0,08, integridade −0,05 e confiança −0,04. Um exército desleal perde em vez de ganhar.',
@@ -703,4 +912,4 @@ export const FACTOR: Record<Factor, { label: string; hint: string }> = {
 };
 
 /** Acontecimentos do país do jogador (e o pioneiro de cada era e a onda revolucionária, de qualquer país) que viram aviso na tela, sem pausar. As crises já abrem um card. */
-export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto', 'ideology', 'ban', 'skill', 'pact', 'rival', 'sanction', 'covert', 'war', 'peace', 'annexed', 'secession', 'externalRemoval', 'colonized', 'protectorate', 'dominion', 'independence', 'abolition', 'hegemon'];
+export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto', 'ideology', 'ban', 'skill', 'pact', 'rival', 'sanction', 'covert', 'war', 'peace', 'annexed', 'secession', 'externalRemoval', 'colonized', 'protectorate', 'dominion', 'independence', 'abolition', 'hegemon', 'conference', 'bretton', 'bloc', 'align', 'nuke', 'strike', 'arms', 'aid', 'oil', 'plague', 'election', 'legacy'];

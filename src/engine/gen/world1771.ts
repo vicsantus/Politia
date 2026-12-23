@@ -1,6 +1,11 @@
 // generateWorld1771 — doc 9 Anexo 2, passos 1–9 (B5.1, B4, A3.1, B1, A2, A3, B3.1 e invariantes de B5).
 // Passos 10 (grupos) e 12 (líderes): initPolitics (Fase 2b). Ideologias, comércio e desbloqueios: Fases 3+.
+import { noModern } from '../content/levers.ts';
 import { initIndustry } from '../economy/industry.ts';
+import { emptyMoney } from '../economy/money.ts';
+import { emptyBloc } from '../systems/blocs.ts';
+import { emptyLegacy } from '../systems/modern.ts';
+import { placeOil } from '../economy/oil.ts';
 import { initEconomy, wageBase } from '../economy/organic.ts';
 import { initSfc } from '../economy/sfc.ts';
 import { int, mulberry32, pick, range, shuffle, type Rng } from '../rng.ts';
@@ -260,7 +265,7 @@ export function generateWorld1771(seed: number): World {
       debtPct: Math.round(v(s.debt)),
       axes: Object.fromEntries(AXIS_KEYS.map((k, i) => [k, v(AXES[regime][i])])) as unknown as Axes,
       demo: { urban: at(d.urban, uq), literacy: at(d.literacy, uq), tfr: v(d.tfr), e0: v(d.e0), gini: v(d.gini) },
-      policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0, army: 0, cadastre: 0, canals: 0, schools: 0, censorship: 0, propaganda: 0 }, subsidy: false, pending: [], target: null! },
+      policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0, army: 0, cadastre: 0, canals: 0, schools: 0, censorship: 0, propaganda: 0, ...noModern() }, subsidy: false, pending: [], target: null! },
       pol: null,
       mil: emptyMil(),
       col: null, // initColonies, no fim
@@ -268,6 +273,7 @@ export function generateWorld1771(seed: number): World {
       // preenchidos nos passos 6–9, abaixo
       soc: null!,
       sfc: null!,
+      mon: emptyMoney(),
       econ: null!,
       fiscal: null!,
       classes: null!,
@@ -303,12 +309,13 @@ export function generateWorld1771(seed: number): World {
   }
 
   const world: World = {
-    global: { perezEra: 0, yFrontier: 4300, mach: 0, normTerritorialIntegrity: 0.15, normDecolonization: 0.05, globalMetallicRatio: 15.5, globalWaveRev: 0, borderVersion: 0, abolitionPressure: 0.05 },
+    global: { perezEra: 0, yFrontier: 4300, mach: 0, normTerritorialIntegrity: 0.15, normDecolonization: 0.05, globalMetallicRatio: 15.5, globalWaveRev: 0, borderVersion: 0, abolitionPressure: 0.05, front: 0, ideas: 0, conference: -1, bretton: -1, anchor: -1, indus: 0, oil: 1 },
     countries,
     provinces,
     dip: emptyDip(),
     war: emptyWar(),
     hegemony: emptyHegemony(),
+    bloc: emptyBloc(),
   };
 
   // Passos 7–9: economia pré-industrial (B1), finanças públicas (A1, A2) e classes sob a IPF (A3)
@@ -326,6 +333,7 @@ export function generateWorld1771(seed: number): World {
   initPolitics(world, seed, 1771);
   initColonies(world);
   for (const c of countries) empireAccounts(world, c);
+  placeOil(provinces, centroids, seed);
   return world;
 }
 
@@ -370,5 +378,5 @@ export function initPolitics(world: World, seed: number, year: number, t = 0) {
 
 export function newGame1771(seed: number): GameState {
   const world = generateWorld1771(seed);
-  return { schemaVersion: SCHEMA_VERSION, scenario: '1771', seed, tickIndex: 0, rng: (seed ^ 0x5bd1e995) >>> 0, year: 1771, month: 1, playerId: -1, world, events: [], history: [], quarters: [], handover: null };
+  return { schemaVersion: SCHEMA_VERSION, scenario: '1771', seed, tickIndex: 0, rng: (seed ^ 0x5bd1e995) >>> 0, year: 1771, month: 1, playerId: -1, world, events: [], history: [], quarters: [], legacy: emptyLegacy(), handover: null };
 }

@@ -3,6 +3,7 @@ import { wageBase } from '../economy/organic.ts';
 import type { Country } from '../types.ts';
 import { skillMods } from './skills.ts';
 import { S_C } from './state.ts';
+import { CEDULAR } from '../unlock.ts';
 
 /** Φ normal padrão (Abramowitz–Stegun 7.1.26, erro < 1,5e-7). */
 export function normCdf(x: number): number {
@@ -67,7 +68,11 @@ export const incomeBase = ({ econ: e, pop }: Country) => (e.yAgr / e.harvest + e
  * Dá a curva de Kuznets na industrialização. A planificação comprime os salários (doc 9 C3).
  */
 const giniPull = (c: Country) =>
-  -0.08 * Math.log(wageBase(c) / incomeBase(c)) + 0.08 * c.sfc.u + 0.04 * c.econ.theta + 0.04 * c.econ.enclosure - 0.004 * c.policy.rates.income + 0.05 * c.privest - (c.econ.plan ? 0.1 : 0) + skillMods(c).gini;
+  -0.08 * Math.log(wageBase(c) / incomeBase(c)) + 0.08 * c.sfc.u + 0.04 * c.econ.theta + 0.04 * c.econ.enclosure - 0.004 * Math.min(CEDULAR, c.policy.rates.income) + redistribution(c) + 0.05 * c.privest - (c.econ.plan ? 0.1 : 0) + skillMods(c).gini;
+
+/** O Estado social achata a renda (doc 1; design): IR progressivo, fortunas e terra, transferências, saúde, sindicato e mínimo; o IVA pesa em quem gasta tudo. */
+const redistribution = ({ policy: { rates: r } }: Country) =>
+  -0.0012 * Math.max(0, r.income - CEDULAR) - 0.008 * r.wealth - 0.004 * r.lvt - 0.006 * r.transfers - 0.003 * r.health - 0.0003 * r.unions - 0.0005 * Math.min(55, r.minWage) + 0.0008 * r.vat;
 
 /** Calibra `g0` para o país nascer na própria meta, como `kappa`. */
 export const initGini = (c: Country) => (c.soc.g0 = c.demo.gini - giniPull(c));

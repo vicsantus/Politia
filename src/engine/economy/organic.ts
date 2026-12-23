@@ -27,7 +27,7 @@ const START: Record<Kind, { sAgr: number; proto: number; kY: number; open: numbe
 export const kindOf = (c: Country): Kind => c.colonyType ?? c.archetype;
 
 /** Antes da decolagem (B2): sem θ, o produto e o salário são os da Era 0. */
-export const NO_INDUSTRY = { theta: 0, aInd: 4500, yInd: 0, canals: 0, ga: 0, ga0: 0, patents: false, infant: false, hist: [] } satisfies Partial<Country['econ']>;
+export const NO_INDUSTRY = { theta: 0, aInd: 4500, yInd: 0, canals: 0, ga: 0, ga0: 0, patents: false, infant: false, hist: [], inst: 0, energy: 0, adapt: {}, adaptYear: [-1, -1, -1, -1], rent: 0, fund: 0, saving: false, thrift: 0 } satisfies Partial<Country['econ']>;
 /** θ da Era 2 (B2): até aqui a indústria nascente protege e encarece. */
 export const THETA2 = 0.22;
 export const THETA_MAX = 0.55;
@@ -72,6 +72,7 @@ export function output(c: Country, coastal: boolean, gap?: number) {
   if (before > 0) {
     c.debtPct *= before / y;
     if (c.sfc) for (const k of STOCKS) c.sfc[k] *= before / y;
+    e.fund *= before / y;
   }
   // Salário = produto marginal agrário; a tarifa da indústria nascente encarece o consumo em 5%. Quem perde a terra comum
   // não fica com o ganho do cercamento: a renda vai para o dono, e o salário cai até 5%
@@ -86,7 +87,7 @@ export function initEconomy(c: Country, provinces: Province[], coastal: boolean,
   const agrLabor = Math.min(0.97, Math.max(0.1, 1 - c.demo.urban - s.proto));
   const la = c.pop * agrLabor;
   const hArt = (0.012 * c.gguild * (1 - 0.5 * c.gguild)) / DELTA_H; // estado estacionário
-  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure: 0, enclosing: 'free', companyLoss: 0, serfdom: false, closedPorts: false, plan: null, ...NO_INDUSTRY };
+  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure: 0, enclosing: 'free', companyLoss: 0, serfdom: false, closedPorts: false, plan: null, ...structuredClone(NO_INDUSTRY) };
   const yAgr = s.sAgr * Y;
   c.econ.kMerc = Math.min(s.kY * Y, (0.5 * (1 - s.sAgr) * Y) / rMerc(c, coastal));
   const yMan = Y - yAgr - rMerc(c, coastal) * c.econ.kMerc;

@@ -4,6 +4,7 @@ import { issue, type Command } from '../src/engine/commands.ts';
 import { CRISES } from '../src/engine/content/crises.ts';
 import { gdp } from '../src/engine/economy/organic.ts';
 import { eventHook } from '../src/engine/events.ts';
+import { noModern } from '../src/engine/content/levers.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { mulberry32, type Rng } from '../src/engine/rng.ts';
 import { deserialize, migrate, serialize } from '../src/engine/save.ts';
@@ -589,10 +590,10 @@ describe('determinismo e save v10', () => {
       if (player) s.playerId = me.id;
       for (let m = 0; m < 240; m++) (me.pol!.crisis = null), step(s, []);
       const v9 = { ...stripRegimes(JSON.parse(serialize(s))), schemaVersion: 9 }, m = migrate(structuredClone(v9));
-      expect([m.schemaVersion, m.quarters, m.history]).toEqual([SCHEMA_VERSION, [], v9.history]);
+      expect([m.schemaVersion, m.quarters, m.history.map((row) => row.slice(0, -1))]).toEqual([SCHEMA_VERSION, [], v9.history]); // a última coluna é a inflação (v16)
       m.world.countries.forEach((x, i) => {
         const o = v9.world.countries[i];
-        expect([x.gdpPerCap, x.debtPct, x.axes, x.regime, treasury(x)]).toEqual([o.gdpPerCap, o.debtPct, o.axes, o.regime, treasury({ ...o, mil: x.mil, fiscal: { ...o.fiscal, colonialRev: x.fiscal.colonialRev } })]);
+        expect([x.gdpPerCap, x.debtPct, x.axes, x.regime, treasury(x)]).toEqual([o.gdpPerCap, o.debtPct, o.axes, o.regime, treasury({ ...o, mil: x.mil, fiscal: { ...o.fiscal, revenue: { ...noModern(), ...o.fiscal.revenue }, colonialRev: x.fiscal.colonialRev, oilRev: x.fiscal.oilRev } })]);
         if (!x.pol) return;
         expect([x.pol.leader.name, x.pol.leader.gain, x.pol.lastCoup, x.pol.groomed]).toEqual([o.pol.leader.name, 0, -1, false]);
         expect((['wave1848', 'impeachment', 'autogolpe', 'juntaExit'] as const).map((k) => x.pol!.cooldown[k])).toEqual([0, 1, 2, 3].map(() => m.tickIndex + 12));

@@ -4,6 +4,7 @@ import type { Country, GameState, World } from '../types.ts';
 import { sovereign, type Ctx } from '../unlock.ts';
 import { skillMods } from '../systems/skills.ts';
 import { efficiency } from '../systems/state.ts';
+import { lateBoost, outlet, MACHINE_AGE, quarterEra, updateFront } from './eras.ts';
 import { nascent, reach, THETA2, THETA_MAX, wageBase } from './organic.ts';
 import { quarterPlan, yearPlan } from './plan.ts';
 import { capital, interest } from './sfc.ts';
@@ -18,8 +19,8 @@ export const ERA2 = { theta: THETA2, coal: 0.5, know: 0.55 };
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 
-/** Carvão acessível: a bacia do país mais o que canais e ferrovias alcançam. */
-export const coalAccess = (c: Country) => Math.min(1, c.coal + 0.4 * c.econ.canals);
+/** Carvão acessível: a bacia do país, o que canais e ferrovias alcançam e, da Era 3 em diante, a energia importada. */
+export const coalAccess = (c: Country) => Math.min(1, c.coal + 0.4 * c.econ.canals + c.econ.energy);
 
 /** A metrópole não deixa a colônia sem autogoverno competir com as fábricas dela (âncora: as leis do ferro e da lã, o alvará de 1785). */
 const tutored = (c: Country) => !!c.col && !c.col.dominion;
@@ -39,7 +40,7 @@ export function takeoff(s: Ctx, c: Country): Takeoff {
   const e = c.econ, a = c.axes;
   const omega = clip(c.wageRatio / (1.3 - 0.75 * coalAccess(c)), 0.2, 10);
   const prot = (a.leg + a.lib + c.cest) / 3;
-  const dTech = s.world.global.mach * (0.5 * Math.min(1, 2 * reach(c)) + 0.5 * c.uknow);
+  const dTech = s.world.global.mach * Math.min(2.5, outlet(s.world.global)) * (0.5 * Math.min(1, 2 * reach(c)) + 0.5 * c.uknow);
   // Trabalho forçado barato tira o motivo de mecanizar (doc 9 B4)
   const irr = (0.06 * omega ** 0.75 * (0.4 + 0.6 * 0.8 * c.wageRatio) * (1 - 0.45 * c.gguild) * (0.5 + 0.5 * prot) + 0.08 * dTech) * (1 - 0.45 * c.forcedLabor) + skillMods(c).irr;
   const hurdle = interest(c) + 0.1 - (nascent(c) ? 0.02 : 0);
@@ -47,7 +48,7 @@ export function takeoff(s: Ctx, c: Country): Takeoff {
   const hands = (e.enclosing === 'banned' ? 0.6 : 1 + 0.2 * e.enclosure) * (e.serfdom ? 0.75 : 1);
   // Limita o ritmo e não o retorno: quem decola já tem capital de sobra, e na barreira ele nunca pesava
   const funding = sovereign(c) ? Math.min(1, capital(c) / NEED) : 1; // a metrópole financia a colônia
-  const dTheta = clip((tutored(c) ? 0.25 : 1) * PSI * hands * funding * Math.max(0, irr - hurdle) * c.uknow ** 0.6 * (1 + 0.35 * e.ga) * (1 - e.theta), -0.005, 0.025);
+  const dTheta = clip((tutored(c) ? 0.25 : 1) * lateBoost(s.world.global, c) * PSI * hands * funding * Math.max(0, irr - hurdle) * c.uknow ** 0.6 * (1 + 0.35 * e.ga) * (1 - e.theta), -0.005, 0.025);
   return { omega, prot, dTech, irr, hurdle, funding, dTheta };
 }
 
@@ -70,8 +71,12 @@ export function quarterIndustry(s: GameState) {
   const g = s.world.global, C = s.world.countries.filter((c) => c.alive);
   const topTheta = Math.max(...C.map((c) => c.econ.theta)), topKnow = Math.max(...C.map((c) => c.uknow));
   // As máquinas barateiam para os retardatários quando o 2º país entra na Era 2 (PLANO5 §7)
-  if (g.perezEra >= 2) g.mach = Math.min(2, g.mach + 0.02 / 4);
+  // ou quando o mundo já inventou bastante; pela metade, quando o pioneiro solitário amadurece. Sem isso, em 1 de 6 mundos ninguém mais se industrializava
+  if (g.perezEra >= 2 || g.ideas >= MACHINE_AGE) g.mach = Math.min(2, g.mach + 0.02 / 4);
+  else if (g.front >= 2.6) g.mach = Math.min(2, g.mach + 0.01 / 4);
+  updateFront(g, C);
   for (const c of C) {
+    quarterEra(s, c);
     const e = c.econ, theta = e.plan ? quarterPlan(c) : clip(e.theta + takeoff(s, c).dTheta / 4, 0, THETA_MAX);
     e.theta = theta;
     const patents = e.patents ? (c.era < 1 ? 0.015 : 0.03) : 0;
@@ -90,7 +95,7 @@ export function quarterIndustry(s: GameState) {
       logEvent(s, { t: s.tickIndex, c: c.id, kind: 'era', era, ...(first && { first }) });
     }
   }
-  g.perezEra = Math.max(g.perezEra, [2, 1].find((k) => C.filter((c) => c.era >= k).length >= 2) ?? 0); // um industrial anexado não faz o mundo desaprender
+  g.perezEra = Math.max(g.perezEra, ([6, 5, 4, 3, 2, 1] as const).find((k) => C.filter((c) => c.era >= k).length >= 2) ?? 0); // um industrial anexado não faz o mundo desaprender
 }
 
 /** Janeiro, depois da economia: fronteira de renda e os 4 últimos janeiros de θ e salário (gatilho da agitação ludista). */

@@ -1,6 +1,6 @@
 # Equações — recursos naturais, FMI e choques externos (doc 4, Fase 6)
 
-**NÃO implementado.** Resumo da fonte para planejar sem reler o doc 4. Comércio, sanções, alianças, CINC, ameaça e operações secretas já estão no motor: `geopolitica-doc4.md`.
+**Implementado em parte:** maldição dos recursos, Doença Holandesa e fundo soberano em `moderna-6d.md`; FMI e corrida armamentista em `blocos-6c.md`. O que falta está em `docs/specs/adiado.md`. Resumo da fonte, para não reler o doc 4. Comércio, sanções, alianças, CINC, ameaça e operações secretas já estão no motor: `geopolitica-doc4.md`.
 
 ## Maldição dos recursos
 

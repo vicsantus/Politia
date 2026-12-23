@@ -1,5 +1,6 @@
 import { censored, dataError, dataQuality, seen, seenPol } from '../engine/observed.ts';
 import { affPol, informal, valGap } from '../engine/systems/society.ts';
+import { medianVoter } from '../engine/systems/modern.ts';
 import { inCivilWar, inTrap } from '../engine/systems/state.ts';
 import { MINORITY } from '../engine/unlock.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
@@ -141,6 +142,36 @@ export function Society({ view }: { view: PlayerView }) {
         </>
       ) : (
         <p className="muted">Todas as províncias são do mesmo povo da capital.</p>
+      )}
+
+      {view.world.global.front >= 3.1 && c.pol && (
+        <>
+          <h3>Vida moderna</h3>
+          <dl>
+            <div>
+              <dt>Aperto da moradia</dt>
+              <dd><meter min={0} max={1} low={0.5} high={0.75} optimum={0} value={S.housing} aria-label="Aperto da moradia" /> {n2(S.housing)}</dd>
+            </div>
+            <div>
+              <dt>Nativismo</dt>
+              <dd><meter min={0} max={1} low={0.3} high={0.5} optimum={0} value={S.nativism} aria-label="Nativismo" /> {n2(S.nativism)}</dd>
+            </div>
+            <div>
+              <dt>Idade média de quem vota</dt>
+              <dd>{fmt(medianVoter(c))} anos</dd>
+            </div>
+            {S.net > 0 && (
+              <div>
+                <dt>Na internet</dt>
+                <dd>{pct(S.net)} do povo</dd>
+              </div>
+            )}
+          </dl>
+          <p className="muted">
+            Acima de 0,75, a moradia vira crise e os jovens têm menos filhos. Obra pública alivia. Imigração rápida e desemprego alimentam o nativismo, que dá força a nacionalistas e populistas.
+            {S.lowTfr >= 5 && ` Há ${S.lowTfr} anos nascem menos de 1,65 filho por mulher: as famílias pequenas viraram costume, e a fecundidade fica presa embaixo.`}
+          </p>
+        </>
       )}
 
       <h3>Migração internacional</h3>

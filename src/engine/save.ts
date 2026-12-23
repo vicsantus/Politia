@@ -1,4 +1,10 @@
 import { initIndustry } from './economy/industry.ts';
+import { MODERN_TAXES, noModern } from './content/levers.ts';
+import { emptyMoney } from './economy/money.ts';
+import { emptyBloc } from './systems/blocs.ts';
+import { emptyLegacy } from './systems/modern.ts';
+import { placeOil } from './economy/oil.ts';
+import { industrialShare } from './economy/eras.ts';
 import { NO_INDUSTRY } from './economy/organic.ts';
 import { initSfc } from './economy/sfc.ts';
 import { SERIES, shown, VALUE, type Series } from './explain.ts';
@@ -12,9 +18,9 @@ import { emptyHegemony } from './systems/hegemony.ts';
 import { initIdeology } from './systems/ideology.ts';
 import { traits } from './systems/leaders.ts';
 import { initCulture } from './systems/society.ts';
-import { emptyMil, empireAccounts, fillHistory, inCivilWar, initInstitutions } from './systems/state.ts';
+import { emptyMil, empireAccounts, fillHistory, inCivilWar, initInstitutions, noSpend } from './systems/state.ts';
 import { emptyWar } from './systems/war.ts';
-import { SCHEMA_VERSION, type Country, type GameState, type World } from './types.ts';
+import { SCHEMA_VERSION, type Country, type GameState, type LeverId, type ModernSpend, type World } from './types.ts';
 import { trading } from './systems/trade.ts';
 import { sovereign, type Ctx } from './unlock.ts';
 
@@ -26,7 +32,7 @@ function addIndustry(w: World) {
     c.policy.rates.canals = 0;
     if (c.policy.target) c.policy.target.canals = 0;
     c.fiscal.spending.canals = 0;
-    Object.assign(c.econ, NO_INDUSTRY);
+    Object.assign(c.econ, structuredClone(NO_INDUSTRY)); // os vetores não podem ser os mesmos em dois países
   }
   initIndustry(w);
 }
@@ -141,8 +147,62 @@ function addColonies(w: World) {
   if (w.countries[0].col === undefined) initColonies(w);
 }
 
+/**
+ * Eras 3 a 6 (6a): nada instalado, nenhuma lei nova e nenhuma conferência. O estoque de invenções é o de um mundo mediano naquele ano. Roda antes das
+ * outras etapas, que já calculam produção e grupos. Pode rodar mais de uma vez.
+ */
+function addEras(s: any) {
+  const w: World = s.world, g = w.global, d = s.year - 1771;
+  g.front ??= Math.max(...w.countries.map((c) => c.era ?? 0));
+  g.ideas ??= 5.6 * d + 0.0155 * d * d;
+  g.conference ??= -1;
+  for (const c of w.countries) {
+    if (c.econ) (c.econ.inst ??= 0), (c.econ.energy ??= 0), (c.econ.adapt ??= {}), (c.econ.adaptYear ??= [-1, -1, -1, -1]);
+    if (c.soc) c.soc.fem ??= 0.7 * c.demo.literacy;
+  }
+}
+
+/** Moeda e Estado modernos (6b): tudo parado e nenhuma alavanca nova ligada. Roda antes das outras etapas, que já arrecadam. Pode rodar mais de uma vez. */
+function addMoney(s: any) {
+  const w: World = s.world;
+  w.global.bretton ??= -1;
+  w.global.indus ??= industrialShare(w.countries.filter((c) => c.alive));
+  w.global.anchor ??= -1;
+  for (const c of w.countries) {
+    c.mon ??= emptyMoney();
+    for (const r of [c.policy?.rates, c.policy?.target]) if (r) for (const [k, v] of Object.entries(noModern())) r[k as LeverId] ??= v;
+    if (!c.fiscal) continue;
+    for (const [k, v] of Object.entries(noSpend())) c.fiscal.spending[k as ModernSpend] ??= v;
+    for (const r of [c.fiscal.revenue, ...(c.fiscal.ratesHist ?? [])]) for (const k of MODERN_TAXES) r[k] ??= 0;
+  }
+}
+
+/** Blocos, armas nucleares e FMI (6c): um mundo sem nada disso ainda. Pode rodar mais de uma vez. */
+function addBlocs(w: World) {
+  w.bloc ??= emptyBloc();
+  for (const c of w.countries) {
+    if (c.mil) (c.mil.nukes ??= 0), (c.mil.nukeProg ??= -1);
+    if (c.mon) (c.mon.fund ??= false), (c.mon.program ??= -1);
+    if (c.fiscal) c.fiscal.spending.nukes ??= 0;
+  }
+}
+
+/** Petróleo, eleições, sociedade moderna e legado (6d). As jazidas saem da semente, como no mundo novo. Pode rodar mais de uma vez. */
+function addModern(s: any) {
+  const w: World = s.world;
+  w.global.oil ??= 1;
+  s.legacy ??= emptyLegacy();
+  if (w.provinces[0].oil === undefined) placeOil(w.provinces, generateGeography(s.seed).geometry.centroids, s.seed);
+  for (const c of w.countries) {
+    if (c.econ) (c.econ.rent ??= 0), (c.econ.fund ??= 0), (c.econ.saving ??= false), (c.econ.thrift ??= 0);
+    if (c.fiscal) c.fiscal.oilRev ??= 0;
+    if (c.soc) (c.soc.housing ??= 0.2), (c.soc.nativism ??= 0.1), (c.soc.net ??= 0), (c.soc.lowTfr ??= 0), (c.soc.urb0 ??= c.demo.urban);
+    if (c.pol) (c.pol.rule ??= 'smd'), (c.pol.nextVote ??= -1), (c.pol.popYears ??= 0), (c.pol.recent ??= []);
+  }
+}
+
 /** Séries que cada versão guardava: cada passo acrescenta só as dele. */
-const SERIES_V7 = SERIES.slice(0, 11), SERIES_V8 = SERIES.slice(0, 15);
+const SERIES_V7 = SERIES.slice(0, 11), SERIES_V8 = SERIES.slice(0, 15), SERIES_V9 = SERIES.slice(0, 18);
 
 /** Migrações: chave = versão de origem; cada uma leva à versão seguinte. */
 const migrations: Record<number, (s: any) => any> = {
@@ -215,7 +275,7 @@ const migrations: Record<number, (s: any) => any> = {
       for (const id of ['corruptionScandal', 'ethnicCivilWar', 'cascade'] as const) c.pol.cooldown[id] = s.tickIndex + 12;
     }
     const c = s.world.countries[s.playerId];
-    const now = c ? SERIES.slice(SERIES_V8.length).map((k) => shown(s, c, k)) : [];
+    const now = c ? SERIES_V9.slice(SERIES_V8.length).map((k) => shown(s, c, k)) : [];
     const shift = c ? shown(s, c, 'psi') - VALUE.psi(c) : 0, psi = 1 + SERIES.indexOf('psi');
     const history = s.history.map((row: number[]) => [...row.map((v, i) => (i === psi ? Math.min(1, Math.max(0, v + shift)) : v)), ...now]);
     return { ...s, schemaVersion: 9, history, quarters: [] };
@@ -252,11 +312,26 @@ const migrations: Record<number, (s: any) => any> = {
     for (const c of s.world.countries as Country[]) empireAccounts(s.world, c); // só agora todo save tem o PIB com a indústria
     return { ...s, schemaVersion: 14, quarters: [] };
   },
+  // v14 → v15: mesmas séries; addEras já rodou
+  14: (s) => ({ ...s, schemaVersion: 15, quarters: [] }),
+  // v15 → v16: a série da inflação entra com o valor de hoje; addMoney já rodou. Numa conferência já feita, Bretton Woods ainda pode nascer
+  15: (s) => {
+    const c = s.world.countries[s.playerId];
+    return { ...s, schemaVersion: 16, history: c ? s.history.map((row: number[]) => [...row, shown(s, c, 'inflation')]) : s.history, quarters: [] };
+  },
+  // v16 → v17: mesmas séries; addBlocs já rodou
+  16: (s) => ({ ...s, schemaVersion: 17, quarters: [] }),
+  // v17 → v18: mesmas séries; addModern já rodou
+  17: (s) => ({ ...s, schemaVersion: 18, quarters: [] }),
 };
 
 export function migrate(raw: any): GameState {
   let s = raw;
+  if (s?.schemaVersion >= 3 && s.schemaVersion < 16) addMoney(s);
+  if (s?.schemaVersion >= 3 && s.schemaVersion < 15) addEras(s);
   if (s?.schemaVersion >= 3 && s.schemaVersion < 14) addWar(s), addColonies(s.world);
+  if (s?.schemaVersion >= 3 && s.schemaVersion < 17) addBlocs(s.world);
+  if (s?.schemaVersion >= 3 && s.schemaVersion < 18) addModern(s);
   while (s?.schemaVersion < SCHEMA_VERSION) {
     const m = migrations[s.schemaVersion];
     if (!m) throw new Error(`Save sem migração a partir da versão ${s.schemaVersion}`);

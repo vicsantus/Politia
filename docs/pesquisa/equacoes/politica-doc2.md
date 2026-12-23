@@ -1,6 +1,6 @@
 # Equações — eleições, máquina do Estado e queda de regimes (doc 2, Fase 6)
 
-Resumo da fonte para planejar sem reler o doc 2. O motor já tem regime em 9 eixos, coalizão, vetos, impeachment e golpe (`regime-b3.md`, `lideres-a6.md`, `crises-era0.md`), 8 grupos (`grupos.md`) e integridade (`instituicoes-4a.md`), com fórmulas próprias. **As fórmulas abaixo não estão no motor**, salvo onde dito.
+Resumo da fonte para planejar sem reler o doc 2. O motor já tem regime em 9 eixos, coalizão, vetos, impeachment e golpe (`regime-b3.md`, `lideres-a6.md`, `crises-era0.md`), 8 grupos (`grupos.md`) e integridade (`instituicoes-4a.md`), com fórmulas próprias. As fórmulas de duração do mandato e de partidos efetivos entraram na 6d (`moderna-6d.md`). **As outras não estão no motor**, salvo onde dito.
 
 ## Democracia medida (V-Dem)
 

@@ -1,4 +1,5 @@
 import { RIVAL } from './content/levers.ts';
+import type { BlocAction } from './systems/blocs.ts';
 import type { ColonialAction } from './systems/colonies.ts';
 import type { DipAction } from './systems/diplomacy.ts';
 import type { DecreeId, IdeologyId, LeverId, PeaceDemand, Policy, WarFinance } from './types.ts';
@@ -11,11 +12,12 @@ export type CommandBody =
   | { kind: 'buySkill'; id: string }
   | { kind: 'banIdeology'; id: IdeologyId } // proscreve ou legaliza
   | { kind: 'diplomacy'; action: DipAction; target: number }
-  | { kind: 'war'; action: 'declare'; target: number; warKind: 'conquest' | 'openPorts' | 'colonial' }
+  | { kind: 'war'; action: 'declare'; target: number; warKind: 'conquest' | 'openPorts' | 'colonial'; joint?: true } // joint: com os aliados que quiserem vir
   | { kind: 'war'; action: 'peace'; warId: number; demand: PeaceDemand }
   | { kind: 'war'; action: 'finance'; mode: WarFinance }
   | { kind: 'colonial'; action: ColonialAction; target: number; value?: number } // `value` só no tributo; na própria colônia, o alvo é ela
   | { kind: 'hegemony'; action: 'unequalTreaty' | 'retrench'; target: number }
+  | { kind: 'bloc'; action: BlocAction; target: number } // no alinhamento, o alvo é o bloco (blocs.ts)
   | { kind: 'crisisChoice'; option: number }
   | { kind: 'chooseCountry'; countryId: number }; // só com `handover` aberto
 export type Command = CommandBody & { tickIndex: number };
@@ -37,6 +39,7 @@ const sameOrder = (a: CommandBody, b: CommandBody) =>
   (a.kind === 'war' && b.kind === 'war' && a.action === b.action && target(a) === target(b)) ||
   (a.kind === 'colonial' && b.kind === 'colonial' && a.action === b.action && a.target === b.target) ||
   (a.kind === 'hegemony' && b.kind === 'hegemony' && a.action === b.action && a.target === b.target) ||
+  (a.kind === 'bloc' && b.kind === 'bloc' && a.action === b.action && (a.action === 'align' || a.target === b.target)) ||
   (a.kind === b.kind && 'id' in a && 'id' in b && a.id === b.id);
 
 const negotiates = (b: CommandBody) => b.kind === 'decree' && !!b.negotiate;
@@ -44,6 +47,7 @@ const negotiates = (b: CommandBody) => b.kind === 'decree' && !!b.negotiate;
 const repeats = (a: CommandBody, b: CommandBody) => {
   if (negotiates(a) !== negotiates(b)) return false;
   if (a.kind === 'colonial' && b.kind === 'colonial') return a.value === b.value;
+  if (a.kind === 'bloc' && b.kind === 'bloc') return a.target === b.target;
   if (a.kind !== 'war' || b.kind !== 'war') return true;
   return (a.action === 'peace' && b.action === 'peace' && a.demand === b.demand) || (a.action === 'finance' && b.action === 'finance' && a.mode === b.mode) || (a.action === 'declare' && b.action === 'declare' && a.warKind === b.warKind);
 };

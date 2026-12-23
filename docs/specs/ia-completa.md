@@ -60,6 +60,31 @@ Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas:
     - Na fadiga imperial, encolhe com sobre-extensão ≥ 0,70 ou serviço > 30%; a família aberta acomoda o rival; a linha-dura insiste.
     - Diante da liga, enfrenta em 60% dos casos na linha-dura e em 30% nos demais.
 
+22. **Eras 3 a 6** (6a, `eras-6a.md`).
+    - Na carta da virada escolhe a adaptação que a família prefere (`PREFER`, em `ai.ts`); em 15% dos casos, qualquer uma. Depois, com 6% de chance por ano, promulga outra de que gosta.
+    - Escolas até 2% do PIB nas Eras 5 e 6. Banco central com 12% × capacidade por ano depois da conferência.
+    - Voto e constituição seguem a maré democrática: vontade × 0,25 no recuo do entreguerras e × 1,2 na segunda e na terceira onda, que também somam 3% por ano à chance de constituição.
+    - Procura menos protetorados quando mais de 55% da terra já é dependente, e para em 80%.
+
+23. **Estado moderno** (6b, `moeda-6b.md`). Vale da Era 3 em diante, ou para todos depois da conferência, e troca as regras 3 e 9.
+    - Escolhe o gasto pela renda, pela técnica do mundo, pelo voto e pela família (`WELFARE`), e depois o imposto que rende mais por ponto de incômodo (`LEVY`).
+    - Aceita déficit menor quanto maior a dívida, e corta o maior gasto quando o imposto chega ao limite.
+    - Mantém o cadastro até 0,60, porque o IVA o exige.
+24. **Moeda** (6b). Regra de Taylor, menos 2 p.p. no populismo; adere a Bretton Woods, dá autonomia ao banco central (mais à direita e com inflação alta), e o populismo a tira.
+
+25. **Ordem bipolar** (6c, `blocos-6c.md`).
+    - Escolhe lado pelo que pende para cada líder, e os líderes gastam mais com o exército quanto maior a tensão.
+    - Líder com folga ajuda até o teto de 1,2% do PIB, primeiro os seus e os mais pobres. Arma colônias rebeladas contra o outro lado.
+    - Começa um programa nuclear se lidera, se é grande potência ou se teme quem tem ogivas. Ataca muito menos quem está protegido.
+    - Entra no FMI com 25% por ano e pede o empréstimo em 65% das crises (20% com populistas e leninistas).
+    - Propõe ao jogador o pacto que assinaria se ele pedisse.
+
+26. **Petróleo, modelos e voto** (6d, `moderna-6d.md`).
+    - Guarda a renda do petróleo conforme a integridade; o populista e o endividado gastam o fundo. Com 15% das jazidas do mundo, embarga 5% dos anos calmos.
+    - O desenvolvimentista subsidia a fábrica que exporta. Nacionalistas, socialistas e populistas, até a Era 3, fecham a alfândega entre a conferência e a Era 5 do mundo.
+    - Uma democracia troca a regra do voto com 1,2% ao ano. Derrotado, o governante personalista às vezes não aceita.
+    - Na pandemia o populista nega, e os outros isolam ou confinam conforme o crédito.
+
 ## O que falta
 
-Alinhamento de bloco (C1, Fase 6). A IA não propõe pacto ao jogador (`adiado.md`).
+O que o doc 8 pede para a planificação em fases (Fase 8).

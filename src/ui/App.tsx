@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { canColonial } from '../engine/systems/colonies.ts';
 import { crisisOf } from '../engine/systems/crises.ts';
 import type { GameEvent, GameState, Geometry, World } from '../engine/types.ts';
@@ -8,9 +8,11 @@ import { CountryCard } from './CountryCard.tsx';
 import { CrisisCard } from './CrisisCard.tsx';
 import { Action, Diplomacy } from './Diplomacy.tsx';
 import { HandoverCard } from './HandoverCard.tsx';
+import { emptyLegacy } from '../engine/systems/modern.ts';
 import { LENSES, paint, politicalColors, type Lens } from './lenses.ts';
 import { WorldMap } from './Map.tsx';
 import { PlayerPanel, type Tab } from './PlayerPanel.tsx';
+import { HALF, Sheet } from './Sheet.tsx';
 import { ARCH, COLONIAL, eventText, fmtDate, NEWS } from './text.ts';
 
 const SPEEDS: Speed[] = [1, 2, 4, 8];
@@ -27,7 +29,7 @@ export function App() {
   const [clock, setClock] = useState<Clock | null>(null);
   const [handover, setHandover] = useState<GameState['handover']>(null);
   const [events, setEvents] = useState<GameEvent[]>([]);
-  const [mine, setMine] = useState<PlayerData>({ queue: [], history: [], quarters: [] });
+  const [mine, setMine] = useState<PlayerData>({ queue: [], history: [], quarters: [], legacy: emptyLegacy() });
   const [tab, setTab] = useState<Tab>('pais');
   const [news, setNews] = useState<GameEvent[]>([]); // aviso na tela
   const [saves, setSaves] = useState<Partial<Record<SlotKey, SaveMeta>>>({});
@@ -35,11 +37,13 @@ export function App() {
   const [lens, setLens] = useState<Lens>('politico');
   const [seedText, setSeedText] = useState('');
   const [error, setError] = useState('');
-  const [sheetOpen, setSheetOpen] = useState(true);
+  const [sheet, setSheet] = useState(HALF); // altura do painel no celular: 0 só a alça, 1 cobre o mapa
+  const lastSheet = useRef(HALF);
+  if (sheet > 0) lastSheet.current = sheet;
 
   const me = useRef(-1);
   me.current = playerId;
-  const side = useRef<HTMLElement>(null);
+  const side = useRef<HTMLDivElement>(null);
   const seen = useRef(Infinity); // 1º tick ainda não avisado; Infinity = mundo recém-carregado, nada a avisar
 
   const send = (m: ToWorker) => worker.current?.postMessage(m);
@@ -70,11 +74,11 @@ export function App() {
         setPlayerId(m.playerId);
         setSelected((k) => (moved ? m.playerId : m.countries[k]?.alive === false ? -1 : k));
         setEvents(m.events);
-        setMine({ queue: m.queue, history: m.history, quarters: m.quarters });
-        const fresh = m.events.filter((e) => e.t >= seen.current && (e.c === me.current || e.other === me.current || e.first || e.kind === 'wave') && NEWS.includes(e.kind));
+        setMine({ queue: m.queue, history: m.history, quarters: m.quarters, legacy: m.legacy });
+        const fresh = m.events.filter((e) => e.t >= seen.current && (e.c === me.current || e.other === me.current || e.first || e.kind === 'wave' || e.kind === 'conference' || e.kind === 'bretton' || e.kind === 'bloc' || e.kind === 'nuke' || e.kind === 'strike' || e.kind === 'oil' || e.kind === 'plague') && NEWS.includes(e.kind));
         if (fresh.length) setNews(fresh);
         seen.current = m.clock.tickIndex;
-        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries, global: m.global, dip: m.dip, war: m.war, hegemony: m.hegemony, provinces: m.provinces ?? d.world.provinces } });
+        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries, global: m.global, dip: m.dip, war: m.war, hegemony: m.hegemony, bloc: m.bloc, provinces: m.provinces ?? d.world.provinces } });
       }
       else if (m.type === 'saves') setSaves(m.saves);
       else setError(m.message);
@@ -118,7 +122,7 @@ export function App() {
 
   const select = (id: number) => {
     setSelected(id);
-    if (id >= 0) setSheetOpen(true);
+    if (id >= 0) setSheet((h) => h || lastSheet.current);
   };
 
   return (
@@ -146,12 +150,12 @@ export function App() {
         )}
       </header>
 
-      <main className="main">
+      <main className="main" style={{ '--sheet': sheet } as CSSProperties}>
         {data ? (
           <div className="map-area">
             <WorldMap seed={data.seed} year={clock?.year ?? 1771} geometry={data.geometry} world={data.world} lens={lens} selected={selected} focus={selected >= 0 ? selected : playerId} onSelect={select} />
             <div className="lenses" role="group" aria-label="Lente do mapa">
-              {LENSES.map((l) => (
+              {LENSES.filter((l) => (l.id !== 'petroleo' || data.world.global.front >= 3.5) && (l.id !== 'blocos' || data.world.global.conference >= 0)).map((l) => (
                 <button key={l.id} aria-pressed={lens === l.id} onClick={() => setLens(l.id)}>
                   {l.label}
                 </button>
@@ -177,10 +181,7 @@ export function App() {
           <p className="loading">Gerando o mundo…</p>
         )}
 
-        <aside ref={side} className={`side ${sheetOpen ? 'open' : ''}`}>
-          <button className="sheet-handle" onClick={() => setSheetOpen((o) => !o)} aria-expanded={sheetOpen}>
-            {sheetOpen ? 'Recolher painel' : 'Abrir painel'}
-          </button>
+        <Sheet height={sheet} onHeight={setSheet} body={side}>
           {error && <p className="error" role="alert">{error}</p>}
           {!inGame && data && (
             <section className="card">
@@ -271,7 +272,7 @@ export function App() {
               Voltar para {player.name}
             </button>
           )}
-        </aside>
+        </Sheet>
       </main>
       {crisis && player && data && clock && (
         <CrisisCard

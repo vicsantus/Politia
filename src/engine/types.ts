@@ -11,11 +11,14 @@
 // v12: comércio bilateral, diplomacia, migração internacional e SFC das colônias (Fase 5a)
 // v13: guerra, fronteiras que mudam, Estados que morrem e nascem (Fase 5b)
 // v14: colônias que se libertam, protetorados, abolição e hegemonia (Fase 5c)
-export const SCHEMA_VERSION = 14;
+// v15: Eras 3 a 6, adaptações, educação das meninas e conferência mundial (Fase 6a)
+// v16: inflação, câmbio, Bretton Woods, impostos modernos, gasto social e regulação do trabalho (Fase 6b)
+export const SCHEMA_VERSION = 18;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
-export type Currency = 'MET' | 'BIM' | 'GOLD' | 'METROPOLE' | 'ESCAMBO';
+/** Metal (MET, BIM, GOLD), a da metrópole, escambo, papel-moeda (FIAT), Bretton Woods (BW) e flutuante com meta de inflação (FLOAT). */
+export type Currency = 'MET' | 'BIM' | 'GOLD' | 'METROPOLE' | 'ESCAMBO' | 'FIAT' | 'BW' | 'FLOAT';
 /** 0 temperado, 1 subtropical, 2 tropical */
 export type Biome = 0 | 1 | 2;
 
@@ -32,23 +35,35 @@ export interface Province {
   coal: number; // 0–1, bacia carbonífera
   metals: number; // 0–1, prata/ouro
   plantation: number; // 0–1, aptidão
+  oil: number; // 0–1, jazida (economy/oil.ts); sorteio à parte do mapa
   settlerMortality: number; // mortes por 1.000 colonos/ano (B4)
   pop: number; // milhões
   people: number; // povo do lugar; -1 no mar (sociedade-3b.md)
   urb: number; // fração urbana 0–1, refeita em janeiro
 }
 
-/** Instrumentos fiscais das Eras 0 a 2 (A1). O dízimo vai para a Igreja, não para o Tesouro; `income` é o IR cedular. */
-export type Tax = 'land' | 'tithe' | 'customs' | 'excise' | 'income';
+/** Instrumentos fiscais (A1, doc 1). O dízimo vai para a Igreja, não para o Tesouro; `income` é o IR, cedular até 15% e progressivo acima. */
+export type Tax = 'land' | 'tithe' | 'customs' | 'excise' | 'income' | ModernTax;
+/** Consumo (IVA), lucro das empresas, folha (seguro social), valor da terra e grandes fortunas. */
+export type ModernTax = 'vat' | 'corp' | 'payroll' | 'lvt' | 'wealth';
+/** Gasto social e econômico da Era 3 em diante; `jobless` é quanto do salário o seguro-desemprego repõe. */
+export type ModernSpend = 'health' | 'transfers' | 'jobless' | 'admin' | 'subsidies' | 'energy' | 'audit';
+/** Regras do trabalho e da moeda: salário mínimo (% da mediana), proteção ao emprego, sindicatos, juro básico e controle de capitais. */
+export type Rule = 'minWage' | 'epl' | 'unions' | 'policyRate' | 'capControl';
 /** Alavancas −/+ (alíquotas e gastos, em p.p. do PIB ou da base; a censura vai de 0 a 100%). */
-export type LeverId = Tax | 'army' | 'cadastre' | 'canals' | 'schools' | 'censorship' | 'propaganda';
-export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry' | 'promoteEnclosures' | 'banEnclosures' | 'autonomy' | 'lolr' | 'adoptGold' | 'leaveGold'
+export type LeverId = Tax | ModernSpend | Rule | 'army' | 'cadastre' | 'canals' | 'schools' | 'censorship' | 'propaganda';
+/** Respostas à bolha de cada era (content/eras.ts). */
+export type AdaptId = 'progressiveReform' | 'cartels' | 'publicPower' | 'fordistPact' | 'orthodoxy' | 'corporatism' | 'deregulation' | 'techAntitrust' | 'digitalState' | 'openAi' | 'justTransition' | 'fossilShield';
+export type DecreeId = AdaptId | 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry' | 'promoteEnclosures' | 'banEnclosures' | 'autonomy' | 'lolr' | 'adoptGold' | 'leaveGold'
   | 'abolishTaxFarming' | 'civilService' | 'bigBangReform' | 'abolishSerfdom' | 'revokeAutonomy'
   | 'grantConstitution' | 'expandSuffrage' | 'formalizeSuccession' | 'groomSuccessor' | 'purgeCircle'
   | 'centralPlanning' | 'marketReform'
   | 'closePorts' | 'openPorts'
   | 'conscription' | 'endConscription'
-  | 'abolitionCompensated' | 'abolitionGradual' | 'abolitionImmediate';
+  | 'abolitionCompensated' | 'abolitionGradual' | 'abolitionImmediate'
+  | 'issueFiat' | 'joinBretton' | 'floatCurrency' | 'bankIndependence' | 'endIndependence'
+  | 'nuclearProgram' | 'dismantle' | 'joinFund' | 'leaveFund'
+  | 'oilFund' | 'spendFund' | 'oilEmbargo' | 'voteDistrict' | 'voteTwoRound' | 'voteProportional' | 'snapElection';
 
 /** 8 grupos de interesse (doc 2 §2, doc 9 B3). O GER (regiões) pesa 0 sem minorias. */
 export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE' | 'GER';
@@ -56,7 +71,11 @@ export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE' | 'GER';
 export type VetoBy = GroupId | 'LEG';
 export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'corruptionScandal' | 'ethnicCivilWar' | 'cascade' | 'wave1848' | 'impeachment' | 'autogolpe' | 'juntaExit' | 'planStagnation' | 'revolution' | 'bonaparte' | 'militaryCoup' | 'tradeWar' | 'refugeeWave'
   | 'callToArms' | 'rearCollapse' | 'peaceOffer' | 'warDebtSpiral' | 'successor'
-  | 'colonialRevolt' | 'slaveRevolt' | 'slaveUprising' | 'protectorateDemand' | 'bondVigilantes' | 'imperialFatigue' | 'coalitionWarning';
+  | 'colonialRevolt' | 'slaveRevolt' | 'slaveUprising' | 'protectorateDemand' | 'bondVigilantes' | 'imperialFatigue' | 'coalitionWarning'
+  | 'turnSteel' | 'turnOil' | 'turnInfo' | 'turnGreen'
+  | 'hyperinflation' | 'stagflation' | 'balanceSheet' | 'middleIncome' | 'informalSpiral'
+  | 'brink' | 'blocInvite' | 'pactOffer'
+  | 'energyShock' | 'chokepoint' | 'constitutionalImpasse' | 'contestedElection' | 'generalStrike' | 'pandemic' | 'housingCrisis' | 'diversionaryWar' | 'ecoCatastrophe' | 'demographicWinter' | 'pensionLock';
 
 /** As 13 famílias da Tabela A4.1 (doc 9). */
 export type IdeologyId =
@@ -110,6 +129,14 @@ export interface ColonyState {
 }
 
 /** Política dos soberanos (Fase 2b). Dependências e fronteiras têm `pol = null`. */
+/** Distrital de um turno, distrital de dois turnos e proporcional. */
+export type ElectionRule = 'smd' | 'twoRound' | 'pr';
+/** Modelos de desenvolvimento do doc 9 C3. O rótulo sai das leis (systems/modern.ts). */
+export type ModelId = 'welfare' | 'isi' | 'asian' | 'plan' | 'agro' | 'market';
+export type LegacyId = 'industry' | 'abolition' | 'hegemony' | 'democracy' | 'storm';
+/** Marcos do país do jogador, e o que é preciso lembrar para dá-los. */
+export interface Legacy { got: { id: LegacyId; year: number }[]; slaves: boolean; demSince: number; storm: number }
+
 export interface Politics {
   leader: Leader;
   groups: Record<GroupId, { w: number; loy: number }>; // peso (soma 1) e lealdade 0–1
@@ -124,14 +151,21 @@ export interface Politics {
   juntaSince: number; // tickIndex em que os militares assumiram; −1 = governo civil
   suffrageUntil: number; // até quando o sufrágio não volta a crescer; −1 = livre
   groomed: boolean; // sucessor preparado
+  rule: ElectionRule;
+  nextVote: number; // tickIndex da próxima eleição; −1 = sem calendário
+  popYears: number; // anos de governo populista que ainda pesam no crescimento
+  recent: number[]; // tickIndex das crises dos últimos 24 meses (policrise)
   ideo: IdeologyState;
 }
 
 export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree' | 'era' | 'regime' | 'coupFailed' | 'junta' | 'wave' | 'veto' | 'ideology' | 'ban' | 'skill' | 'pact' | 'sanction' | 'rival' | 'covert'
   | 'war' | 'peace' | 'annexed' | 'secession' | 'externalRemoval'
-  | 'colonized' | 'protectorate' | 'dominion' | 'independence' | 'abolition' | 'hegemon';
-/** Era de Perez do país (B2): 0 orgânica, 1 mecanização, 2 vapor e ferrovias. */
-export type Era = 0 | 1 | 2;
+  | 'colonized' | 'protectorate' | 'dominion' | 'independence' | 'abolition' | 'hegemon'
+  | 'conference' | 'bretton'
+  | 'bloc' | 'align' | 'proxy' | 'nuke' | 'strike' | 'arms' | 'aid'
+  | 'oil' | 'plague' | 'election' | 'legacy';
+/** Era de Perez do país: 0 orgânica, 1 mecanização, 2 vapor e ferrovias, 3 aço e eletricidade, 4 petróleo e produção em massa, 5 informação, 6 energia limpa e IA. */
+export type Era = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export type PactKind = 'ally' | 'fta';
 export interface Pact { a: number; b: number; kind: PactKind; since: number } // a < b; since = tickIndex
 export interface Sanction { from: number; to: number; since: number; reason: 'rival' | 'tariff' | 'ideology' }
@@ -157,7 +191,7 @@ export interface GameEvent {
   skill?: string;
   other?: number; // o segundo país das relações bilaterais
   pact?: PactKind | 'unequal';
-  ended?: boolean; // o pacto, a sanção ou a rivalidade acabou
+  ended?: boolean; // o pacto, a sanção ou a rivalidade acabou; num decreto, a adaptação foi revogada
   ok?: boolean; // operação secreta bem-sucedida; false num pacto = o outro país recusou
   exposed?: boolean; // operação secreta descoberta
   warKind?: WarKind;
@@ -167,12 +201,13 @@ export interface GameEvent {
   colony?: number; // colônia que mudou de metrópole pela paz
   route?: AbolitionRoute;
   phase?: HegemonyPhase; // sem ela, o evento é a posse do hegêmona
+  legacy?: LegacyId;
 }
 /** As três rotas da abolição (doc 9 B4) e a dos próprios escravizados. */
 export type AbolitionRoute = 'compensated' | 'gradual' | 'immediate' | 'revolt';
 
-/** Doutrina militar (doc 9 A5). A nuclear entra na Fase 6. */
-export type WarDoctrine = 'PROF' | 'LEVEE' | 'TOTAL';
+/** Doutrina militar (doc 9 A5). */
+export type WarDoctrine = 'PROF' | 'LEVEE' | 'TOTAL' | 'NUC';
 export type WarFinance = 'bonds' | 'tax' | 'fiat';
 /** Forças de um país. docs/pesquisa/equacoes/guerra-a5.md. */
 export interface MilState {
@@ -183,6 +218,8 @@ export interface MilState {
   ww: number; // cansaço de guerra WW, 0–1
   warDmg: number; // produção destruída no palco de combate, 0–0,32
   defeatUntil: number; // tickIndex do fim da janela pós-derrota (Chiozza–Goemans); −1 = nenhuma
+  nukes: number; // ogivas prontas
+  nukeProg: number; // meses que faltam ao programa nuclear; −1 = nenhum
   ws: number | null; // placar da pior guerra visto pelo país, −100 a 100; null = fora de guerra. Sai de World.war (syncWarState)
 }
 
@@ -201,7 +238,8 @@ export interface War {
   called: number[]; // aliados que ainda não responderam ao chamado (só o jogador demora)
 }
 export interface Truce { a: number; b: number; until: number } // a < b
-export interface Reparation { from: number; to: number; annualUsd: number; until: number } // milhões de US$ por ano
+/** Milhões de US$ por ano. `aid`: ajuda externa, e não indenização. */
+export interface Reparation { from: number; to: number; annualUsd: number; until: number; aid?: true }
 export interface WarState { nextId: number; active: War[]; truces: Truce[]; reparations: Reparation[] }
 
 /** Ciclo de Arrighi (doc 6): 0 sem hegêmona, 1 expansão material, 2 crise sinalizadora, 3 belle époque financeira, 4 crise terminal. */
@@ -253,6 +291,12 @@ export interface Society {
   civilWarSince: number; // tickIndex em que ela começou; só vale com civilWarUntil >= 0
   migRate: number; // taxa líquida anual de migração internacional
   brainDrain: number; // perda líquida de qualificados, 0–1
+  fem: number; // escola das meninas, 0–1
+  housing: number; // aperto da moradia, 0–1
+  nativism: number; // 0–1
+  net: number; // parte do povo na internet, 0–1
+  lowTfr: number; // anos seguidos com menos de 1,65 filho por mulher
+  urb0: number; // urbanização do janeiro passado
 }
 
 /** Crédito, demanda e setor externo (doc 1 + A2), em % do PIB. Tudo 0 nas fronteiras: docs/pesquisa/equacoes/sfc-3c.md. */
@@ -272,6 +316,26 @@ export interface Sfc {
   lolr: boolean; // emprestador de última instância
   remit: number; // remessas líquidas, % do PIB/ano
   access: number; // multiplicador de acesso comercial gravitacional (1 na partida)
+}
+
+/** Moeda, preços e regulação (doc 1, doc 9 A2). Taxas em fração por ano. Parado em quem ainda usa metal: docs/pesquisa/equacoes/moeda-6b.md. */
+export interface Money {
+  pi: number; // inflação
+  trend: number; // inflação média de ~5 anos
+  cred: number; // credibilidade do banco central θCB, 0–1
+  nairu: number; // desemprego de equilíbrio, com histerese
+  reer: number; // câmbio real, 1 = equilíbrio; acima, moeda cara
+  pfx: number; // ágio do dólar paralelo
+  fx: number; // parte da dívida em moeda estrangeira
+  informal: number; // economia que não paga imposto, fração do PIB
+  unrest: number; // agitação social, 0–1
+  stance: number; // déficit médio recente, % do PIB: o estímulo é o que passa dele
+  independent: boolean; // banco central autônomo
+  kg: [number, number]; // capital público e capital humano, 1 = o normal da era; atraso Erlang-2: [etapa, efeito]
+  hc: [number, number];
+  tight: [number, number]; // juro real acima do neutro, já com o atraso até a demanda
+  fund: boolean; // membro do FMI
+  program: number; // tickIndex do fim do empréstimo com metas; −1 = nenhum
 }
 
 /** Economia planificada (doc 9 C3): CES normalizada no dia da entrada. docs/pesquisa/equacoes/sfc-3c.md. */
@@ -319,13 +383,23 @@ export interface Econ {
   serfdom: boolean; // servidão: prende gente no campo
   closedPorts: boolean; // portos fechados (B2)
   plan: PlanState | null; // null = economia de mercado
+  // Eras 2 a 6 (economy/eras.ts)
+  inst: number; // parte da tecnologia da era já instalada, 0–1; a virada é em 0,5
+  energy: number; // energia importada, que faz as vezes do carvão
+  adapt: Partial<Record<AdaptId, number>>; // adaptações em vigor e o ano de cada uma
+  adaptYear: number[]; // último ano em que as adaptações das Eras 3 a 6 mudaram; −1 = a bolha ainda não estourou
+  rent: number; // renda do petróleo, % do PIB
+  fund: number; // fundo soberano, % do PIB
+  saving: boolean; // a renda do petróleo vai para o fundo
+  thrift: number; // quanto o país já se livrou do petróleo importado, 0–1
 }
 
 /** Tesouro (A1 + B1). Valores em % do PIB por ano. */
 export interface Fiscal {
   revenue: Record<Tax, number>;
-  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number; plan: number; propaganda: number; campaign: number; reparations: number; empire: number }; // war: a civil; campaign: contra outro Estado; reparations: + paga, − recebe; empire: defesa e administração das colônias
+  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number; plan: number; propaganda: number; campaign: number; reparations: number; empire: number; nukes: number } & Record<ModernSpend, number>; // war: a civil; nukes: programa e arsenal; campaign: contra outro Estado; reparations: + paga, − recebe; empire: defesa e administração das colônias
   colonialRev: number; // tributo recebido das colônias
+  oilRev: number; // renda do petróleo e saque do fundo soberano
   coupon: number; // juro médio da dívida existente
   rSov: number; // juro marginal (B1)
   lAdm: number; // legibilidade administrativa (A1)
@@ -379,6 +453,7 @@ export interface Country {
   demo: Demo;
   soc: Society;
   sfc: Sfc;
+  mon: Money;
   econ: Econ;
   fiscal: Fiscal;
   classes: { pi: number[]; z: number[] }; // C1–C4 (A3) e limiares z1–z3
@@ -399,6 +474,27 @@ export interface Global {
   globalWaveRev: number;
   borderVersion: number; // soma 1 quando uma província troca de dono ou uma fronteira entra no comércio (systems/geo.ts)
   abolitionPressure: number; // pressão abolicionista, 0–1 (doc 9 B4)
+  front: number; // o líder tecnológico: era + parte instalada dela
+  ideas: number; // estoque mundial de invenções desde 1771 (economy/eras.ts)
+  conference: number; // ano da conferência mundial; −1 = ainda não houve
+  bretton: number; // ano em que Bretton Woods começou; −1 = ainda não, −2 = já ruiu
+  anchor: number; // país da moeda-âncora; −1 = nenhum
+  indus: number; // parte da população do mundo em países da Era 2 em diante, 0–1
+  oil: number; // preço do petróleo, 1 = normal
+}
+
+/** 0 e 1 seguem o líder de mesmo índice; 2 é não alinhado. Quem não tem posição não aparece. */
+export type BlocSide = 0 | 1 | 2;
+/** Guerra Fria e o que veio com ela. docs/pesquisa/equacoes/blocos-6c.md. */
+export interface BlocState {
+  lead: [number, number]; // líderes dos dois blocos; −1 = mundo sem blocos
+  since: number; // ano em que começou
+  ended: number; // ano em que a última acabou; −1 = nunca houve
+  tension: number; // 0–1
+  side: Record<number, BlocSide>;
+  arms: { from: number; to: number; until: number }[]; // remessas a quem está em guerra
+  slump: [number, number]; // anos de estagnação de cada líder
+  last: [number, number]; // PIB por pessoa deles no janeiro passado
 }
 
 export interface World {
@@ -408,6 +504,7 @@ export interface World {
   dip: DiplomacyState;
   war: WarState;
   hegemony: HegemonyState;
+  bloc: BlocState;
 }
 
 export interface GameState {
@@ -424,6 +521,7 @@ export interface GameState {
   // Só do país do jogador (explain.ts)
   history: number[][]; // linhas [tick, ...SERIES]: mensais nos últimos 120 meses, só janeiros antes disso
   quarters: Country[]; // cópias do país nos últimos 5 fechamentos trimestrais, da mais antiga à atual
+  legacy: Legacy;
   handover: { lostName: string; annexerId: number } | null; // o país do jogador foi anexado e ele ainda não escolheu outro
 }
 

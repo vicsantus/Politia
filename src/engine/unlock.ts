@@ -1,6 +1,9 @@
 // PolicyUnlockGraph das Eras 0 a 2 (doc 9 A1, B2 + Anexo 1). Limiares cortados nas imagens do doc são design:
 // docs/pesquisa/equacoes/fiscal-a1.md.
+import { ADAPT, ADAPT_YEARS, isAdapt } from './content/eras.ts';
+import { metallic } from './economy/money.ts';
 import { THETA2 } from './economy/organic.ts';
+import { canEmbargo } from './economy/oil.ts';
 import { ruling } from './systems/skills.ts';
 import type { Country, DecreeId, GameState, GroupId, LeverId, World } from './types.ts';
 
@@ -21,6 +24,13 @@ export const ABOLITION = 0.45;
 export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
   const f: string[] = [];
   const cest = () => need(f, c.cest > 0.15, 'capacidade estatal > 0,15');
+  if (isAdapt(id)) {
+    // Uma lei em vigor também passa por aqui: promulgar de novo a revoga
+    const { era } = ADAPT[id], last = c.econ.adaptYear[era - 3], left = last < 0 ? 0 : last + ADAPT_YEARS - s.year;
+    need(f, c.era > era || (c.era === era && c.econ.inst >= 0.5), c.era < era ? `Era ${era}` : 'metade da tecnologia da era instalada');
+    need(f, left <= 0, `${left === 1 ? 'mais 1 ano' : `mais ${left} anos`} desde a última mudança nas leis desta era`);
+    return { ok: f.length === 0, falta: f };
+  }
   switch (id) {
     case 'land':
     case 'customs':
@@ -42,6 +52,88 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       need(f, c.cest > 0.45, 'capacidade estatal > 0,45');
       need(f, c.demo.literacy > 0.3, 'alfabetização > 30%');
       break;
+    // Doc 1 e Anexo 1 do doc 9. Os limiares cortados na fonte são design
+    case 'payroll':
+      need(f, c.era >= 3, 'Era 3 (aço e eletricidade)');
+      need(f, c.cest > 0.4, 'capacidade estatal > 0,40');
+      need(f, c.mon.informal < 0.5, 'economia informal abaixo de 50%');
+      break;
+    case 'corp':
+      need(f, c.era >= 3, 'Era 3 (aço e eletricidade)');
+      need(f, c.cest > 0.35, 'capacidade estatal > 0,35');
+      break;
+    case 'lvt':
+      need(f, c.era >= 3, 'Era 3 (aço e eletricidade)');
+      need(f, c.kcad > 0.5, 'cadastro > 0,50');
+      break;
+    case 'wealth':
+      need(f, c.era >= 3, 'Era 3 (aço e eletricidade)');
+      need(f, c.kcad > 0.6, 'cadastro > 0,60');
+      need(f, c.cest > 0.5, 'capacidade estatal > 0,50');
+      break;
+    case 'vat':
+      need(f, s.world.global.front >= 4, 'algum país na Era 4 (petróleo e produção em massa)');
+      need(f, c.kcad >= 0.5, 'cadastro ≥ 0,50');
+      need(f, c.cest > 0.4, 'capacidade estatal > 0,40');
+      need(f, c.demo.literacy > 0.6, 'alfabetização > 60%');
+      break;
+    case 'health':
+    case 'transfers':
+    case 'admin':
+      need(f, s.world.global.front >= 3, 'algum país na Era 3 (aço e eletricidade)');
+      need(f, c.cest > 0.25, 'capacidade estatal > 0,25');
+      break;
+    case 'jobless':
+    case 'minWage':
+    case 'epl':
+    case 'unions':
+      need(f, c.era >= 3, 'Era 3 (aço e eletricidade)');
+      need(f, c.cest > 0.35, 'capacidade estatal > 0,35');
+      break;
+    case 'subsidies':
+    case 'energy':
+      need(f, c.era >= (id === 'energy' ? 3 : 2), id === 'energy' ? 'Era 3 (aço e eletricidade)' : 'Era 2 (vapor e ferrovias)');
+      cest();
+      break;
+    case 'audit':
+      need(f, s.world.global.front >= 5, 'algum país na Era 5 (informação)');
+      need(f, c.kcad > 0.4, 'cadastro > 0,40');
+      break;
+    case 'policyRate':
+      need(f, c.centralBank, 'banco central');
+      need(f, c.currency === 'FIAT' || c.currency === 'FLOAT', 'papel-moeda ou câmbio flutuante: no metal e no câmbio fixo, quem manda no juro é a paridade');
+      need(f, !c.mon.independent, 'banco central sem autonomia: o autônomo decide o juro sozinho');
+      break;
+    case 'capControl':
+      need(f, c.era >= 3, 'Era 3 (aço e eletricidade)');
+      need(f, c.centralBank, 'banco central');
+      need(f, c.cest > 0.35, 'capacidade estatal > 0,35');
+      break;
+    case 'issueFiat':
+      need(f, metallic(c), 'moeda ainda presa ao metal');
+      need(f, c.era >= 3, 'Era 3 (aço e eletricidade)');
+      need(f, c.centralBank, 'banco central');
+      break;
+    case 'joinBretton':
+      need(f, s.world.global.bretton >= 0, 'o acordo de Bretton Woods em vigor');
+      need(f, c.currency !== 'BW', 'ainda fora do acordo');
+      need(f, c.centralBank, 'banco central');
+      need(f, !c.econ.plan, 'economia de mercado');
+      need(f, c.mon.trend < 0.1, 'inflação média abaixo de 10%');
+      break;
+    case 'floatCurrency':
+      need(f, c.currency === 'BW' || c.currency === 'FIAT', 'papel-moeda ou Bretton Woods');
+      need(f, c.centralBank, 'banco central');
+      need(f, c.econ.bFin > 0.35, 'profundidade bancária > 0,35');
+      need(f, c.cest > 0.4, 'capacidade estatal > 0,40');
+      break;
+    case 'bankIndependence':
+      need(f, c.centralBank && !c.mon.independent, 'banco central ainda sem autonomia');
+      need(f, !metallic(c), 'papel-moeda, Bretton Woods ou câmbio flutuante');
+      break;
+    case 'endIndependence':
+      need(f, c.mon.independent, 'banco central autônomo');
+      break;
     case 'army':
     case 'censorship':
       break;
@@ -58,9 +150,13 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       break;
     case 'centralBank':
       need(f, !c.centralBank, 'ainda sem banco central');
-      need(f, c.econ.bFin > 0.4, 'profundidade bancária > 0,40');
       cest();
-      need(f, c.fiscal.consolidated, 'dívida consolidada');
+      // Depois da conferência mundial ele é parte do que é ser um Estado: basta algum sistema bancário
+      if (s.world.global.conference >= 0) need(f, c.econ.bFin > 0.1, 'profundidade bancária > 0,10');
+      else {
+        need(f, c.econ.bFin > 0.4, 'profundidade bancária > 0,40');
+        need(f, c.fiscal.consolidated, 'dívida consolidada');
+      }
       break;
     case 'abolishGuilds':
       need(f, c.gguild > 0, 'guildas existentes');
@@ -107,6 +203,7 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       break;
     case 'adoptGold':
       need(f, c.currency !== 'GOLD', 'ainda fora do Padrão-Ouro');
+      need(f, c.currency !== 'BW', 'fora de Bretton Woods');
       need(f, c.mil.ws === null || c.mil.finance !== 'fiat', 'nenhuma guerra paga com emissão');
       need(f, c.era >= 1, 'Era 1 (mecanização)');
       need(f, c.centralBank, 'banco central');
@@ -145,7 +242,7 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
     case 'expandSuffrage':
       need(f, c.axes.leg >= 0.45, 'Legislativo ≥ 0,45');
       need(f, c.axes.pol < 0.9, 'participação política abaixo de 0,90');
-      need(f, c.pol!.suffrageUntil < 0, '15 anos desde a última ampliação do voto');
+      need(f, c.pol!.suffrageUntil < 0, s.world.global.conference >= 0 ? '5 anos desde a última ampliação do voto' : '15 anos desde a última ampliação do voto');
       break;
     case 'formalizeSuccession':
       need(f, c.regime === 'Monarquia Eletiva', 'monarquia eletiva');
@@ -174,6 +271,46 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       break;
     case 'openPorts':
       need(f, c.econ.closedPorts, 'portos fechados');
+      break;
+    case 'oilFund':
+      need(f, !c.econ.saving, 'ainda sem fundo');
+      need(f, c.econ.rent >= 1, 'renda do petróleo ≥ 1% do PIB');
+      need(f, c.cest > 0.35, 'capacidade estatal > 0,35');
+      break;
+    case 'spendFund':
+      need(f, c.econ.saving, 'fundo soberano em vigor');
+      break;
+    case 'oilEmbargo':
+      need(f, canEmbargo(s.world, c), '15% do petróleo do mundo, e preço ainda calmo');
+      break;
+    case 'voteDistrict':
+    case 'voteTwoRound':
+    case 'voteProportional':
+      need(f, votes(c), 'regime com eleições');
+      need(f, c.pol!.rule !== (id === 'voteDistrict' ? 'smd' : id === 'voteTwoRound' ? 'twoRound' : 'pr'), 'outra regra em vigor');
+      break;
+    case 'snapElection':
+      need(f, votes(c), 'regime com eleições');
+      need(f, c.regime !== 'República Presidencial', 'governo que responde ao parlamento: no presidencialismo o mandato é fixo');
+      break;
+    case 'nuclearProgram':
+      need(f, !c.mil.nukes && c.mil.nukeProg < 0, 'ainda sem arsenal nem programa');
+      need(f, c.era >= 4, 'Era 4 (petróleo e produção em massa)');
+      need(f, c.cest > 0.5, 'capacidade estatal > 0,50');
+      need(f, c.demo.literacy > 0.7, 'alfabetização > 70%');
+      break;
+    case 'dismantle':
+      need(f, c.mil.nukes > 0 || c.mil.nukeProg >= 0, 'arsenal ou programa nuclear');
+      break;
+    case 'joinFund':
+      need(f, s.world.global.conference >= 0, 'a conferência mundial');
+      need(f, !c.mon.fund, 'ainda fora do FMI');
+      need(f, c.centralBank, 'banco central');
+      need(f, !c.econ.plan, 'economia de mercado');
+      break;
+    case 'leaveFund':
+      need(f, c.mon.fund, 'ser membro do FMI');
+      need(f, c.mon.program < 0, 'nenhum empréstimo em curso');
       break;
     case 'conscription':
       need(f, !c.mil.conscription, 'ainda não decretada');
@@ -229,6 +366,14 @@ export const isDemocracy = (c: Country) => c.axes.pol >= 0.5 && c.axes.lib >= 0.
 export const SABOTAGE = 0.3;
 export const sabot = (c: Country, g: GroupId) => !!c.pol && c.pol.groups[g].loy < SABOTAGE;
 
+/** Regimes em que a saída regular do governante passa pela urna. */
+export const votes = (c: Country) => isDemocracy(c) || c.regime === 'Autocracia Eleitoral';
+
 /** Imposto sobre a terra acima de 5% exige cadastro > 0,40, ou um arrendatário que o cobre (A1). */
 export const LAND_CAP = 5, NO_CADASTRE = 0.4;
-export const rateCap = (c: Country, id: LeverId, max: number) => (id === 'land' && c.kcad <= NO_CADASTRE && !c.fiscal.taxFarming ? Math.min(LAND_CAP, max) : max);
+/** Teto do IR cedular, e da escola antes da Era 3. Acima disso é preciso saber quanto cada um ganha. */
+export const CEDULAR = 15, SCHOOL_CAP = 2;
+/** IR progressivo (A1): Era 3, economia formal e leitura. */
+const progressive = (c: Country) => c.era >= 3 && c.mon.informal < 0.5 && c.demo.literacy > 0.5;
+export const rateCap = (c: Country, id: LeverId, max: number) =>
+  id === 'land' && c.kcad <= NO_CADASTRE && !c.fiscal.taxFarming ? Math.min(LAND_CAP, max) : id === 'income' && !progressive(c) ? CEDULAR : id === 'schools' && c.era < 3 ? SCHOOL_CAP : max;

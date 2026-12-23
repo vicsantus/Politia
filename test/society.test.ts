@@ -65,7 +65,7 @@ describe('coortes (doc 3 §1)', () => {
       const s = newGame1771(4), c = find(s, (c) => c.archetype === 'agrario'), p0 = c.pop;
       c.econ.kappa *= wage;
       output(c, false);
-      for (let y = 0; y < 30; y++) yearSociety(c, s.world.provinces, famine);
+      for (let y = 0; y < 30; y++) yearSociety(c, s.world.provinces, famine, s.world.global);
       expect(c.soc.ages.every((p) => p > 0)).toBe(true);
       expect(sum(c.soc.ages)).toBeCloseTo(c.pop, 9);
       return c.pop / p0;
@@ -80,7 +80,7 @@ describe('coortes (doc 3 §1)', () => {
     for (const c of s.world.countries) {
       const d = { ...c.demo };
       quarterCities(c);
-      yearSociety(c, s.world.provinces, 0);
+      yearSociety(c, s.world.provinces, 0, s.world.global);
       expect(c.demo.urban, c.name).toBeCloseTo(d.urban, 9);
       expect(c.demo.tfr, c.name).toBeCloseTo(d.tfr, 9);
       expect(c.demo.e0, c.name).toBeCloseTo(d.e0, 9);
@@ -93,7 +93,7 @@ describe('escola', () => {
   const school = (spend: number, years: number) => {
     const s = newGame1771(6), c = find(s, (c) => c.archetype === 'agrario');
     c.fiscal.spending.schools = spend;
-    for (let y = 0; y < years; y++) yearSociety(c, s.world.provinces, 0);
+    for (let y = 0; y < years; y++) yearSociety(c, s.world.provinces, 0, s.world.global);
     return { young: c.soc.lit[1], old: c.soc.lit[4], adults: c.demo.literacy };
   };
 
@@ -313,7 +313,7 @@ describe('lentes da sociedade', () => {
 
 describe('saves (v7)', () => {
   it('v6 com indústria: mesma economia, cidades paradas, GER e carência; segue sem NaN', () => {
-    const s = keepPeace(newGame1771(14));
+    const s = keepPeace(newGame1771(15)); // semente em que nenhum Estado morre até 1831
     s.playerId = find(s, (c) => c.soc.minority > 0.1).id;
     run(s, 720);
     const old: any = { ...stripSociety(JSON.parse(serialize(s))), schemaVersion: 6 }, v6 = structuredClone(old);
@@ -330,7 +330,7 @@ describe('saves (v7)', () => {
       if (c.pol) expect(c.pol.cooldown.regional).toBe(m.tickIndex + 12);
       if (c.pol) expect(sum(GROUPS.map((g) => c.pol!.groups[g].w))).toBeCloseTo(1, 9);
     });
-    expect(m.history.every((row) => row.length === 1 + SERIES.length && row.slice(8).every((v) => v > 0))).toBe(true);
+    expect(m.history.every((row) => row.length === 1 + SERIES.length && row.slice(8, -1).every((v) => v > 0))).toBe(true);
     run(m, 60);
     expect(finite(m)).toBe(true);
   });

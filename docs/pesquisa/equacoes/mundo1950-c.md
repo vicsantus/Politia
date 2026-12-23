@@ -1,6 +1,6 @@
 # Equações — mundo de 1950 e moeda moderna (doc 9 A1, A2, A5, C1 a C4; Fases 6 e 7)
 
-**NÃO implementado**, salvo o que a linha disser. Resumo da fonte para planejar sem reler o doc 9. "design" aqui é o próprio doc 9 dizendo que o número é escolha dele. Onde a imagem está cortada, a linha diz **cortado**.
+**Implementado em parte:** moeda e impostos em `moeda-6b.md`, C1 e era nuclear em `blocos-6c.md`, C2 em `eras-6a.md`, C3 em `moderna-6d.md`. O cenário de 1950 (C4) é da Fase 7. Resumo da fonte para planejar sem reler o doc 9. "design" aqui é o próprio doc 9 dizendo que o número é escolha dele. Onde a imagem está cortada, a linha diz **cortado**.
 
 ## Regimes monetários (A2)
 

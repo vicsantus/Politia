@@ -42,11 +42,13 @@ function postClock(map = false) {
     dip: state.world.dip,
     war: state.world.war,
     hegemony: state.world.hegemony,
+    bloc: state.world.bloc,
     ...(moved && { provinces: state.world.provinces }),
     events: state.events,
     queue,
     history: state.history,
     quarters: state.quarters,
+    legacy: state.legacy,
   });
 }
 const pending = () => !!state?.handover || !!crisisOf(state?.world.countries[state.playerId]);

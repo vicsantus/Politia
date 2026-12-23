@@ -40,7 +40,7 @@ const rig = (...first: number[]): Rng => {
 const run = (s: GameState, months: number, queue: Command[] = []) => {
   for (let m = 0; m < months; m++) {
     const p = s.world.countries[s.playerId]?.pol;
-    if (p?.crisis) for (let k = 0; !resolveCrisis(s, k); k++);
+    if (p?.crisis) for (let k = +(p.crisis.id === 'pactOffer'); !resolveCrisis(s, k); k++); // recusa os pactos que a IA propõe
     step(s, takeDue(queue, s.tickIndex));
   }
   return s;
@@ -388,7 +388,7 @@ describe('diplomacia', () => {
     expect(b.fiscal.iq).toBeGreaterThanOrEqual(0.05);
   });
 
-  it('em 100 anos nenhuma aliança nem acordo do jogador nasce sem ele pedir', () => {
+  it('em 100 anos nenhuma aliança nem acordo do jogador nasce sem ele pedir ou aceitar', () => {
     for (const seed of [37, 38]) {
       const s = newGame1771(seed), signed: GameEvent[] = [];
       let elsewhere = 0;
@@ -475,7 +475,7 @@ describe('guerra comercial, refugiados e contágio', () => {
     ] as [number, (x: ReturnType<typeof surge>) => void][]) {
       const x = surge(), { s, me, o } = x, wars = tradeWars(s, gravity(s)), before = me.policy.rates.customs;
       expect(wars.get(me.id)).toMatchObject({ other: o.id, own: false });
-      checkCrises(s, me, rig(0.99), { refugees: [], tradeWars: wars });
+      checkCrises(s, me, rig(0.99), { refugees: [], tradeWars: wars, choke: new Map() });
       expect(me.pol!.crisis).toMatchObject({ id: 'tradeWar', trigger: { other: o.id, own: 0 } });
       expect(resolveCrisis(s, k)).toBe(true);
       expect(Math.sign(me.policy.rates.customs - before)).toBe([1, -1, 0][k]);
@@ -488,7 +488,7 @@ describe('guerra comercial, refugiados e contágio', () => {
     s.world.dip.pacts.push({ a: Math.min(me.id, o.id), b: Math.max(me.id, o.id), kind: 'ally', since: 0 });
     addHostility(s.world, me.id, o.id, 0.5);
     expect(canDip(s, me, o, 'sanction').falta).toEqual(['nenhuma aliança entre os dois']);
-    checkCrises(s, me, rig(0.99), { refugees: [], tradeWars: tradeWars(s, gravity(s)) });
+    checkCrises(s, me, rig(0.99), { refugees: [], tradeWars: tradeWars(s, gravity(s)), choke: new Map() });
     expect(resolveCrisis(s, 0)).toBe(true);
     expect(sanctionOf(s.world, me.id, o.id)?.reason).toBe('tariff');
   });
@@ -524,10 +524,10 @@ describe('guerra comercial, refugiados e contágio', () => {
       s.playerId = c.id;
       only(c, 'refugeeWave');
       const refugees = s.world.countries.map(() => 0);
-      checkCrises(s, c, rig(), { refugees, tradeWars: new Map() });
+      checkCrises(s, c, rig(), { refugees, tradeWars: new Map(), choke: new Map() });
       expect(c.pol!.crisis).toBeNull();
       refugees[c.id] = 0.006;
-      checkCrises(s, c, rig(), { refugees, tradeWars: new Map() });
+      checkCrises(s, c, rig(), { refugees, tradeWars: new Map(), choke: new Map() });
       expect(c.pol!.crisis).toMatchObject({ id: 'refugeeWave' });
       const net = c.debtPct - c.sfc.cash;
       expect(resolveCrisis(s, k)).toBe(true);
