@@ -14,7 +14,7 @@ import { agencyOf, decree, enactDue, leverRange, setLever, vetoCheck, vetoPlayer
 import { checkRegime, coalitionOf, igniteWave, leaderTitle, pConst, regimeLabel, syncRegime, TITLE } from '../src/engine/systems/regime.ts';
 import { treasury } from '../src/engine/systems/state.ts';
 import { step } from '../src/engine/tick.ts';
-import type { Axes, Country, CrisisId, GameEvent, GameState } from '../src/engine/types.ts';
+import { SCHEMA_VERSION, type Axes, type Country, type CrisisId, type GameEvent, type GameState } from '../src/engine/types.ts';
 import { available, isDemocracy } from '../src/engine/unlock.ts';
 import { paint } from '../src/ui/lenses.ts';
 import { keepPeace, stripRegimes } from './helpers.ts';
@@ -589,10 +589,10 @@ describe('determinismo e save v10', () => {
       if (player) s.playerId = me.id;
       for (let m = 0; m < 240; m++) (me.pol!.crisis = null), step(s, []);
       const v9 = { ...stripRegimes(JSON.parse(serialize(s))), schemaVersion: 9 }, m = migrate(structuredClone(v9));
-      expect([m.schemaVersion, m.quarters, m.history]).toEqual([13, [], v9.history]);
+      expect([m.schemaVersion, m.quarters, m.history]).toEqual([SCHEMA_VERSION, [], v9.history]);
       m.world.countries.forEach((x, i) => {
         const o = v9.world.countries[i];
-        expect([x.gdpPerCap, x.debtPct, x.axes, x.regime, treasury(x)]).toEqual([o.gdpPerCap, o.debtPct, o.axes, o.regime, treasury({ ...o, mil: x.mil })]);
+        expect([x.gdpPerCap, x.debtPct, x.axes, x.regime, treasury(x)]).toEqual([o.gdpPerCap, o.debtPct, o.axes, o.regime, treasury({ ...o, mil: x.mil, fiscal: { ...o.fiscal, colonialRev: x.fiscal.colonialRev } })]);
         if (!x.pol) return;
         expect([x.pol.leader.name, x.pol.leader.gain, x.pol.lastCoup, x.pol.groomed]).toEqual([o.pol.leader.name, 0, -1, false]);
         expect((['wave1848', 'impeachment', 'autogolpe', 'juntaExit'] as const).map((k) => x.pol!.cooldown[k])).toEqual([0, 1, 2, 3].map(() => m.tickIndex + 12));

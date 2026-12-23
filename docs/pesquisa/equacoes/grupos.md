@@ -32,12 +32,12 @@ Calibração: no Absolutismo, EA + IR + FA + BUR somam 68–86% do peso em 1771 
 | Grupo | Termos |
 |---|---|
 | FA | $+0{,}5\,\text{clip}_{[-1;\ 0{,}3]}(\text{exército}/\text{alvo} - 1)$; −0,20 com calote há < 2 anos; $-0{,}8\max(0;\ \text{serviço/receita} - 0{,}45)$ (soldos atrasados); $-0{,}35\min(1;\ \text{atrasos}/\max(0{,}5;\ \text{exército}))$ sob crédito racionado |
-| GC | +0,15 · protecionismo; +0,05 com banco central; −0,25 com calote há < 10 anos; −0,15 · $Priv_{\text{est}}$; −IR/40 (3c) |
+| GC | +0,15 · protecionismo; +0,05 com banco central; −0,25 com calote há < 10 anos; −0,15 · $Priv_{\text{est}}$; −IR/40 (3c); $\text{clip}(0{,}03 \cdot NetEmp;\ \pm 0{,}06)$ (5c) |
 | SIN | +0,15 · $G_{\text{guild}}$; +0,08 com subsídio do pão; −excise efetiva/60; −0,15 com WR < 1; $-0{,}4\max(0;\ u - 0{,}06)$, com $u$ = desemprego urbano (3c) |
 | EA | +0,15 · $Priv_{\text{est}}$; −terra/50 |
 | BUR | $+0{,}15\,\text{clip}_{[-1;1]}(\text{receita}/10 - 1)$; +0,05 com cadastro; −0,20 com calote há < 2 anos |
 | IR | +dízimo efetivo/50; +0,10 · Cler; +0,10 · $Priv_{\text{est}}$; +0,06 · $\Delta cens$ (4a) |
-| IE | +0,20 · Lib; −0,15 · $Priv_{\text{est}}$; −0,10 · Cler; −0,25 · $\Delta cens$; $-0{,}15\max(0;\ IQ_0 - IQ)$ (4a) |
+| IE | +0,20 · Lib; −0,15 · $Priv_{\text{est}}$; −0,10 · Cler; −0,25 · $\Delta cens$; $-0{,}15\max(0;\ IQ_0 - IQ)$ (4a); −0,08 · pressão abolicionista, a partir de 0,45, com escravidão (5c) |
 | GER | $-0{,}20\max(0;\ L_{\text{adm}} - 0{,}30)$, 30% disso com autonomia; $-\text{clip}_{[0;\ 0{,}3]}((\text{terra} - \text{terra de partida})/30)$; −0,20 · desigualdade regional; −0,05 por 1% do PIB em escolas (língua da capital); +0,20 com autonomia; −0,15 na guerra civil (4a) |
 
 Desde a 4c, todo grupo soma $0{,}025\,(A_{m,g} - A_{\text{cons},g})$, a afinidade com a família no poder em relação à do Conservadorismo (`ideologias-a4.md`), e o bônus das habilidades dela (`docs/specs/skills.md`). Sob planificação, a receita conta até 14% do PIB no peso da BUR: com os 45 a 60% inteiros, ela teria metade do poder.
@@ -82,6 +82,7 @@ O termo de soldos atrasados na FA é o que liga a crise fiscal ao exército desl
 | Preparar um sucessor (4b) | EA −0,12, GC −0,08, BUR +0,08, FA +0,05 | design |
 | Planificação central (4c) | GC −0,35, EA −0,25, BUR +0,15, SIN +0,10 | design |
 | Transição de mercado (4c) | GC +0,15, BUR −0,20, SIN −0,15 | design |
+| Abolição com indenização / ventre livre / imediata (5c) | EA −0,05, IE +0,10, GC +0,04 / EA −0,10, IE +0,04 / EA −0,60, IE +0,15, SIN +0,10 | a de −0,60 é do doc 9 B4; o resto é design |
 | Proscrever uma família (4c) | IE −0,04 (−0,08 em democracia); −0,08 em quem tem afinidade ++ | design |
 | Purgar o círculo do poder (4b) | BUR −0,15, EA −0,10, IE −0,15, FA +0,10 (−0,10 com FA abaixo de 0,45) | design |
 

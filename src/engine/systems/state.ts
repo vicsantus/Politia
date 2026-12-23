@@ -3,7 +3,7 @@ import { gdp, openness, potentialGdp } from '../economy/organic.ts';
 import { planSpending, planSurplus } from '../economy/plan.ts';
 import { FISCAL_START, LEVER, DEFAULT_RATES, TAXES } from '../content/levers.ts';
 import { range, type Rng } from '../rng.ts';
-import { available, LAND_CAP, NO_CADASTRE, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
+import { available, coloniesOf, LAND_CAP, NO_CADASTRE, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
 import type { Country, LeverId, MilState, Policy, Tax, World } from '../types.ts';
 import { skillMods } from './skills.ts';
 
@@ -58,8 +58,11 @@ export function mobCap(c: Country): number {
 }
 /** Até onde a guerra leva a mobilização: sem conscrição, 45% do teto; o cansaço tira parte. */
 export const mobGoal = (c: Country) => mobCap(c) * (c.mil.conscription ? 1 : 0.45) * (1 - 0.4 * Math.max(0, c.mil.ww - 0.5));
+/** O que uma colônia em revolta consegue gastar (design). Pelo teto da levée, 2 anos de guerra deixavam 80% do PIB em dívida sobre uma receita de 4%. */
+const MILITIA = 8;
 /** Teto do gasto militar em guerra, em % do PIB (doc 9 A5). */
 export function effortCap(c: Country): number {
+  if (!c.pol) return MILITIA;
   if (c.mil.doctrine === 'PROF') return 8 + 10 * clip(c.cest + 0.4 * c.phiCred);
   if (c.mil.doctrine === 'LEVEE') return 15 + 15 * clip(c.cest + 0.3 * c.econ.theta);
   return 35 + 41 * clip((c.gdpPerCap - 2500) / 6000);
@@ -73,6 +76,24 @@ export function warEffort(c: Country): number {
 export const warTax = (c: Country) => (c.mil.finance === 'tax' ? 0.4 * c.fiscal.spending.campaign : 0);
 /** Indenizações recebidas menos pagas, em milhões de US$ por ano. */
 export const netReparations = (w: World, id: number) => w.war.reparations.reduce((t, x) => t + (x.to === id ? x.annualUsd : x.from === id ? -x.annualUsd : 0), 0);
+
+/** Tributo que a metrópole cobra do povo de uma dependência, em milhões de US$ por ano. Não passa pelo Tesouro colonial, que arrecada 4% do PIB e quebraria. Quem está em revolta não paga. */
+export function tributeUsd(c: Country): number {
+  if (!c.col || inWar(c)) return 0;
+  const { taxRate, dominion, agitate } = c.col;
+  return (taxRate / 100) * (dominion ? 0.5 : 1) * gdp(c) * (1 + 0.25 * c.forcedLabor) * (1 - 0.45 * agitate);
+}
+/** Tributo recebido menos pago, em milhões de US$ por ano. No mundo inteiro soma zero. */
+export const netTribute = (w: World, id: number) => coloniesOf(w, id).reduce((t, o) => t + tributeUsd(o), 0) - tributeUsd(w.countries[id]);
+/** Defesa e administração de uma dependência, em milhões de US$ por ano (B4; design): sobe com a agitação e com o povo a governar, e quem se governa custa pouco. */
+export function empireUsd(o: Country): number {
+  const { indep, agitate, dominion } = o.col!;
+  const defense = (0.0035 + 0.008 * indep + 0.006 * agitate) * gdp(o), admin = (o.colonyType === 'extrativa' || !o.colonyType ? 4.3 : 1.8) * o.pop;
+  return (defense + admin) * (dominion ? 0.3 : o.colonyType === 'entreposto' ? 0.45 : 1);
+}
+/** Saldo do império no Tesouro da metrópole, em % do PIB. A alfândega do comércio colonial já está na receita comum. */
+export const netEmpire = (c: Country) => c.fiscal.colonialRev - c.fiscal.spending.empire;
+
 export const emptyMil = (): MilState => ({ doctrine: 'PROF', conscription: false, finance: 'bonds', mob: 0, ww: 0, warDmg: 0, defeatUntil: -1, ws: null });
 
 /** Meta da integridade: restrições − oportunidades (doc 2 §4, image6). */
@@ -131,18 +152,26 @@ const taxes = (c: Country) => c.fiscal.revenue.land + c.fiscal.revenue.customs +
 /** Excedente das estatais, só na planificação. */
 export const stateSurplus = (c: Country) => (c.econ.plan ? planSurplus(c, taxes(c)) : 0);
 /** Receita do Tesouro. */
-export const treasury = (c: Country) => taxes(c) + stateSurplus(c) + warTax(c);
+export const treasury = (c: Country) => taxes(c) + stateSurplus(c) + warTax(c) + c.fiscal.colonialRev;
 export const spending = (c: Country) => Object.values(c.fiscal.spending).reduce((a, b) => a + b, 0);
 /**
- * Receita e gasto sem a guerra e as indenizações. É o que move a demanda (sfc.ts) e o que a IA equilibra (ai.ts): a guerra desloca consumo em vez
- * de criar produto, e quem subisse imposto para cobri-la teria recessão e quebra de bancos. Caixa, dívida e racionamento cobram tudo.
+ * Receita e gasto sem a guerra e as indenizações. É o que a IA equilibra (ai.ts): quem subisse imposto para cobrir a guerra teria recessão e quebra
+ * de bancos. Caixa, dívida e racionamento cobram tudo.
  */
 export const peaceBudget = (c: Country) => ({ T: treasury(c) - warTax(c), G: spending(c) - c.fiscal.spending.campaign - c.fiscal.spending.reparations });
+/**
+ * O orçamento de paz sem o império. É o que move a demanda (sfc.ts): a guerra desloca consumo em vez de criar produto, o tributo não sai do bolso de
+ * quem mora na metrópole, e a guarnição gasta do outro lado do mar. `T` é também o que o próprio povo paga (revolta fiscal e D1).
+ */
+export function domesticBudget(c: Country): { T: number; G: number } {
+  const { T, G } = peaceBudget(c);
+  return { T: T - c.fiscal.colonialRev, G: G - c.fiscal.spending.empire };
+}
 
-/** Prêmio de risco soberano (B1, image176) + 2 p.p. para dívida não consolidada + 1 p.p. com o grande capital sabotando (design) − 1,5 p.p. no Padrão-Ouro (A2: −100 a −250 pontos-base) − 2 p.p. por ponto de integridade ganho (doc 1). */
-export function rSov(c: Country): number {
+/** Prêmio de risco soberano (B1, image176) + 2 p.p. para dívida não consolidada + 1 p.p. com o grande capital sabotando (design) − 1,5 p.p. no Padrão-Ouro (A2: −100 a −250 pontos-base) − 2 p.p. por ponto de integridade ganho (doc 1). `privilege`: o que o mundo paga para guardar os títulos do hegêmona (doc 6). */
+export function rSov(c: Country, privilege = 0): number {
   const phi = c.phiCred, d = c.debtPct / 100;
-  const rate = 0.03 + 0.075 * (1 - phi) + 0.04 * Math.max(0, d - 0.8) * (1 - 0.7 * phi) + (c.fiscal.consolidated ? 0 : 0.02) + (sabot(c, 'GC') ? 0.01 : 0) - (c.currency === 'GOLD' ? 0.015 : 0) - 0.02 * (c.fiscal.iq - c.fiscal.iq0);
+  const rate = 0.03 + 0.075 * (1 - phi) + 0.04 * Math.max(0, d - 0.8) * (1 - 0.7 * phi) + (c.fiscal.consolidated ? 0 : 0.02) + (sabot(c, 'GC') ? 0.01 : 0) - (c.currency === 'GOLD' ? 0.015 : 0) - 0.02 * (c.fiscal.iq - c.fiscal.iq0) - privilege;
   return Math.max(Math.min(rate, 0.01), rate + skillMods(c).rSov); // habilidade não leva o juro abaixo de 1%
 }
 
@@ -160,15 +189,18 @@ export function defaultDebt(s: Ctx, c: Country) {
 /**
  * Crédito racionado (B1: calote corta o acesso a crédito em 50% por 8–15 anos): só metade do déficit vira dívida.
  * A outra metade são atrasos (soldos, fornecedores), derivados: 0,5 × déficit. Sem campo novo no estado.
- * shortcut: colônias e fronteiras seguem com o calote automático da 2a, sem racionamento.
+ * shortcut: dependências e fronteiras seguem com o calote automático da 2a, sem racionamento.
  */
 export const rationed = (s: Ctx, c: Country) => sovereign(c) && c.fiscal.lastDefault >= 0 && s.year - c.fiscal.lastDefault < RATION_YEARS;
+
+/** Juro a menos do hegêmona, até a crise terminal (doc 6: prêmio de conveniência; design). O gerador ainda não tem hegemonia. */
+const bondPrivilege = ({ hegemony: h }: World, c: Country) => (h?.id === c.id && h.phase < 4 ? 0.008 * (h.triad[c.id]?.[2] ?? 0) : 0);
 
 export function collect(s: Ctx, c: Country) {
   const f = c.fiscal;
   f.lAdm = lAdm(c);
   for (const k of TAXES) f.revenue[k] = revenueOf(s, c, k);
-  f.rSov = rSov(c);
+  f.rSov = rSov(c, bondPrivilege(s.world, c));
   const sp = f.spending;
   sp.army = c.policy.rates.army;
   sp.cadastre = c.policy.rates.cadastre;
@@ -181,6 +213,13 @@ export function collect(s: Ctx, c: Country) {
   sp.campaign = warEffort(c) * (c.mil.finance === 'fiat' ? 0.5 : 1); // a emissão paga a outra metade
   sp.reparations = (-100 * netReparations(s.world, c.id)) / (gdp(c) || 1) + 0; // + 0: o JSON do save não guarda −0
   sp.plan = c.econ.plan ? planSpending(c, stateSurplus(c)) : 0;
+  empireAccounts(s.world, c);
+}
+/** Tributo recebido e custo do império, em % do PIB da metrópole. No gerador as dependências nascem depois do Tesouro. */
+export function empireAccounts(w: World, c: Country) {
+  const colonies = coloniesOf(w, c.id).filter((o) => o.col), share = 100 / (gdp(c) || 1);
+  c.fiscal.colonialRev = share * colonies.reduce((t, o) => t + tributeUsd(o), 0);
+  c.fiscal.spending.empire = share * colonies.reduce((t, o) => t + empireUsd(o), 0);
 }
 
 /**
@@ -222,8 +261,8 @@ export function quarterFiscal(s: Ctx, c: Country) {
   adjustDebt(c, add);
   // shortcut: o que passa do teto volta aos contribuintes sem entrar na demanda (sfc.ts); rever na Fase 6, com o resto do doc 1
   c.sfc.cash = Math.min(CASH_MAX, c.sfc.cash);
-  // shortcut: colônias e fronteiras não decidem até a Fase 5c, então o calote delas segue automático
-  if (!sovereign(c) && treasury(c) > 0 && f.spending.debt > DEFAULT_SHARE * treasury(c)) defaultDebt(s, c);
+  // Colônias e fronteiras não têm a crise fiscal da Coroa: o calote delas é automático, menos no meio de uma revolta
+  if (!sovereign(c) && !inWar(c) && treasury(c) > 0 && f.spending.debt > DEFAULT_SHARE * treasury(c)) defaultDebt(s, c);
 }
 
 const taxRates = (c: Country) => Object.fromEntries(TAXES.map((k) => [k, c.policy.rates[k]])) as Record<Tax, number>;
@@ -247,7 +286,7 @@ export function yearFiscal(c: Country, mach = 0) {
   const goalFin = Math.min(0.9, 0.5 * kY + 0.5 * e.theta + (c.centralBank ? 0.2 : 0) + modernBanks(c, mach) + skillMods(c).fin);
   e.bFin += (goalFin > e.bFin && modernBanks(c, mach) ? 0.06 : 0.02) * (goalFin - e.bFin);
   if (sabot(c, 'GC')) e.bFin = Math.max(0, e.bFin - 0.02); // greve de capital (doc 2)
-  f.revHist = [...f.revHist.slice(1), treasury(c) - warTax(c)];
+  f.revHist = [...f.revHist.slice(1), domesticBudget(c).T];
   f.ratesHist = [...f.ratesHist.slice(1), taxRates(c)];
   if (!sovereign(c)) return;
   const goal = clip(0.14 + 0.24 * c.kcad + 0.2 * c.demo.literacy + 0.16 * f.iq + 0.1 * +f.civilService + 0.08 * Math.min(1, treasury(c) / 14) - 0.1 * +f.taxFarming + skillMods(c).cest, 0.1, 0.95);
@@ -258,13 +297,18 @@ export function yearFiscal(c: Country, mach = 0) {
   f.iq += pace * (q - f.iq);
 }
 
+/** Censura de costume de um regime. Só soberanos a têm. */
+export const customCensorship = (c: Country) => (sovereign(c) ? 10 * Math.round(10 * clip(1 - c.axes.lib - 0.15 * c.axes.leg, 0.1, 0.9)) : 0);
+/** Parte da receita que os juros podem levar em quem nasce ou se liberta: abaixo do gatilho de 45% da crise fiscal da Coroa (B1), com folga para o contrabando. */
+export const solventDebt = (c: Country) => Math.min(c.debtPct, (0.4 * treasury(c)) / c.fiscal.coupon);
+
 /**
  * Instituições de partida (4a), sem sorteio: o mapa e os países não mudam. A integridade nasce na própria meta. No save
  * migrado não há arrendamento, para a receita não mudar na carga.
  */
 export function initInstitutions(c: Country, migrated = false) {
   const a = c.axes, f = c.fiscal, old = c.archetype === 'continental' || c.archetype === 'agrario';
-  c.policy.rates.censorship = sovereign(c) ? 10 * Math.round(10 * clip(1 - a.lib - 0.15 * a.leg, 0.1, 0.9)) : 0;
+  c.policy.rates.censorship = customCensorship(c);
   f.spending.war = 0;
   f.taxFarming = !migrated && old && c.kcad < 0.45 && c.cest < 0.45;
   f.civilService = c.archetype === 'cidade' && c.cest >= 0.65;
@@ -282,7 +326,8 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
   c.fiscal = {
     revenue: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0 },
     // Chefias (fronteira) não têm Tesouro: sem corte, sem déficit
-    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0, propaganda: 0, campaign: 0, reparations: 0 },
+    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0, propaganda: 0, campaign: 0, reparations: 0, empire: 0 },
+    colonialRev: 0,
     coupon: 0.025 + 0.05 * (1 - c.phiCred), // GB Φ 0,8 → 3,5% (âncora 3,3%); França Φ 0,2 → 6,5% (âncora 6,8%)
     rSov: 0,
     lAdm: lAdm(c),
@@ -324,6 +369,6 @@ export function initFiscal(s: Ctx, c: Country, r: Rng) {
 
 /** Históricos da revolta fiscal com 3 cópias do estado atual: sem revolta falsa nos 2 primeiros anos (nem após a migração). */
 export function fillHistory(c: Country) {
-  c.fiscal.revHist = [0, 1, 2].map(() => treasury(c) - warTax(c));
+  c.fiscal.revHist = [0, 1, 2].map(() => domesticBudget(c).T);
   c.fiscal.ratesHist = [0, 1, 2].map(() => taxRates(c));
 }

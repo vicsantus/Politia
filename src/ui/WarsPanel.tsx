@@ -1,11 +1,12 @@
 import type { CommandBody } from '../engine/commands.ts';
 import { WAR_DECREES } from '../engine/content/levers.ts';
 import { inWar, mobCap } from '../engine/systems/state.ts';
-import { acceptsPeace, cession, DEMANDS, otherSide, reparation, scoreOf, sideOf, truceOf, warsOf, type Side } from '../engine/systems/war.ts';
+import { acceptsPeace, cession, otherSide, reparation, scoreOf, sideOf, termsOf, truceOf, warsOf, type Side } from '../engine/systems/war.ts';
+import { coloniesOf } from '../engine/unlock.ts';
 import type { War, WarFinance } from '../engine/types.ts';
 import type { PlayerView } from './Indicator.tsx';
 import { Decrees } from './Orders.tsx';
-import { FINANCE, DOCTRINE, fmt, PEACE, signed, tickDate, WAR_KIND } from './text.ts';
+import { FINANCE, DOCTRINE, fmt, PEACE, REVOLT_PEACE, signed, tickDate, WAR_KIND } from './text.ts';
 
 interface Props { view: PlayerView; onOrder: (body: CommandBody) => void; onSelect: (country: number) => void }
 /** Milhões de pessoas em texto: mil soldados é a unidade que se lê. */
@@ -44,7 +45,7 @@ export function WarsPanel({ view, onOrder, onSelect }: Props) {
       {mine.map((war) => (
         <MyWar key={war.id} war={war} side={sideOf(war, id)!} view={view} onOrder={onOrder} />
       ))}
-      {!mine.length && <p className="muted">O país está em paz. Para declarar guerra, toque num soberano do mapa.</p>}
+      {!mine.length && <p className="muted">{c.pol ? 'O país está em paz. Para declarar guerra, toque num soberano do mapa.' : 'A colônia está em paz. A guerra que ela pode travar é a da independência.'}</p>}
 
       {inWar(c) && (
         <>
@@ -69,8 +70,12 @@ export function WarsPanel({ view, onOrder, onSelect }: Props) {
         </>
       )}
 
-      <h3>Conscrição</h3>
-      <Decrees ids={WAR_DECREES.filter((d) => (d === 'conscription') !== mil.conscription)} view={view} onOrder={onOrder} />
+      {c.pol && (
+        <>
+          <h3>Conscrição</h3>
+          <Decrees ids={WAR_DECREES.filter((d) => (d === 'conscription') !== mil.conscription)} view={view} onOrder={onOrder} />
+        </>
+      )}
 
       <h3>Outras guerras</h3>
       {others.length > 0 ? (
@@ -128,20 +133,21 @@ function MyWar({ war, side, view, onOrder }: { war: War; side: Side; view: Playe
         <p className="muted">{name(leader)} lidera o seu lado e negocia a paz.</p>
       ) : (
         <ul className="orders">
-          {DEMANDS.filter((d) => d !== 'openPorts' || world.countries[foes[0]].econ.closedPorts).map((demand) => {
+          {termsOf(war, side).filter((d) => (d !== 'openPorts' || world.countries[foes[0]].econ.closedPorts) && (d !== 'takeColony' || coloniesOf(world, foes[0]).length > 0)).map((demand) => {
+            const text = (war.kind === 'independence' && REVOLT_PEACE[demand]) || PEACE[demand];
             const will = acceptsPeace(s, war, side, demand), when = data.queue.find((q) => q.kind === 'war' && q.action === 'peace' && q.warId === war.id && q.demand === demand)?.tickIndex;
             const provs = will.ok && demand !== 'annex' ? cession(s, war, side, demand).length : 0, rep = will.ok ? reparation(world, war, side, demand) : { pct: 0, years: 0 };
             const terms = [provs && `${provs} ${provs === 1 ? 'província' : 'províncias'}`, rep.pct && `${fmt(rep.pct, 1)}% do PIB dele em ${rep.years} anos`].filter(Boolean).join(' e ');
             return (
               <li key={demand}>
                 <div className="lever decree">
-                  <span>{PEACE[demand].label}</span>
+                  <span>{text.label}</span>
                   <button disabled={when === undefined && !will.ok} onClick={() => onOrder({ kind: 'war', action: 'peace', warId: war.id, demand })}>
                     {when !== undefined ? 'Cancelar' : 'Propor'}
                   </button>
                 </div>
                 {when !== undefined && <p className="due">Na fila: vale em {tickDate(when)}.</p>}
-                <p className="muted">{PEACE[demand].effect}</p>
+                <p className="muted">{text.effect}</p>
                 <p className={will.ok ? 'due' : 'muted'}>{will.ok ? `${name(foes[0])} aceitaria hoje${terms && `: ${terms}`}.` : `${name(foes[0])} recusa: exige ${will.falta.join(' e ')}.`}</p>
               </li>
             );

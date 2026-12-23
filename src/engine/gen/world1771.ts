@@ -6,11 +6,13 @@ import { initSfc } from '../economy/sfc.ts';
 import { int, mulberry32, pick, range, shuffle, type Rng } from '../rng.ts';
 import { initClasses, initGini } from '../systems/classes.ts';
 import { initCountryPolitics } from '../systems/regime.ts';
+import { initColony } from '../systems/colonies.ts';
 import { emptyDip } from '../systems/diplomacy.ts';
+import { emptyHegemony } from '../systems/hegemony.ts';
 import { initCulture, initPeoples, initSociety, tfrFor } from '../systems/society.ts';
-import { emptyMil, initFiscal } from '../systems/state.ts';
+import { emptyMil, empireAccounts, initFiscal } from '../systems/state.ts';
 import { emptyWar } from '../systems/war.ts';
-import { sovereign, type Ctx } from '../unlock.ts';
+import { isColony, sovereign, type Ctx } from '../unlock.ts';
 import { SCHEMA_VERSION, type Archetype, type Axes, type ColonyType, type Country, type Demo, type GameState, type Province, type World } from '../types.ts';
 import { generateGeography } from './geography.ts';
 import { makeName } from './names.ts';
@@ -261,6 +263,8 @@ export function generateWorld1771(seed: number): World {
       policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0, army: 0, cadastre: 0, canals: 0, schools: 0, censorship: 0, propaganda: 0 }, subsidy: false, pending: [], target: null! },
       pol: null,
       mil: emptyMil(),
+      col: null, // initColonies, no fim
+      freeing: false,
       // preenchidos nos passos 6–9, abaixo
       soc: null!,
       sfc: null!,
@@ -299,11 +303,12 @@ export function generateWorld1771(seed: number): World {
   }
 
   const world: World = {
-    global: { perezEra: 0, yFrontier: 4300, mach: 0, normTerritorialIntegrity: 0.15, normDecolonization: 0.05, globalMetallicRatio: 15.5, globalWaveRev: 0, borderVersion: 0 },
+    global: { perezEra: 0, yFrontier: 4300, mach: 0, normTerritorialIntegrity: 0.15, normDecolonization: 0.05, globalMetallicRatio: 15.5, globalWaveRev: 0, borderVersion: 0, abolitionPressure: 0.05 },
     countries,
     provinces,
     dip: emptyDip(),
     war: emptyWar(),
+    hegemony: emptyHegemony(),
   };
 
   // Passos 7–9: economia pré-industrial (B1), finanças públicas (A1, A2) e classes sob a IPF (A3)
@@ -319,6 +324,8 @@ export function generateWorld1771(seed: number): World {
   addFinance({ year: 1771, world });
   for (const c of countries) initCulture(c);
   initPolitics(world, seed, 1771);
+  initColonies(world);
+  for (const c of countries) empireAccounts(world, c);
   return world;
 }
 
@@ -334,6 +341,11 @@ export function addSociety(world: World, centroids: [number, number][], seed: nu
     c.demo.tfr = tfrFor(A31[demoKey(c.archetype, c.colonyType)].tfr, c.demo.e0, growth);
     initSociety(c, world.provinces);
   }
+}
+
+/** Estado das colônias (5c), sem sorteio. Também usado na migração. */
+export function initColonies(world: World) {
+  for (const c of world.countries) c.col = isColony(c) ? initColony(c) : null;
 }
 
 /** Crédito, setor externo e Gini calibrado (3c), depois de cidades e Tesouro. Também usado nas migrações. */

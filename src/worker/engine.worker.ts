@@ -5,7 +5,7 @@ import { CRISES } from '../engine/content/crises.ts';
 import { generateGeography } from '../engine/gen/geography.ts';
 import { newGame1771 } from '../engine/gen/world1771.ts';
 import { deserialize, serialize } from '../engine/save.ts';
-import { resolveCrisis } from '../engine/systems/crises.ts';
+import { crisisOf, resolveCrisis } from '../engine/systems/crises.ts';
 import { chooseCountry } from '../engine/systems/territory.ts';
 import { step } from '../engine/tick.ts';
 import type { GameState } from '../engine/types.ts';
@@ -41,6 +41,7 @@ function postClock(map = false) {
     global: state.world.global,
     dip: state.world.dip,
     war: state.world.war,
+    hegemony: state.world.hegemony,
     ...(moved && { provinces: state.world.provinces }),
     events: state.events,
     queue,
@@ -48,7 +49,9 @@ function postClock(map = false) {
     quarters: state.quarters,
   });
 }
-const pending = () => !!state?.handover || !!state?.world.countries[state.playerId]?.pol?.crisis;
+const pending = () => !!state?.handover || !!crisisOf(state?.world.countries[state.playerId]);
+/** O país do jogador tem governo próprio, ou é uma dependência. */
+const ruled = () => !!state?.world.countries[state.playerId]?.pol;
 function postWorld(s: GameState) {
   sentBorders = s.world.global.borderVersion;
   post({ type: 'world', seed: s.seed, playerId: s.playerId, geometry: generateGeography(s.seed).geometry, world: s.world });
@@ -66,9 +69,9 @@ function schedule() {
 
 function tick() {
   if (!state) return;
-  const { playerId } = state;
+  const { playerId } = state, free = ruled();
   step(state, takeDue(queue, state.tickIndex));
-  if (state.playerId !== playerId || state.handover) queue = []; // as ordens eram do país antigo
+  if (state.playerId !== playerId || state.handover || ruled() !== free) queue = []; // as ordens eram do país antigo, ou do governo que ele tinha
   if (pending()) {
     wasRunning = running;
     running = false; // crise do jogador ou país perdido: pausa até a escolha
@@ -129,9 +132,9 @@ async function handle(m: ToWorker) {
         return void postClock(); // sem schedule(): ele reinicia o mês, e clicar em −/+ travaria o relógio
       }
       // A escolha vale na hora, entre dois ticks (mesmo pausado): o card fecha no próximo snapshot
-      const before = { ...c.policy.rates }, bread = !!c.pol?.crisis && !!CRISES[c.pol.crisis.id].options[m.body.option]?.bread;
+      const before = { ...c.policy.rates }, crisis = crisisOf(c), bread = !!crisis && !!CRISES[crisis.id].options[m.body.option]?.bread, free = ruled();
       if (!resolveCrisis(state, m.body.option)) return;
-      queue = state.handover ? [] : dropStale(queue, before, c.policy.rates, bread); // uma paz aceita pode ter custado o país
+      queue = state.handover || ruled() !== free ? [] : dropStale(queue, before, c.policy.rates, bread); // uma paz aceita pode ter custado o país
       resume();
       break;
     }

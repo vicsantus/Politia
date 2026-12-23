@@ -6,6 +6,7 @@ import { logEvent } from '../events.ts';
 import { mulberry32, range, type Rng } from '../rng.ts';
 import type { Country, CrisisId, GameState, GroupId, IdeologyState, World } from '../types.ts';
 import { isDemocracy, sovereign, type Ctx } from '../unlock.ts';
+import { onMetropoleShock } from './colonies.ts';
 import { openCrisis } from './crises.ts';
 import { COALITION, FA_CRIT, GROUPS, target, weigh } from './groups.ts';
 import { initIdeology, pulseRevolution } from './ideology.ts';
@@ -120,7 +121,7 @@ function setRegime(c: Country, regime: string) {
 }
 
 /** Carência de 12 meses (design): o jogador conhece o país antes da primeira crise. O vácuo depende da morte do monarca. */
-const GRACE: CrisisId[] = ['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade', 'wave1848', 'impeachment', 'autogolpe', 'juntaExit', 'planStagnation', 'tradeWar', 'refugeeWave', 'rearCollapse', 'warDebtSpiral'];
+const GRACE: CrisisId[] = ['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade', 'wave1848', 'impeachment', 'autogolpe', 'juntaExit', 'planStagnation', 'tradeWar', 'refugeeWave', 'rearCollapse', 'warDebtSpiral', 'bondVigilantes', 'imperialFatigue', 'coalitionWarning'];
 /** Política de um soberano que nasce no tick `t`: grupos na meta, líder e carência. Com `uprising`, as ideias de quem se separou, e o líder é o da revolta. */
 export function initCountryPolitics(s: Ctx, c: Country, r: Rng, t: number, uprising?: IdeologyState) {
   const groups = Object.fromEntries(GROUPS.map((g) => [g, { w: 0, loy: 0 }])) as NonNullable<Country['pol']>['groups'];
@@ -226,6 +227,7 @@ export function checkRegime(s: GameState, c: Country, r: Rng): boolean {
   g.FA.loy = clip(g.FA.loy - 0.1);
   p.leader = newLeader(r, range(r, 30, 50), c, t, 'revolution');
   pulseRevolution(s, c);
+  onMetropoleShock(s, c);
   p.vacuumUntil = -1;
   logEvent(s, { t, c: c.id, kind: 'revolution', leader: p.leader.name });
   if (c.pop >= 6 || c.archetype === 'maritimo' || c.archetype === 'continental') igniteWave(s, c);

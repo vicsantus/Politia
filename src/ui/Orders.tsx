@@ -3,7 +3,7 @@ import { DECREE, DECREE_DEBT, LEVER } from '../engine/content/levers.ts';
 import { censored, seenPol } from '../engine/observed.ts';
 import { agencyOf, decreeDelay, decreeShock, leverRange, VETO_DELAY, vetoCheck, type Read } from '../engine/systems/policy.ts';
 import { forecast } from '../engine/systems/state.ts';
-import { available, rateCap } from '../engine/unlock.ts';
+import { available, canOrder, rateCap } from '../engine/unlock.ts';
 import type { Country, DecreeId, GroupId, LeverId, Policy } from '../engine/types.ts';
 import type { PlayerView } from './Indicator.tsx';
 import { DECREE_EFFECT, fmt, GROUP, LEVER_HINT, n2, signed, tickDate, VETO } from './text.ts';
@@ -25,7 +25,7 @@ export function Levers({ ids, view, onOrder }: { ids: LeverId[]; view: PlayerVie
   return (
     <ul className="orders">
       {ids.map((k) => {
-        const def = LEVER[k], [lo, hi] = leverRange(c, k), cap = rateCap(c, k, def.max), { ok, falta } = available(ctx, c, k), v = rates[k];
+        const def = LEVER[k], [lo, hi] = leverRange(c, k), cap = rateCap(c, k, def.max), { ok, falta } = canOrder(ctx, c, k), v = rates[k];
         const digits = def.step < 1 ? 1 : 0;
         const set = (to: number) => onOrder({ kind: 'setLever', lever: k, value: +Math.min(hi, Math.max(lo, to)).toFixed(2) });
         return (

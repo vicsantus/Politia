@@ -22,7 +22,7 @@ import { breakAway, breakawayBloc, checkSecession, chooseCountry, createState, p
 import { gravity } from '../src/engine/systems/trade.ts';
 import { acceptsPeace, canWar, cession, combatPower, monthWars, projection, reparation, setFinance, signPeace, startWar, sueForPeace, terrain, truceOf } from '../src/engine/systems/war.ts';
 import { step } from '../src/engine/tick.ts';
-import type { Country, CrisisId, GameEvent, GameState } from '../src/engine/types.ts';
+import { SCHEMA_VERSION, type Country, type CrisisId, type GameEvent, type GameState } from '../src/engine/types.ts';
 import { sovereign } from '../src/engine/unlock.ts';
 import { stripDiplomacy, stripIdeologies, stripIndustry, stripInstitutions, stripRegimes, stripSfc, stripSociety, stripWar } from './helpers.ts';
 
@@ -92,7 +92,7 @@ describe('estado e save v13', () => {
     const chain: [(x: any) => any, number][] = [[stripWar, 12], [stripDiplomacy, 11], [stripIdeologies, 10], [stripRegimes, 9], [stripInstitutions, 8], [stripSfc, 7], [stripSociety, 6], [(x) => stripIndustry(stripSociety(x)), 5]];
     for (const [strip, v] of chain) {
       const m = migrate(old(strip, v));
-      expect(m.schemaVersion, `v${v}`).toBe(13);
+      expect(m.schemaVersion, `v${v}`).toBe(SCHEMA_VERSION);
       expect(m.world.war).toEqual({ nextId: 1, active: [], truces: [], reparations: [] });
       expect(m.handover).toBeNull();
       for (const c of m.world.countries) {
@@ -337,7 +337,7 @@ describe('secessão e sucessor', () => {
 });
 
 describe('troca de país', () => {
-  it('anexado com uma crise aberta: espera a escolha, e só um soberano vivo serve', () => {
+  it('anexado com uma crise aberta: espera a escolha, e país morto ou fronteira não servem', () => {
     const s = run(newGame1771(31), 6), [a, b] = neighbors(s, 1);
     s.playerId = a.id;
     run(s, 6);
@@ -348,8 +348,8 @@ describe('troca de país', () => {
     expect(s.handover).toEqual({ lostName: a.name, annexerId: b.id });
     expect(finite(serialize(s))).toBe(true);
     step(s, [{ kind: 'setLever', lever: 'land', value: 3, tickIndex: s.tickIndex }]); // mês corre sem o jogador
-    const colony = s.world.countries.find((c) => c.alive && !c.pol)!;
-    for (const id of [a.id, colony.id, 999, -1]) expect(chooseCountry(s, id)).toBe(false);
+    const frontier = s.world.countries.find((c) => c.archetype === 'fronteira')!;
+    for (const id of [a.id, frontier.id, 999, -1]) expect(chooseCountry(s, id)).toBe(false);
     step(s, [{ kind: 'chooseCountry', countryId: b.id, tickIndex: s.tickIndex }]);
     expect([s.playerId, s.handover, s.history.length]).toEqual([b.id, null, 1]);
     sane(run(s, 36));

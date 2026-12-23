@@ -3,15 +3,16 @@ import { NO_INDUSTRY } from './economy/organic.ts';
 import { initSfc } from './economy/sfc.ts';
 import { SERIES, shown, VALUE, type Series } from './explain.ts';
 import { generateGeography } from './gen/geography.ts';
-import { addFinance, addSociety, initPolitics, newGame1771 } from './gen/world1771.ts';
+import { addFinance, addSociety, initColonies, initPolitics, newGame1771 } from './gen/world1771.ts';
 import { isSeen } from './observed.ts';
 import { mulberry32 } from './rng.ts';
 import { emptyDip } from './systems/diplomacy.ts';
 import { COALITION, target, weigh } from './systems/groups.ts';
+import { emptyHegemony } from './systems/hegemony.ts';
 import { initIdeology } from './systems/ideology.ts';
 import { traits } from './systems/leaders.ts';
 import { initCulture } from './systems/society.ts';
-import { emptyMil, fillHistory, inCivilWar, initInstitutions } from './systems/state.ts';
+import { emptyMil, empireAccounts, fillHistory, inCivilWar, initInstitutions } from './systems/state.ts';
 import { emptyWar } from './systems/war.ts';
 import { SCHEMA_VERSION, type Country, type GameState, type World } from './types.ts';
 import { trading } from './systems/trade.ts';
@@ -125,6 +126,21 @@ function addWar(s: any) {
   }
 }
 
+/**
+ * Impérios e hegemonia (5c): as colônias de hoje ganham desejo de independência e tributo, e o mundo começa sem hegêmona. Roda antes das outras etapas,
+ * que já somam o tributo à receita. Pode rodar mais de uma vez.
+ */
+function addColonies(w: World) {
+  w.global.abolitionPressure ??= 0.05;
+  w.hegemony ??= emptyHegemony();
+  for (const c of w.countries) {
+    c.fiscal.colonialRev ??= 0;
+    c.fiscal.spending.empire ??= 0;
+    c.freeing ??= false;
+  }
+  if (w.countries[0].col === undefined) initColonies(w);
+}
+
 /** Séries que cada versão guardava: cada passo acrescenta só as dele. */
 const SERIES_V7 = SERIES.slice(0, 11), SERIES_V8 = SERIES.slice(0, 15);
 
@@ -230,11 +246,17 @@ const migrations: Record<number, (s: any) => any> = {
     for (const c of s.world.countries as Country[]) if (c.pol) c.pol.cooldown.rearCollapse = c.pol.cooldown.warDebtSpiral = s.tickIndex + 12;
     return { ...s, schemaVersion: 13, quarters: [] };
   },
+  // v13 → v14: mesmas séries; addColonies já rodou, e as crises da hegemonia ganham a carência do começo da partida
+  13: (s) => {
+    for (const c of s.world.countries as Country[]) if (c.pol) for (const id of ['bondVigilantes', 'imperialFatigue', 'coalitionWarning'] as const) c.pol.cooldown[id] = s.tickIndex + 12;
+    for (const c of s.world.countries as Country[]) empireAccounts(s.world, c); // só agora todo save tem o PIB com a indústria
+    return { ...s, schemaVersion: 14, quarters: [] };
+  },
 };
 
 export function migrate(raw: any): GameState {
   let s = raw;
-  if (s?.schemaVersion >= 3 && s.schemaVersion < 13) addWar(s);
+  if (s?.schemaVersion >= 3 && s.schemaVersion < 14) addWar(s), addColonies(s.world);
   while (s?.schemaVersion < SCHEMA_VERSION) {
     const m = migrations[s.schemaVersion];
     if (!m) throw new Error(`Save sem migração a partir da versão ${s.schemaVersion}`);

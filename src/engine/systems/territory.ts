@@ -1,24 +1,27 @@
-// Fronteiras que mudam: cessão, anexação, secessão e a troca de país do jogador (doc 3 §2, doc 9 A5, PLANO5 §1).
+// Fronteiras que mudam: cessão, anexação, secessão, colonização, protetorado, independência e a troca de país do jogador (doc 3 §2, doc 9 A5 e B4,
+// PLANO5 §1).
 // Equações e design: docs/pesquisa/equacoes/guerra-a5.md. Toda conta em % do PIB muda de país em dólares, então as somas do mundo não mudam.
-import { rateCap, available } from '../unlock.ts';
-import { LEVER } from '../content/levers.ts';
+import { ABOLITION, available, coloniesOf, playable, rateCap } from '../unlock.ts';
+import { DEFAULT_RATES, LEVER } from '../content/levers.ts';
 import { ghostAcres } from '../economy/industry.ts';
 import { gdp, output, wageBase } from '../economy/organic.ts';
 import { planOutput } from '../economy/plan.ts';
-import { keepGap } from '../economy/sfc.ts';
+import { initSfc, keepGap } from '../economy/sfc.ts';
 import { logEvent } from '../events.ts';
 import { makeName } from '../gen/names.ts';
 import type { Rng } from '../rng.ts';
-import type { Archetype, Country, GameState, LeverId, Province, World } from '../types.ts';
+import type { Archetype, ColonyType, Country, GameState, LeverId, Province, World } from '../types.ts';
 import { incomeBase } from './classes.ts';
-import { dropCrisis, openCrisis } from './crises.ts';
-import { addHostility } from './diplomacy.ts';
-import { neighborsOf } from './geo.ts';
+import { decapitate, initColony, setForced } from './colonies.ts';
+import { crisisOf, dropCrisis, openCrisis } from './crises.ts';
+import { addHostility, pactCount } from './diplomacy.ts';
+import { neighborsOf, topology } from './geo.ts';
 import { FA_CRIT } from './groups.ts';
+import { forgetHegemony } from './hegemony.ts';
 import { uprisingIdeology } from './ideology.ts';
 import { initCountryPolitics, localRng, regimeLabel } from './regime.ts';
 import { cityReturn, setJobs, yearRegions } from './society.ts';
-import { collect, emptyMil, fillHistory, inCivilWar, inWar, syncWarState } from './state.ts';
+import { adjustDebt, collect, customCensorship, emptyMil, fillHistory, inCivilWar, inWar, solventDebt, syncWarState } from './state.ts';
 
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -47,7 +50,7 @@ function shrink(c: Country, mine: Province[], f: number, land: number, towns: nu
 }
 
 /** Recalcula os acres fantasmas sem mexer na safra: o que o país já colhe vira a nova partida. */
-function rebaseGhost(w: World, c: Country) {
+export function rebaseGhost(w: World, c: Country) {
   const e = c.econ, was = (1 + e.ga) / (1 + e.ga0);
   e.ga = ghostAcres(w, c);
   e.ga0 = (1 + e.ga) / was - 1;
@@ -110,6 +113,8 @@ function absorb(w: World, to: Country, add: Country) {
   for (const k of ['lit', 'sec', 'evi'] as const) S[k] = by(S[k], T[k]);
   for (const k of ['school0', 'trustGen', 'trust0', 'crime', 'crime0', 'ancSec', 'ancEvi', 'cc'] as const) S[k] = mean(S[k], T[k]);
   for (const k of ['tfr', 'e0', 'gini'] as const) to.demo[k] = mean(to.demo[k], add.demo[k]);
+  to.freeing = [to, add].filter((c) => c.forcedLabor > 0).every((c) => c.freeing) && to.forcedLabor + add.forcedLabor > 0;
+  to.forcedLabor = mean(to.forcedLabor, add.forcedLabor);
   to.kcad = mean(to.kcad, add.kcad);
   to.uknow = Math.max(to.uknow, mean(to.uknow, add.uknow)); // anexar lavradores não faz engenheiro desaprender
   S.ages = S.ages.map((p, k) => p + T.ages[k]);
@@ -168,7 +173,12 @@ export function transferProvinces(s: GameState, fromId: number, toId: number, pr
   if (!from?.alive || !to?.alive || from === to || !provs.length || provs.some((i) => P[i].owner !== fromId)) return false;
   const dying = provs.length === provincesOf(w, fromId).length;
   // As colônias vão antes da conta: a terra delas já alimenta a metrópole que some
-  if (dying) for (const o of w.countries) if (o.metropole === fromId) o.metropole = toId;
+  // Quem não tem porto não as herda, e a que está em revolta já não tem contra quem lutar
+  if (dying)
+    for (const o of coloniesOf(w, fromId)) {
+      if (inWar(o) || !topology(s.seed, w).coastal[toId]) emancipate(s, o, localRng(s, o), true);
+      else (o.metropole = toId), decapitate(s, o);
+    }
   let part!: Country;
   const cut = () => (part = carve(w, from, provs));
   if (dying) cut();
@@ -180,6 +190,20 @@ export function transferProvinces(s: GameState, fromId: number, toId: number, pr
   else yearRegions(from, P);
   w.global.borderVersion++;
   return true;
+}
+
+/** Quem morre ou perde a soberania sai dos pactos, das rivalidades e das guerras. Sem o país que a liderava, a guerra acaba também para os aliados. */
+function leaveDiplomacy(w: World, id: number) {
+  const { dip, war } = w;
+  dip.pacts = dip.pacts.filter((p) => p.a !== id && p.b !== id);
+  dip.rivals = dip.rivals.filter((p) => !p.includes(id));
+  dip.sanctions = dip.sanctions.filter((x) => x.from !== id && x.to !== id);
+  for (const book of [dip.hostility, dip.covertCd]) for (const k of Object.keys(book)) if (k.split('>').includes(String(id))) delete book[k];
+  war.truces = war.truces.filter((x) => x.a !== id && x.b !== id);
+  war.active = war.active.filter((x) => x.attackers[0] !== id && x.defenders[0] !== id);
+  for (const x of war.active) for (const k of ['attackers', 'defenders', 'theater', 'called'] as const) x[k] = x[k].filter((c) => c !== id);
+  syncWarState(w);
+  forgetHegemony(w, id);
 }
 
 /** Fim do Estado: já sem terra nem povo, sai de tudo o que o citava. O lugar dele na lista de países fica. */
@@ -195,11 +219,11 @@ function extinguish(s: GameState, dead: Country, heir: Country) {
   for (const k of [...SPLIT, ...FOREIGN, 'gap', 'norm', 'stress', 'u'] as const) dead.sfc[k] = 0;
   dead.policy.pending = [];
   dead.mil = emptyMil();
+  dead.metropole = -1;
+  dead.col = null;
+  dead.fiscal.colonialRev = 0;
+  leaveDiplomacy(w, id);
 
-  dip.pacts = dip.pacts.filter((p) => p.a !== id && p.b !== id);
-  dip.rivals = dip.rivals.filter((p) => !p.includes(id));
-  dip.sanctions = dip.sanctions.filter((x) => x.from !== id && x.to !== id);
-  for (const book of [dip.hostility, dip.covertCd]) for (const k of Object.keys(book)) if (k.split('>').includes(String(id))) delete book[k];
   // Os emigrantes continuam onde estão: mudam de bandeira
   for (const [k, stock] of Object.entries(dip.diaspora)) {
     const ends = k.split('>').map(Number);
@@ -209,12 +233,7 @@ function extinguish(s: GameState, dead: Country, heir: Country) {
     if (from !== to) dip.diaspora[key] = +((dip.diaspora[key] ?? 0) + stock).toFixed(4);
   }
 
-  war.truces = war.truces.filter((x) => x.a !== id && x.b !== id);
   war.reparations = war.reparations.filter((x) => x.from !== id && x.to !== id);
-  // Sem o país que a liderava, a guerra acaba também para os aliados
-  war.active = war.active.filter((x) => x.attackers[0] !== id && x.defenders[0] !== id);
-  for (const x of war.active) for (const k of ['attackers', 'defenders', 'theater', 'called'] as const) x[k] = x[k].filter((c) => c !== id);
-  syncWarState(w);
 
   logEvent(s, { t: s.tickIndex, c: id, other: heir.id, kind: 'annexed' });
   if (id === s.playerId) s.handover = { lostName: dead.name, annexerId: heir.id };
@@ -222,6 +241,12 @@ function extinguish(s: GameState, dead: Country, heir: Country) {
 
 /** Paz imposta entre pai e filho, em meses, e o rancor que fica. */
 const BREAKUP_TRUCE = 36, BREAKUP_HOSTILITY = 0.45;
+
+/** Recorta as alíquotas ao que o governo novo consegue cobrar. */
+function fitRates(s: GameState, c: Country) {
+  for (const k of Object.keys(c.policy.rates) as LeverId[])
+    c.policy.rates[k] = k === 'propaganda' || (k !== 'tithe' && !available(s, c, k).ok) ? 0 : Math.min(c.policy.rates[k], rateCap(c, k, LEVER[k].max));
+}
 
 /** Proclama um Estado novo com `provs`. Herda a economia e o povo do lugar; o que era do governo antigo (banco central, leis em curso, guerra civil) não vem. */
 export function createState(s: GameState, parentId: number, provs: number[], r: Rng): Country {
@@ -268,8 +293,7 @@ export function createState(s: GameState, parentId: number, provs: number[], r: 
     const ideo = uprisingIdeology(child);
     child.pol = null;
     child.regime = regimeLabel(child);
-    for (const k of Object.keys(policy.rates) as LeverId[])
-      policy.rates[k] = k === 'propaganda' || (k !== 'tithe' && !available(s, child, k).ok) ? 0 : Math.min(policy.rates[k], rateCap(child, k, LEVER[k].max));
+    fitRates(s, child);
     collect(s, child);
     initCountryPolitics(s, child, r, t, ideo);
     policy.target = { ...policy.rates };
@@ -329,6 +353,117 @@ export function checkSecession(s: GameState, r: Rng) {
   }
 }
 
+// ── Impérios (doc 9 B4) ───────────────────────────────────────────
+
+/** Tipo de colônia que a sede da fronteira comporta (B4): clima e mortalidade dos colonos, depois cultura de escala, minas ou doença. */
+function colonyTypeOf(p: Province): ColonyType {
+  if (p.biome === 0 && p.settlerMortality <= 25) return 'povoamento';
+  if (p.biome > 0 && p.plantation >= 0.5) return 'plantation';
+  return p.metals >= 0.4 || p.settlerMortality >= 70 ? 'extrativa' : 'entreposto';
+}
+
+/** Custo de uma expedição colonial, em p.p. do PIB somados à dívida (design). */
+const EXPEDITION_COST = 1.5;
+/** Uma fronteira sem Estado vira colônia de `m`: ganha administração, comércio e moeda, e trabalho forçado enquanto o mundo o tolera. Sem perguntar se pode (`canColonize`). */
+export function colonizeFrontier(s: GameState, m: Country, f: Country) {
+  const w = s.world, type = colonyTypeOf(w.provinces[f.capital]), e = f.econ;
+  adjustDebt(m, EXPEDITION_COST);
+  Object.assign(f, {
+    archetype: 'colonia', metropole: m.id, colonyType: type, currency: 'METROPOLE', regime: type === 'povoamento' ? 'Dependente (Assembleia local)' : 'Dependente',
+    cest: Math.max(f.cest, 0.2), kcad: Math.max(f.kcad, 0.12),
+  } satisfies Partial<Country>);
+  e.open = Math.max(e.open, 0.25);
+  e.bFin = Math.max(e.bFin, 0.08);
+  if (w.global.abolitionPressure < ABOLITION && (type === 'plantation' || type === 'extrativa')) setForced(f, type === 'plantation' ? 0.35 : 0.2);
+  f.fiscal.spending.court = 1.5;
+  Object.assign(f.policy.rates, DEFAULT_RATES.colonia, { army: 0.5 });
+  collect(s, f); // a legibilidade nova destrava os tributos
+  fitRates(s, f);
+  f.policy.target = { ...f.policy.rates };
+  f.col = initColony(f);
+  settle(s, f);
+  initSfc(s, f);
+  rebaseGhost(w, m);
+  w.global.borderVersion++; // a lista de quem comercia mudou
+  logEvent(s, { t: s.tickIndex, c: m.id, other: f.id, kind: 'colonized', debt: EXPEDITION_COST });
+}
+
+/**
+ * `t` vira protetorado de `m`: perde o governo e a diplomacia, e guarda povo, terra, contas externas e o próprio mercado de trabalho. As colônias dele
+ * passam a `m`. O que tinha prazo é zerado, porque só soberanos têm os prazos revistos.
+ */
+export function subjugate(s: GameState, m: Country, t: Country) {
+  const w = s.world;
+  leaveDiplomacy(w, t.id);
+  w.war.reparations = w.war.reparations.filter((x) => !(x.from === t.id && x.to === m.id) && !(x.from === m.id && x.to === t.id));
+  for (const o of coloniesOf(w, t.id)) o.metropole = m.id;
+  keepGap(s, t, () => {
+    Object.assign(t, { pol: null, metropole: m.id, colonyType: null, regime: 'Protetorado', currency: 'METROPOLE', mil: { ...emptyMil(), doctrine: t.mil.doctrine, warDmg: t.mil.warDmg } } satisfies Partial<Country>);
+    t.col = initColony(t);
+    t.policy.pending = [];
+    t.policy.rates.censorship = t.policy.rates.propaganda = 0;
+    Object.assign(t.soc, { civilWarUntil: -1, civilWarSince: -1 });
+    t.fiscal.bigBangUntil = -1;
+    t.econ.closedPorts = false;
+    rebaseGhost(w, t);
+    settle(s, t);
+  });
+  rebaseGhost(w, m);
+  w.global.borderVersion++;
+  logEvent(s, { t: s.tickIndex, c: m.id, other: t.id, kind: 'protectorate' });
+  if (t.id === s.playerId) s.quarters = []; // as causas de antes eram de um governo que acabou
+}
+
+/** Trégua depois de uma independência conquistada: a da paz (war.ts). O exemplo que ela dá às vizinhas e às irmãs, e o quanto o mundo passa a aceitar outras (design). */
+const EXAMPLE = 0.45, NORM = 0.02;
+
+/** Uma dependência vira Estado soberano: governo, ideias, arquétipo e moeda próprios. O que ela já era (povo, economia, contas externas) não muda. */
+export function emancipate(s: GameState, c: Country, r: Rng, peaceful: boolean) {
+  const w = s.world, t = s.tickIndex, old = w.countries[c.metropole], settler = c.colonyType === 'povoamento', a = c.axes, topo = topology(s.seed, w);
+  for (const o of w.countries)
+    if (o.col && o !== c && (o.metropole === old.id || [...topo.conts[o.id]].some((k) => topo.conts[c.id].has(k)))) o.col.contagion = clip(o.col.contagion + EXAMPLE);
+  keepGap(s, c, () => {
+    c.metropole = -1;
+    c.col = null;
+    if (c.archetype === 'colonia') c.archetype = topo.coastal[c.id] && (settler || (c.colonyType === 'entreposto' && c.gdpPerCap >= 2200)) ? 'maritimo' : topo.provs[c.id] >= 14 ? 'continental' : 'agrario';
+    if (!settler) c.colonyType = null; // a terra aberta e a atração de imigrantes ficam com quem era de povoamento
+    c.currency = c.archetype === 'maritimo' ? 'BIM' : 'MET';
+    c.mil = { ...emptyMil(), doctrine: c.mil.doctrine, mob: c.mil.mob, ww: c.mil.ww, warDmg: c.mil.warDmg };
+    // Quem já tinha assembleia nasce república censitária; as outras, um caudilho ou uma casa real
+    if (settler) Object.assign(a, { her: 0, pol: Math.max(a.pol, 0.35), lib: Math.max(a.lib, 0.45), leg: Math.max(a.leg, 0.5), pers: Math.min(a.pers, 0.35) });
+    else Object.assign(a, { her: a.her > 0.5 || r.next() < 0.35 ? 0.75 : 0, pers: Math.max(a.pers, 0.45), pol: Math.max(a.pol, 0.1), lib: Math.max(a.lib, 0.15) });
+    c.cest = Math.max(c.cest, 0.22);
+    c.phiCred = Math.max(c.phiCred, 0.25);
+    c.fiscal.lastDefault = -1;
+    c.regime = regimeLabel(c);
+    fitRates(s, c);
+    c.policy.rates.censorship = customCensorship(c);
+    rebaseGhost(w, c);
+    collect(s, c);
+    c.debtPct = solventDebt(c); // o que o governo rebelde ficou devendo além disso ninguém honra
+    initCountryPolitics(s, c, r, t, uprisingIdeology(c, settler || c.demo.literacy >= 0.35));
+    c.policy.target = { ...c.policy.rates };
+    settle(s, c);
+  });
+  rebaseGhost(w, old);
+  const { global: g, dip } = w;
+  g.borderVersion++;
+  g.normDecolonization = clip(g.normDecolonization + NORM);
+  for (const [x, y] of [[c.id, old.id], [old.id, c.id]]) addHostility(w, x, y, peaceful ? -0.2 : 0.3);
+  if (peaceful && !old.econ.closedPorts && pactCount(w, old.id, 'fta') < 4) dip.pacts.push({ a: Math.min(c.id, old.id), b: Math.max(c.id, old.id), kind: 'fta', since: t });
+  logEvent(s, { t, c: c.id, other: old.id, kind: 'independence', ok: peaceful });
+  if (c.id === s.playerId) s.quarters = []; // o país ganhou governo, Ψ e grupos agora
+}
+
+/** A colônia muda de metrópole pela paz. Trocar de senhor não acalma ninguém. */
+export function cedeColony(w: World, from: Country, to: Country, c: Country) {
+  c.metropole = to.id;
+  c.col!.indep = clip(c.col!.indep + 0.12);
+  rebaseGhost(w, from);
+  rebaseGhost(w, to);
+  w.global.borderVersion++;
+}
+
 /** O jogador passa a governar `id`. O que era do país antigo (histórico, crise aberta) fica com ele, e a IA responde pela crise. */
 function takeOver(s: GameState, id: number) {
   const old = s.world.countries[s.playerId];
@@ -336,12 +471,13 @@ function takeOver(s: GameState, id: number) {
   s.handover = null;
   s.quarters = [];
   s.history = [];
-  if (old?.pol?.crisis) dropCrisis(s, old, localRng(s, old));
+  if (crisisOf(old)) dropCrisis(s, old, localRng(s, old));
 }
 
 /** Escolha do jogador depois de perder o país. Só vale nessa hora: fora dela seria um jeito de trocar de lado quando convém. */
 export function chooseCountry(s: GameState, id: number): boolean {
-  if (!s.handover || !s.world.countries[id]?.pol) return false;
+  const c = s.world.countries[id];
+  if (!s.handover || !c || !playable(c)) return false;
   takeOver(s, id);
   return true;
 }

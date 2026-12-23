@@ -21,6 +21,9 @@ const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 /** Carvão acessível: a bacia do país mais o que canais e ferrovias alcançam. */
 export const coalAccess = (c: Country) => Math.min(1, c.coal + 0.4 * c.econ.canals);
 
+/** A metrópole não deixa a colônia sem autogoverno competir com as fábricas dela (âncora: as leis do ferro e da lã, o alvará de 1785). */
+const tutored = (c: Country) => !!c.col && !c.col.dominion;
+
 export interface Takeoff {
   omega: number; // razão salário-energia Ω_wE
   prot: number; // segurança da propriedade
@@ -37,13 +40,14 @@ export function takeoff(s: Ctx, c: Country): Takeoff {
   const omega = clip(c.wageRatio / (1.3 - 0.75 * coalAccess(c)), 0.2, 10);
   const prot = (a.leg + a.lib + c.cest) / 3;
   const dTech = s.world.global.mach * (0.5 * Math.min(1, 2 * reach(c)) + 0.5 * c.uknow);
-  const irr = 0.06 * omega ** 0.75 * (0.4 + 0.6 * 0.8 * c.wageRatio) * (1 - 0.45 * c.gguild) * (0.5 + 0.5 * prot) + 0.08 * dTech + skillMods(c).irr;
+  // Trabalho forçado barato tira o motivo de mecanizar (doc 9 B4)
+  const irr = (0.06 * omega ** 0.75 * (0.4 + 0.6 * 0.8 * c.wageRatio) * (1 - 0.45 * c.gguild) * (0.5 + 0.5 * prot) + 0.08 * dTech) * (1 - 0.45 * c.forcedLabor) + skillMods(c).irr;
   const hurdle = interest(c) + 0.1 - (nascent(c) ? 0.02 : 0);
   // Terra cercada libera braços para a fábrica; proibir cercamentos os prende no campo (doc 9: bloqueia a decolagem), e a servidão também
   const hands = (e.enclosing === 'banned' ? 0.6 : 1 + 0.2 * e.enclosure) * (e.serfdom ? 0.75 : 1);
   // Limita o ritmo e não o retorno: quem decola já tem capital de sobra, e na barreira ele nunca pesava
   const funding = sovereign(c) ? Math.min(1, capital(c) / NEED) : 1; // a metrópole financia a colônia
-  const dTheta = clip(PSI * hands * funding * Math.max(0, irr - hurdle) * c.uknow ** 0.6 * (1 + 0.35 * e.ga) * (1 - e.theta), -0.005, 0.025);
+  const dTheta = clip((tutored(c) ? 0.25 : 1) * PSI * hands * funding * Math.max(0, irr - hurdle) * c.uknow ** 0.6 * (1 + 0.35 * e.ga) * (1 - e.theta), -0.005, 0.025);
   return { omega, prot, dTech, irr, hurdle, funding, dTheta };
 }
 
@@ -79,7 +83,7 @@ export function quarterIndustry(s: GameState) {
     e.aMan *= 1 - (0.03 * exposure) / 4;
     e.aInd *= 1 + 0.006 / 4;
     e.ga = ghostAcres(s.world, c);
-    const era = theta >= ERA2.theta && coalAccess(c) >= ERA2.coal && c.uknow >= ERA2.know ? 2 : theta >= ERA1_THETA ? 1 : 0;
+    const era = tutored(c) ? c.era : theta >= ERA2.theta && coalAccess(c) >= ERA2.coal && c.uknow >= ERA2.know ? 2 : theta >= ERA1_THETA ? 1 : 0;
     if (era > c.era) {
       const first = !C.some((o) => o.era >= era);
       c.era = era;

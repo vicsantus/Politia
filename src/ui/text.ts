@@ -2,10 +2,11 @@ import { DECREE } from '../engine/content/levers.ts';
 import { LOYALTY, SCALE, SKILL, type Skill, type SkillKey } from '../engine/content/skills.ts';
 import type { Factor } from '../engine/economy/industry.ts';
 import type { DriverKey, Series } from '../engine/explain.ts';
+import type { ColonialAction } from '../engine/systems/colonies.ts';
 import type { DipAction } from '../engine/systems/diplomacy.ts';
 import { DEMANDS } from '../engine/systems/war.ts';
 import type { TermKey } from '../engine/systems/groups.ts';
-import type { Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, Era, EventKind, GameEvent, GroupId, IdeologyId, LeverId, PactKind, PeaceDemand, VetoBy, WarDoctrine, WarFinance, WarKind } from '../engine/types.ts';
+import type { AbolitionRoute, Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, Era, EventKind, GameEvent, GroupId, HegemonyPhase, IdeologyId, LeverId, PactKind, PeaceDemand, VetoBy, WarDoctrine, WarFinance, WarKind } from '../engine/types.ts';
 
 export const ARCH: Record<Archetype, string> = {
   maritimo: 'Império Marítimo',
@@ -321,6 +322,7 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, name: 
   peaceOffer: {
     name: 'Proposta de paz',
     cause: (t, name) => {
+      if (t.revolt) return t.demand === 0 ? `${name(t.other)} propõe um compromisso: a colônia segue no império, com governo próprio se for de povoamento.` : t.win ? `${name(t.other)} aceita ${DEMANDS[t.demand] === 'independence' ? 'a sua independência' : 'voltar ao império'}.` : `${name(t.other)} está vencendo e exige ${DEMANDS[t.demand] === 'independence' ? 'a independência' : 'a sua submissão'}.`;
       const terms = [PEACE[DEMANDS[t.demand]].label.toLowerCase(), t.provs && `${t.provs} ${t.provs === 1 ? 'província' : 'províncias'}`, t.rep && `indenização de ${pct(t.rep)} do PIB`].filter(Boolean).join(', ');
       if (DEMANDS[t.demand] === 'annex') return t.win ? `${name(t.other)} se rende: assinar anexa o país inteiro.` : `${name(t.other)} está vencendo e exige a anexação total: assinar acaba com o seu país.`;
       return t.demand === 0 ? `${name(t.other)} propõe acabar a guerra sem vencedor.` : t.win ? `${name(t.other)} aceita a derrota e oferece: ${terms}.` : `${name(t.other)} está vencendo e exige: ${terms}.`;
@@ -336,6 +338,57 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, name: 
       'Emitir moeda (paga metade do esforço; suspende o ouro, corrói a credibilidade e irrita os trabalhadores)',
     ],
     locked: { 1: 'o imposto de guerra já está em vigor', 2: 'a guerra já é paga com emissão' },
+  },
+  colonialRevolt: {
+    name: 'Uma colônia rompe',
+    cause: (t, name) => `${name(t.col)} não aceita mais ser governada de fora: desejo de independência ${n2(t.indep)}, com representação de só ${n2(t.rep)} no império.`,
+    options: [
+      'Lutar (guerra de independência: a colônia luta em casa, e você manda parte do exército)',
+      'Conceder o Estatuto de Domínio (metade do tributo, governo próprio, e a revolta acaba)',
+      'Reconhecer a independência (irrita as Forças Armadas; o comércio segue com um acordo)',
+    ],
+  },
+  slaveRevolt: {
+    name: 'Revolta dos escravizados',
+    cause: (t, name) => `Em ${name(t.col)}, onde ${pct(t.forced)} da força de trabalho é escravizada, os cativos tomaram as fazendas e se declararam livres.`,
+    options: [
+      'Mandar uma expedição (a escravidão já acabou lá; começa a guerra de independência)',
+      'Reconhecer a liberdade e a independência (irrita a elite agrária e o grande capital, agrada os intelectuais)',
+    ],
+  },
+  slaveUprising: {
+    name: 'Revolta dos escravizados',
+    cause: (t) => `Os escravizados, ${pct(t.forced)} da força de trabalho, tomaram as fazendas. A colônia espera a sua palavra.`,
+    options: ['Proclamar a república livre (fim da escravidão e guerra de independência)', 'Conter com uma lei de ventre livre (dívida +1 p.p.; a escravidão cai 8% ao ano, e a agitação sobe)'],
+  },
+  protectorateDemand: {
+    name: 'Ultimato colonial',
+    cause: (t, name) => `${name(t.other)} exige que o seu país vire um protetorado, com força ${fmt(t.edge, 1)} vezes a sua.`,
+    options: ['Aceitar o protetorado (você segue no mesmo país, sem diplomacia nem exército próprios, e pode lutar pela independência)', 'Resistir (guerra colonial)'],
+  },
+  bondVigilantes: {
+    name: 'O mercado cobra o hegêmona',
+    cause: (t) => `Dívida de ${pct(t.debt)} do PIB e déficit de ${fmt(t.gap, 1)}%: os credores vendem os seus títulos.`,
+    options: [
+      'Recuar (tarifas ao costume e exército −0,5 p.p.; agrada o grande capital)',
+      'O banco central compra os títulos (credibilidade −0,08, liderança financeira −0,06)',
+      'Desafiar o mercado (juro da dívida +1,2 p.p., bancos sob estresse, credibilidade −0,10)',
+    ],
+    locked: { 1: 'exige banco central' },
+  },
+  imperialFatigue: {
+    name: 'Fadiga imperial',
+    cause: (t) => `O império custa mais do que a economia sustenta (sobre-extensão ${n2(t.over)}), e o país está farto (stress ${n2(t.psi)}).`,
+    options: [
+      'Retração gerida (exército −1 p.p., fim dos tratados desiguais, credibilidade +0,04)',
+      'Acomodar o maior rival (fim dos tratados desiguais, hostilidade −0,30 dos dois lados)',
+      'Insistir na primazia (exército +0,5 p.p.; sobre-extensão, desgaste e stress sobem)',
+    ],
+  },
+  coalitionWarning: {
+    name: 'O mundo se junta contra você',
+    cause: (t) => `O seu império tem ${pct(t.share)} do PIB mundial e está em guerra de conquista. ${fmt(t.foes)} potências negociam uma liga.`,
+    options: ['Recuar (paz sem ganhos nas conquistas em curso, exército −1 p.p., e a hostilidade cai)', 'Enfrentar (elas declaram guerra juntas)'],
   },
   successor: {
     name: 'O país se partiu',
@@ -354,9 +407,32 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, name: 
   },
 };
 
-export const DECLARE: Record<'conquest' | 'openPorts', { label: string; effect: string }> = {
+export const DECLARE: Record<'conquest' | 'openPorts' | 'colonial', { label: string; effect: string }> = {
   conquest: { label: 'Guerra de conquista', effect: 'Vencendo, você toma províncias e indenização. Os aliados dele são chamados, a hostilidade sobe, e os pactos entre vocês acabam. A guerra custa caro, cansa o povo, e a derrota ameaça o governante.' },
   openPorts: { label: 'Forçar a abertura dos portos', effect: 'Uma guerra curta: com placar 20 ele já aceita voltar a comerciar com o mundo.' },
+  colonial: { label: 'Guerra colonial', effect: 'Com placar 50, o reino vira seu protetorado: paga tributo, custa defesa e administração, e pode se revoltar.' },
+};
+/** Ordens entre metrópole e colônia (engine/systems/colonies.ts). */
+export const COLONIAL: Record<ColonialAction, { label: string; button: string; effect: string }> = {
+  setTax: { label: 'Tributo', button: 'Mudar', effect: 'Cada alta aumenta o desejo de independência de quem não tem voz no império.' },
+  dominion: { label: 'Estatuto de Domínio', button: 'Dar Domínio', effect: 'Domínio: metade do tributo, custo 70% menor, e o desejo de independência quase para de subir.' },
+  release: { label: 'Independência', button: 'Libertar', effect: 'Independência: um Estado novo, amigo, com acordo de comércio.' },
+  colonize: { label: 'Colonizar a fronteira', button: 'Colonizar', effect: 'Dívida +1,5 p.p. do PIB. O clima e as minas da sede decidem o tipo de colônia. Enquanto o mundo tolera, plantations e minas usam trabalho forçado.' },
+  protectorate: { label: 'Exigir o protetorado', button: 'Exigir', effect: 'O governo dele aceita ou resiste. Se resistir, começa uma guerra colonial.' },
+  agitate: { label: 'Boicote e agitação', button: 'Organizar', effect: 'Desejo de independência +0,05 e agitação +0,25: o tributo cai até 45%, e a colônia fica mais cara para a metrópole. Dívida +0,5 p.p.' },
+  petition: { label: 'Pedir o Estatuto de Domínio', button: 'Pedir', effect: 'Metade do tributo e governo próprio, sem guerra. Governos liberais e metrópoles fracas cedem mais. Uma recusa revolta o povo, e a resposta vale por 2 anos.' },
+  declare: { label: 'Declarar a independência', button: 'Declarar', effect: 'A metrópole pode reconhecer. O mais provável é a guerra: a sua milícia luta em casa, e ela manda até metade do exército.' },
+  freeWomb: { label: 'Lei do ventre livre', button: 'Promulgar', effect: 'O trabalho forçado cai 8% ao ano, sem custo.' },
+  freeSlaves: { label: 'Abolir a escravidão já', button: 'Abolir', effect: 'Acaba na hora. A safra do ano cai, e a agitação sobe.' },
+};
+const ROUTE: Record<AbolitionRoute, string> = { compensated: 'abole a escravidão e indeniza os senhores', gradual: 'aprova o ventre livre: a escravidão acaba aos poucos', immediate: 'abole a escravidão sem indenização', revolt: 'os escravizados se libertam' };
+/** Fases da hegemonia (engine/systems/hegemony.ts). */
+export const PHASE: Record<HegemonyPhase, { label: string; effect: string }> = {
+  0: { label: 'sem hegêmona', effect: '' },
+  1: { label: 'Expansão material', effect: 'Fábricas e navios dele dominam o mundo. Os títulos pagam até 0,8 p.p. a menos de juro, e a ideologia dele corre o mundo.' },
+  2: { label: 'Crise sinalizadora', effect: 'A produção dele perde terreno, mas o comércio e as finanças ainda são dele.' },
+  3: { label: 'Belle époque financeira', effect: 'O dinheiro rende mais que a fábrica: a riqueza vai para o topo, e a desigualdade sobe ano a ano.' },
+  4: { label: 'Crise terminal', effect: 'Um rival já produz mais. Os títulos dele não têm mais o privilégio do juro baixo.' },
 };
 /** O que cada paz impõe ao derrotado (engine/systems/war.ts). */
 export const PEACE: Record<PeaceDemand, { label: string; effect: string }> = {
@@ -366,6 +442,15 @@ export const PEACE: Record<PeaceDemand, { label: string; effect: string }> = {
   changeRegime: { label: 'Trocar o governante', effect: 'Assume alguém da sua corrente, se ela já existir lá. Indenização de até 6% do PIB dele.' },
   harsh: { label: 'Paz dura', effect: 'Até metade das províncias, sem passar de 25% do seu povo, e indenização de até 22% do PIB dele, conforme o que ele consegue pagar. Com placar de 70 ou mais, um autocrata também cai.' },
   annex: { label: 'Anexação total', effect: 'O país acaba: povo, terra, dívida e colônias passam a você.' },
+  takeColony: { label: 'Tomar uma colônia', effect: 'A colônia dele mais próxima de você muda de metrópole.' },
+  subjugate: { label: 'Impor o protetorado', effect: 'O reino mantém povo e terra, mas passa a ser seu dependente e a pagar tributo.' },
+  independence: { label: 'Independência', effect: 'A metrópole reconhece o Estado novo.' },
+};
+/** Os termos de uma revolta: os mesmos nomes de paz querem dizer outra coisa. */
+export const REVOLT_PEACE: Partial<Record<PeaceDemand, { label: string; effect: string }>> = {
+  white: { label: 'Compromisso', effect: 'A colônia segue no império. Se for de povoamento, vira Domínio, com governo próprio.' },
+  moderate: { label: 'Submissão da colônia', effect: 'A revolta acaba, e o tributo sobe 0,5 p.p.' },
+  independence: { label: 'Independência', effect: 'A colônia vira um Estado soberano.' },
 };
 export const DOCTRINE: Record<WarDoctrine, string> = { PROF: 'Exército profissional', LEVEE: 'Povo em armas (levée en masse)', TOTAL: 'Guerra total' };
 export const FINANCE: Record<WarFinance, { label: string; effect: string }> = {
@@ -422,19 +507,28 @@ export function eventText(e: GameEvent, country: string, other = 'outro país'):
     case 'ideology': return `${country}: ${IDEOLOGY[e.ideology!]} passa a disputar o poder.`;
     case 'ban': return `${country}: ${IDEOLOGY[e.ideology!]} ${e.banned ? 'cai na ilegalidade' : 'volta à legalidade'}.`;
     case 'pact':
+      if (e.pact === 'unequal') return `${country} impõe um tratado desigual a ${other}.`;
       if (e.ok === false) return `${other} recusa ${PACT[e.pact!]} com ${country}.`;
       return e.ended ? `${country} rompe ${PACT[e.pact!]} com ${other}.` : `${country} e ${other} assinam ${PACT[e.pact!]}.`;
     case 'rival': return e.ended ? `${country} e ${other} encerram a rivalidade.` : `${country} declara ${other} seu rival.`;
     case 'sanction': return e.ended ? `${country} levanta a sanção contra ${other}.` : `${country} impõe sanção comercial a ${other}.`;
     case 'covert': return `${country}: operação secreta contra ${other} ${e.ok ? 'abala o governo de lá' : 'fracassa'}${e.exposed ? ' e vem a público' : ''}.`;
-    case 'war': return e.allied ? `${country} honra a aliança e entra na guerra contra ${other}.` : `${country} declara guerra a ${other} (${WAR_KIND[e.warKind!]}).`;
+    case 'war':
+      if (e.warKind === 'independence') return e.allied ? `${country} entra na guerra ao lado da colônia rebelde, contra ${other}.` : `${country} se levanta contra ${other}: começa a guerra de independência.`;
+      return e.allied ? `${country} honra a aliança e entra na guerra contra ${other}.` : `${country} declara guerra a ${other} (${WAR_KIND[e.warKind!]}).`;
     case 'peace': {
       if (e.ok === false) return `${other} recusa a paz que ${country} propôs.`;
-      const terms = [e.provs && `${e.provs} ${e.provs === 1 ? 'província' : 'províncias'}`, e.rep && `indenização de ${pct(e.rep)} do PIB`].filter(Boolean).join(' e ');
+      const terms = [e.provs && `${e.provs} ${e.provs === 1 ? 'província' : 'províncias'}`, e.colony !== undefined && 'uma colônia', e.rep && `indenização de ${pct(e.rep)} do PIB`].filter(Boolean).join(' e ');
       return `${country} e ${other} assinam a paz${terms ? `: ${country} recebe ${terms}` : ''}.`;
     }
     case 'annexed': return `${country} deixa de existir: ${other} anexa todo o território.`;
     case 'secession': return `${country} se separa de ${other} e proclama a independência.`;
+    case 'colonized': return `${country} coloniza a fronteira de ${other}${e.debt ? ` (dívida ${signed(e.debt, 1)} p.p. do PIB)` : ''}.`;
+    case 'protectorate': return `${other} vira protetorado de ${country}.`;
+    case 'dominion': return e.ok === false ? `${other} nega o Estatuto de Domínio a ${country}.` : `${country} vira Domínio de ${other}, com governo próprio.`;
+    case 'independence': return e.ok ? `${country} se torna independente de ${other}, em paz.` : `${country} vence a guerra e se torna independente de ${other}.`;
+    case 'abolition': return `${country}: ${ROUTE[e.route!]}${e.debt ? ` (dívida ${signed(e.debt, 1)} p.p. do PIB)` : ''}.`;
+    case 'hegemon': return e.phase === undefined ? `${country} se torna a potência hegemônica do mundo.` : `${country}, o hegêmona, entra em nova fase: ${PHASE[e.phase].label}.`;
     case 'externalRemoval': return `${country}: ${other} derruba ${e.old} e impõe ${e.leader}.`;
     case 'skill': return `${country}: nova habilidade, ${SKILL.get(e.skill!)!.label} (${IDEOLOGY[e.ideology!]}).`;
   }
@@ -505,6 +599,7 @@ export const DRIVER: Record<DriverKey, string> = {
   censorship: 'Censura',
   shock: 'Choques de crises e revoltas',
   war: 'Guerra: braços em armas, destruição e imposto de guerra',
+  colonial: 'Tributo das colônias',
   other: 'Outros',
 };
 
@@ -541,6 +636,8 @@ export const TERM: Record<TermKey, string> = {
   civilWar: 'Guerra civil',
   ideology: 'Ideologia no poder',
   skills: 'Habilidades da família no poder',
+  empire: 'Lucro ou prejuízo do império',
+  slavery: 'Escravidão mantida contra a pressão do mundo',
 };
 
 export const LEVER_HINT: Record<LeverId, string> = {
@@ -588,6 +685,9 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   openPorts: 'O comércio, a migração e a concorrência das máquinas voltam ao normal.',
   conscription: 'O teto de tropas sobe para 2% a 6% do povo, e a mobilização vai até ele, 1,7× mais rápido. Reforça o nacionalismo. Agrada o exército e irrita trabalhadores e a elite agrária.',
   endConscription: 'A mobilização cai para 45% do teto.',
+  abolitionCompensated: 'Fim da escravidão no país e nas colônias. A indenização soma de 1 a 6 p.p. do PIB à dívida, conforme quantos são.',
+  abolitionGradual: 'O trabalho forçado cai 8% ao ano no país e nas colônias, sem custo.',
+  abolitionImmediate: 'Fim da escravidão na hora, sem indenização. A elite agrária não perdoa, e as colônias se agitam. Se mais de 12% do seu próprio povo é escravizado, pode haver guerra civil.',
   marketReform: 'Devolve as empresas ao mercado e os impostos voltam a ser a única receita. Liberdades +0,08.',
 };
 
@@ -603,4 +703,4 @@ export const FACTOR: Record<Factor, { label: string; hint: string }> = {
 };
 
 /** Acontecimentos do país do jogador (e o pioneiro de cada era e a onda revolucionária, de qualquer país) que viram aviso na tela, sem pausar. As crises já abrem um card. */
-export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto', 'ideology', 'ban', 'skill', 'pact', 'rival', 'sanction', 'covert', 'war', 'peace', 'annexed', 'secession', 'externalRemoval'];
+export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto', 'ideology', 'ban', 'skill', 'pact', 'rival', 'sanction', 'covert', 'war', 'peace', 'annexed', 'secession', 'externalRemoval', 'colonized', 'protectorate', 'dominion', 'independence', 'abolition', 'hegemon'];

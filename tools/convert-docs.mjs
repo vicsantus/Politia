@@ -1,8 +1,9 @@
 // Converte os 9 docs de docs/game-politica/ para Markdown em docs/pesquisa/.
 // Sem dependência npm: usa `unzip` e `pdftotext` do sistema. Só roda localmente (originais fora do Git).
-// Fórmulas dos .docx são imagens: cada uma vira o marcador [IMG:docN/imageNNN.png] no lugar exato.
+// Fórmulas dos .docx são imagens: cada uma vira o LaTeX de equacoes/imagens.tsv no lugar exato.
+// Imagem sem transcrição vira o marcador [IMG:docN/imageNNN.png].
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const SRC = 'docs/game-politica';
@@ -14,6 +15,12 @@ if (!existsSync(SRC)) {
   process.exit(1);
 }
 mkdirSync(OUT, { recursive: true });
+const TEX = new Map(
+  readFileSync(join(OUT, 'equacoes/imagens.tsv'), 'utf8')
+    .split('\n')
+    .filter((l) => /^\d/.test(l))
+    .map((l) => l.split('\t')),
+);
 
 const sh = (cmd, args) => execFileSync(cmd, args, { maxBuffer: MAX }).toString('utf8');
 const decode = (s) =>
@@ -27,6 +34,17 @@ const decode = (s) =>
     .replace(/&amp;/g, '&');
 const slug = (s) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/** Fórmula transcrita, título da figura ou marcador da imagem. */
+function image(n, file) {
+  const id = file.match(/^image(\d+)/)?.[1];
+  const tex = TEX.get(`${n}/${id}`);
+  if (!tex) return `[IMG:doc${n}/${file}]`;
+  if (tex.startsWith('FIG ')) return `[Figura doc${n}/image${id}: ${tex.slice(4)}]`;
+  return tex.startsWith('TXT ') ? tex.slice(4) : `$${tex}$`;
+}
+/** Número de citação vai entre colchetes: "55%[157]", e não "55%157". */
+const cite = (s) => s.replace(/\d+/g, '[$&]');
 
 /** Elementos de nível superior com as tags dadas, em ordem, respeitando aninhamento. */
 function blocks(xml, tags) {
@@ -57,22 +75,24 @@ function convertDocx(file, n) {
 
   /** Texto de um parágrafo, com hyperlinks e marcadores de imagem na posição em que aparecem. */
   function inline(p) {
-    let text = '', link = null;
-    const re = /<w:hyperlink\b([^>]*)>|<\/w:hyperlink>|<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\/>|<a:blip\b[^>]*?r:embed="([^"]+)"/g;
+    let text = '', link = null, raised = false;
+    const re = /<w:r[ >]|<w:vertAlign w:val="superscript"\/>|<w:hyperlink\b([^>]*)>|<\/w:hyperlink>|<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\/>|<a:blip\b[^>]*?r:embed="([^"]+)"/g;
     for (const [all, hAttrs, t, blip] of p.matchAll(re)) {
-      if (hAttrs !== undefined) {
+      if (/^<w:r[ >]/.test(all)) raised = false;
+      else if (all.startsWith('<w:vertAlign')) raised = true;
+      else if (hAttrs !== undefined) {
         const id = hAttrs.match(/r:id="([^"]+)"/)?.[1];
         const url = id && rels.get(id);
         link = url && /^https?:/.test(url) ? { url, start: text.length } : null;
       } else if (all === '</w:hyperlink>') {
         if (link && text.length > link.start) text = `${text.slice(0, link.start)}[${text.slice(link.start)}](${link.url})`;
         link = null;
-      } else if (t !== undefined) text += decode(t);
+      } else if (t !== undefined) text += raised ? cite(decode(t)) : decode(t);
       else if (all === '<w:tab/>') text += ' ';
       else if (all === '<w:br/>') text += '  \n';
       else if (blip) {
         markers++;
-        text += `[IMG:doc${n}/${(rels.get(blip) ?? blip).split('/').pop()}]`;
+        text += image(n, (rels.get(blip) ?? blip).split('/').pop());
       }
     }
     return text.trim();
@@ -144,7 +164,7 @@ for (const name of readdirSync(SRC).sort()) {
   const out = join(OUT, `doc${n}-${slug(title)}.md`);
   const header =
     `<!-- Gerado por tools/convert-docs.mjs a partir de "${name}". Não editar à mão. -->\n` +
-    (ext === 'docx' ? `<!-- Fórmulas e símbolos são imagens: [IMG:docN/imageNNN.png] aponta para ${SRC}/media/docN/ (fora do Git). -->\n\n` : '\n');
+    (ext === 'docx' ? `<!-- Fórmulas transcritas das imagens (equacoes/imagens.tsv); "\\dots" no fim: cortada no original. [123] é citação. -->\n\n` : '\n');
   writeFileSync(out, header + md + '\n');
   console.log(`doc${n}: ${out} (${markers} marcadores de imagem)`);
 }

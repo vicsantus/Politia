@@ -1,0 +1,577 @@
+# Imagem de fórmula → LaTeX. Lido por tools/convert-docs.mjs, que põe a fórmula no lugar da imagem.
+# "\dots" no fim: a fórmula está cortada na imagem do original. "FIG": gráfico ou diagrama, só o título. "TXT": texto que o original renderizou como fórmula por engano.
+1/1	\hat y<-2\%
+1/2	Y^*=A\cdot K_P^{\alpha}\cdot K_G^{\phi}\cdot(H\cdot\dots
+1/3	\mu_{k,t}=(\mu_{k,base}+\Delta\mu_{ciclo}(\hat y_t)+\Delta\mu_{ZLB}(i_t))\cdot f_{abertura}(M/Y)\cdot f_{dívida}(d_{t-1})\cdot f_{inst}(IQ_t,INF_t)
+1/4	\mathbf P_{t+1}=\mathbf P_t\cdot\mathbf M(\mathbf X_t)
+1/5	T_{real}=T_0/(1+\pi)^{L/12}
+1/6	Y=C+I+G+X-\dots
+1/7	X_t=X_{t-1}+k\,(X_t^*-X_{t-1}),\ k=k_{queda}\text{ se }X_t^*<X_{t-1},\ k_{alta}\text{ se }X_t^*\ge X_{t-1}
+1/8	\hat y>+2\%
+1/9	r-g
+1/10	k_{alta}
+1/11	PB^*=\frac{r-g}{1+g}d
+1/12	r
+1/13	k_{queda}
+1/14	FIG Informalidade reduz o pico de Laffer em até 25 pp e inflação corrói até metade da receita real
+1/15	FIG Atrasos em curva S (Erlang-2) e histerese assimétrica impedem reversões instantâneas
+1/16	FIG Matriz de mobilidade social (Markov 4×4) e compressão da classe média sob estagflação
+1/17	K_t=(1-\delta)K_{t-1}+\dots
+1/18	D_{ext,CP}
+1/19	FIG Intolerância à dívida dispara spreads e torna o ajuste primário inviável em emergentes acima de 70% do PIB
+1/20	0,05
+1/21	u-u^*=\dots
+1/22	L
+1/23	w_{M2}=0,10
+1/24	ARA_{Fixo}=0,30\,D_{ext,CP}+0,20\,OPL+w_{M2}M_2+0,10\,X
+1/25	\pi^e_t=\theta_{CB}\bar\pi+(1-\dots
+1/26	0,025
+1/27	ARA_{Flutuante}=0,30\,D_{ext,CP}+0,15\,OPL+w_{M2}M_2+0,05\,X
+1/28	\mu_k
+1/29	X
+1/30	RES/ARA
+1/31	PB=(T-\dots
+1/32	d_t=\frac{1+r_t}{1+\dots}d_{t-1}+\alpha_{FX}\frac{\Delta e_t}{\dots}d_{t-1}-\dots
+1/33	r=i-\dots
+1/34	s_{1,t}=s_{1,t-1}+\frac{u_t-s_{1,t-1}}{\tau/2},\quad y_t=y_{t-1}+\frac{s_{1,t}-y_{t-1}}{\tau/2}
+1/35	OPL
+1/36	M_2
+1/37	\tau
+2/1	N=R\cdot P
+2/2	G=H(1-L)
+2/3	G=\sqrt{\frac12\sum_{i=1}^n(v_i-s_i)^2}
+2/4	\frac{1-\delta}{1-\delta(W/S)}
+2/5	\Psi=MMP\times EMP\times SFD=[w^{-1}(N_{urb}/N)A_{20-29}]\times[(E/sN)\varepsilon^{-1}]\times[D\cdot(Dívida/PIB)]
+2/6	\text{Controlo da Corrupção}=\text{Restrições (Legais + Normativas)}-\text{Oportunidades (Discricionariedade + Recursos Materiais)}
+2/7	P(\text{execução integral})=\prod_{i=1}^n p_i
+2/8	N_S=(MS)^{1/6},\ s_1=(MS)^{-1/8},\ N_V=((MS)^{1/4}+1)^{2/3},\ C\approx\frac{42\text{ anos}}{(MS)^{1/3}}
+2/9	FIG Os regimes políticos emergem de limiares contínuos entre poliarquia e controlo liberal
+2/10	LDI=0,25\,P^{1,585}+0,25\,L+0,5\,P^{1,585}L
+2/11	FIG Grupos de poder estrutural e instrumental, núcleo do Estado, escalada e ruptura
+2/12	P=0,5\,(E_{off}F_{elec}F_{assoc}S_{uffr}F_{exp})+0,5\,(\frac18E_{off}+\frac14F_{elec}+\frac14F_{assoc}+\frac18S_{uffr}+\frac14F_{exp})
+2/13	FIG A execução estatal colapsa com a fragmentação administrativa, mas auditorias de topo reduzem desvios
+2/14	ICN=\frac{ENPP\times(100-\%\text{ de lugares do partido do presidente})}{10}
+2/15	FIG A engenharia eleitoral determina a fragmentação, a duração dos governos e o viés de representação
+2/16	P=1-e^{-k(C/A)_v}
+2/17	FIG Limiares não lineares e tipo de regime definem se uma crise gera impeachment, golpe ou revolução
+3/1	\varepsilon^{-1}
+3/2	L_F
+3/3	\lambda_{queda}\gg\lambda_{rec}
+3/4	e/s
+3/5	FRAC=1-\sum\pi_i^2
+3/6	L_I
+3/7	\Psi=MMP^{\alpha}\times EMP^{\beta}\times SFD^{\gamma}
+3/8	w_A<\frac{L_F}{L_F+L_I+U}w_F+\frac{L_I}{L_F+L_I+U}w_I
+3/9	T_{t+1}=T_t+\lambda(T^*-T_t)-Choque_t,\ \lambda=\lambda_{queda}\in[0,18;\,0,30]\text{ se }T^*<T_t,\ \lambda_{rec}\phi_{trap}\in[0,01;\,0,08]\text{ se }T^*\ge T_t
+3/10	U
+3/11	CC=1-\sqrt{\frac{\sum(O-E)^2/E}{n\cdot m}}
+3/12	w_A
+3/13	RQ=4\sum_{i=1}^N\pi_i^2(1-\pi_i)=1-\sum_{i=1}^N\left(\frac{0,5-\pi_i}{0,5}\right)^2\pi_i
+3/14	TFR_t=C_m\times C_c\times C_a\times C_i\times TF
+3/15	e
+3/16	FIG Benchmarks globais de confiança social, hierarquia institucional e violência letal
+3/17	FIG Simulação de histerese pós-choque e superação da armadilha social via Big Bang
+3/18	FIG Mapa de dependências entre os 5 subsistemas
+3/19	w_F/w_A>1
+3/20	C_a
+3/21	TF\approx15,3
+3/22	u
+3/23	C_c=1-1,18\cdot u\cdot e
+3/24	C_m\in[0,1]
+3/25	FIG Trajetórias emergentes de 50 anos para quatro arquétipos procedurais
+3/26	FIG Coortes de valores: entrada, inércia por idade e choques de período
+3/27	C_i
+3/28	FIG Da explosão demográfica à armadilha ultrabaixa e à pressão fiscal das pensões
+3/29	\phi_{trap}<1
+4/1	Y_i
+4/2	\sigma\approx6
+4/3	\frac{\partial g}{\partial R}=-14,34+15,40\times IQ
+4/4	X_{ij,t}=\frac{Y_{i,t}E_{j,t}}{Y_{W,t}}\left(\frac{\tau_{ij,t}}{\Pi_{i,t}P_{j,t}}\right)^{1-\sigma}
+4/5	ARA=0,30\,STED+0,10\,OPL+0,05\,M_3+0,05\,X
+4/6	Y_W
+4/7	\Pi_i
+4/8	\tau_{ij}\ge1
+4/9	P_j
+4/10	FIG Integração profunda dobra o comércio bilateral, enquanto só sanções multilaterais impõem choques severos ao PIB
+4/11	IQ\in[0,1]
+4/12	E_j
+4/13	CINC_i=\frac{TPR_i+UPR_i+ISPR_i+ECR_i+MER_i+MPR_i}{6}
+4/14	T_{j\to i}=w_1Poder_j+w_2Proximidade_{ij}+w_3CapacidadeOfensiva_j+w_4\text{IntençãoAgressiva}_{j\to i}
+4/15	FIG Abaixo do limiar institucional de 0,93, a abundância de recursos penaliza o crescimento
+4/16	FIG Atributos geográficos, filtro institucional e efeitos
+4/17	R
+4/18	\epsilon\approx5,03
+4/19	g
+5/1	TXT $170B); Rio Grande do Sul (2024: R$
+5/2	\Psi=w^{-1}\times(N_{urb}/N)\times A_{20-29}\times e\times\varepsilon^{-1}\times(Y/N)\times D
+5/3	TXT $1.000/vítima). (2) Custo oculto: R$
+5/4	\Psi=MMP\times EMP\times SFD
+5/5	FIG Probabilidades empíricas para o motor: recorrência de conflitos, contágio e limites da coerção
+5/6	FIG Duas pausas de Engels e a fronteira da IA: tecnologia sem contrapesos descola produtividade de salários
+5/7	FIG Stress sistêmico: reforma adaptativa, contenção autoritária ou cascata de policrise
+5/8	FIG Bolhas imobiliárias alavancadas multiplicam por três a quatro o dano macroeconômico
+7/1	FIG Poder de mercado distorce preços em até +40% e crises sem rede de liquidez contraem a economia em mais de 10%
+7/2	FIG Trajetórias do Estado mínimo no corredor estreito
+7/3	FIG Privatização de serviços essenciais produz segmentação dual, segurança enclavizada e assimetria arbitral
+7/4	FIG Desregulamentação reduz custos em até 80% e cortes fiscais elevam investimento e criação de empresas
+8/1	O(n^3)
+8/2	o_p
+8/3	k
+8/4	\mathbf A
+8/5	a_{ij}
+8/6	O(n^{3,5})
+8/7	N
+8/8	H(x_p)=\frac12x_p\text{ se }x_p>0\text{ (excedente)},\ -x_p^2\text{ se }x_p\le0\text{ (escassez)}
+8/9	M=n^{0,4}
+8/10	i
+8/11	g_p
+8/12	E^{(k)}
+8/13	10^{21}
+8/14	m
+8/15	O(N\log N)
+8/16	x_p=(o_p-g_p)/g_p
+8/17	n^{3,5}
+8/18	FIG Iteração computacional reduz desequilíbrios exponencialmente, enquanto a harmonia assimétrica pune escassez
+8/19	\mathbf v=\mathbf l+\mathbf{vA}\implies\mathbf v=\mathbf l(\mathbf I-\mathbf A)^{-1}
+8/20	j
+8/21	\mathbf l\cdot\mathbf X
+8/22	v_j
+8/23	R
+8/24	P/V
+8/25	g
+8/26	d_1
+8/27	\mathbf D
+8/28	d_0
+8/29	b
+8/30	P_i/V_i\to1
+8/31	P_i/V_i
+8/32	\lambda_j
+8/33	1+R=(1+g)(1+b)
+8/34	P/V=0,75
+8/35	\mathbf v\cdot\mathbf D
+8/36	P/V=1,17
+8/37	O(R\cdot N\cdot M)
+8/38	Produtividade=Atualidade/Capacidade
+8/39	\text{Desempenho Global}=Produtividade\times \text{Latência}
+8/40	H/W
+8/41	i_1>i_0
+8/42	H/W-1
+8/43	\frac{d_0-d_1}{i_1-i_0}>1+R
+8/44	\mathbf X
+8/45	Q_{min}<Q_i<\dots
+8/46	\text{Latência}=Capacidade/Potencialidade
+8/47	Q_i<\dots
+8/48	Q_{sat}
+8/49	Q_i>\dots
+8/50	\mathbf X=\mathbf{AX}+\mathbf D\implies\mathbf X=(\mathbf I-\mathbf A)^{-1}\mathbf D
+8/51	L_{total}
+8/52	L_{total}=L_{consumo}+L_{reposição}+L_{expansão}+L_{UBS}+\dots
+8/53	(1+R)
+8/54	EROI=\dots
+8/55	=1-\dots
+8/56	t
+8/57	\mathbf X^{(k)}=\mathbf{AX}^{(k-1)}+\mathbf D
+8/58	T_{livre}=T_{ativo}-\dots
+8/59	E^{(k)}=\mathbf A^kE^{(0)}
+8/60	FIG Abaixo de EROI 5:1 o excedente energético desaba, ameaçando os pisos físicos de vida digna
+8/61	t-1
+8/62	(Q_{total}-Cota)/Q_{total}
+8/63	Produtividade=\dots
+8/64	\mathbf v
+8/65	FIG Cadeia de Kornai: do poder indiviso à escassez crônica
+8/66	\text{Latência}=\dots
+8/67	Q\ge Q_{sat}
+8/68	\alpha
+8/69	Q<Q_{sat}
+8/70	k\in\{1,2\}
+9/1	\bar c
+9/2	\Psi
+9/3	K_{cad}
+9/4	s_C\approx\dots
+9/5	s_{phys}\approx\dots
+9/6	\bar c=\dots
+9/7	IER
+9/8	y_{front}
+9/9	\alpha_f
+9/10	y_{2021}=\dots
+9/11	IER=\dots
+9/12	U_k>\dots
+9/13	z_1<z_2<\dots
+9/14	C_2
+9/15	z_1,z_2,z_3
+9/16	\boldsymbol\pi_t
+9/17	E_{Perez}>\dots
+9/18	C_1
+9/19	WR_{bb}
+9/20	\boldsymbol\pi^*_t
+9/21	C_4
+9/22	\sum\pi_i=1
+9/23	[0,1]^4
+9/24	WR_{bb}=(w_{dia}\cdot250)/(3,15\cdot\dots
+9/25	\mathbf M_t
+9/26	\sigma_t=\sqrt2\,\Phi^{-1}\left(\frac{G_t+1}{2}\right)
+9/27	z_1=\max(730(1-\alpha_f)+1095\alpha_f,\ 493+0,50\,c_{med})
+9/28	\chi_k
+9/29	G_t\le0,96\,G^*_t=0,96(1-580/y_t)
+9/30	G
+9/31	c_{med,t}=\bar c_t\exp(-\sigma_t^2/2)
+9/32	k
+9/33	\boldsymbol\pi_{t+1}=\boldsymbol\pi_t\mathbf M_t
+9/34	\alpha_f=\mathrm{clip}_{[0,1]}\left(\frac{\ln y_{front}-\ln3500}{\ln75000-\ln3500}\right)
+9/35	\pi^*_{1,t}=\Phi\left(\frac{\ln z_1-\mu_{\ln}}{\sigma}\right)
+9/36	\pi^*_{3,t}=\Phi(\cdot)_{z_3}-\Phi(\cdot)_{z_2}
+9/37	\pi^*_{4,t}=1-\Phi(\cdot)_{z_3}
+9/38	\pi^*_{2,t}=\Phi(\cdot)_{z_2}-\pi^*_{1,t}
+9/39	z_3=\max(1,75\,z_2,\ 2,80\,c_{med})
+9/40	L_{adm}
+9/41	z_2=\max(1,40\,z_1,\ \min(\max(2190(1-\alpha_f)+3030\alpha_f,\ 1,10\,c_{med}),\ \max(1,90\,c_{med},\ 1,10\,c_{med})))
+9/42	y
+9/43	\lambda_{mob}=0,08+0,10\,(Urb_t\cdot Lit_t)
+9/44	M_{k,k+1}=\min\left(0,35,\ \omega_{churn}+\frac{\lambda_{mob}\max(0,F_{k,t}-F^*_{k,t})}{\max(\pi_{k,t},10^{-4})}\right),\ M_{k+1,k}=\min\left(0,35,\ \omega_{churn}+\frac{\lambda_{mob}\max(0,F^*_{k,t}-F_{k,t})}{\max(\pi_{k+1,t},10^{-4})}\right)
+9/45	\omega_{churn}=0,015
+9/46	\lambda_{mob}=0,15
+9/47	F_{k,t}=\sum_{j\le k}\pi_{j,t}
+9/48	m
+9/49	WR_{bb}<0,85
+9/50	IER>0,88
+9/51	V_{i,m}
+9/52	O_{pol}
+9/53	FIG O modelo híbrido preserva pirâmides sociais realistas de 1771 a 2025 sem quebrar as 4 classes
+9/54	O_{pol}<0,35
+9/55	S_{i,m}>\dots
+9/56	I_{cad}
+9/57	D_{i,m}
+9/58	S_{i,m}
+9/59	\sum_mS_{i,m}=\dots
+9/60	L_{adm,t}=0,40\,C_{est,t}+0,35\,K_{cad,t}+0,25\,Lit_t
+9/61	State_{i,m}
+9/62	Prox_{ij}
+9/63	D_{i,m,t}=\sum_{j\ne i}w_{ij}Prox_{ij}S_{j,m,t}\left(1+\frac{\kappa_{heur}\mathbb I(Rev_{j,t})}{0,25+O_{pol,i,t}}\right)+\lambda_{vert}HegInfl_{h\to i,t}S_{h,m,t}
+9/64	G^*
+9/65	Press_i
+9/66	\Delta\tilde S_{i,m,t}=(\alpha_VV_{i,m,t}+\alpha_DD_{i,m,t}(0,35+0,65\,V_{i,m,t})-\delta_{rep}Rep_{i,m,t})\,Press_{i,t}-\gamma_{dec}(1-V_{i,m,t})S_{i,m,t}
+9/67	w_{ij}
+9/68	\mathbb I(Rev_{j,t})=1
+9/69	\alpha_V=0,06
+9/70	\delta_{rep}=0,08
+9/71	\mathbf S_i
+9/72	j
+9/73	R^{efetiva}_{k,t}=\tau_{k,t}\cdot Base_{k,t}\cdot(1-\chi^{max}_k(1-L_{adm,t})^{\gamma_k})\cdot\mathbb I(U_{k,t}\ge1)
+9/74	\kappa_{heur}=1,8
+9/75	\gamma_{dec}=0,04
+9/76	\lambda_{vert}=0,25
+9/77	\alpha_D=0,09
+9/78	Lit\ge30\%
+9/79	C_3+C_4>\dots
+9/80	L_{ind}+L_{artes}>\dots
+9/81	K_{cad,t+1}=\mathrm{clip}_{[0,1]}(K_{cad,t}+\eta_{cad}I_{cad,t}C_{est,t}(0,5+0,5\,Lit_t)-\delta_{cad}K_{cad,t})
+9/82	L_{ind}>\dots
+9/83	Press>\dots
+9/84	Lit>\dots
+9/85	L_{ind}\ge15\%
+9/86	Rep>\dots
+9/87	\Psi>\dots
+9/88	B_{fin}
+9/89	\tau_{k,t}
+9/90	\kappa_{heur}
+9/91	\pi_1
+9/92	C_{est}>\dots
+9/93	y>\dots
+9/94	Prox_{ij}\ge0,50
+9/95	y>\dots
+9/96	\chi^{max}_k
+9/97	V_{Neolib}
+9/98	B_{fin}>\dots
+9/99	y<\dots
+9/100	Rep_{i,m}
+9/101	\Psi_i\ge0,50
+9/102	S_{Keynes/SocDem}
+9/103	i
+9/104	W_{era}
+9/105	HegInfl
+9/106	m_{pop}
+9/107	P_{mil}
+9/108	g_{mil}
+9/109	N_{war}
+9/110	\Lambda(d)
+9/111	N_{war}\ge20
+9/112	P=\Lambda(d)\,Q_{of}\,E^{0,65}(G_{mil})^{0,35}(1-\dots
+9/113	\nu_{terr}
+9/114	FIG A guerra total absorveu até 76% da renda nacional e destrói 30% do PIB no território conflagrado
+9/115	P=\dots
+9/116	y>\dots
+9/117	\gamma_k\in[0,8;\,2,0]
+9/118	\Lambda(d)=\frac{1}{1+\phi_d(d/d_0)(1-0,5\,InfraNaval)},\quad\Delta WW_{mês}=0,012\frac{Baixas_{mês}}{0,002\,Pop}+0,015\max\left(0,\frac{C_{pré}-C_t}{C_{pré}}\right)+0,004\,(M\dots
+9/119	m^{max}_{pop}
+9/120	\delta^{guerra}_K=+3\%
+9/121	\eta_{cad}=2,5
+9/122	\delta_{cad}=0,005
+9/123	T_{mil}^{1,4}
+9/124	WS\ge70
+9/125	P=\Lambda(d)\,T_{mil}\,E^{0,35}(K_{ind}G_{mil})^{0,65}(1-\dots
+9/126	\nu_{terr}<0,30
+9/127	WS\in[-100,+100]
+9/128	WW\ge0,80
+9/129	WW
+9/130	p<0,570
+9/131	p<0,001
+9/132	\nu_{terr}\ge0,75
+9/133	C_3
+9/134	L_{agr}>45\%
+9/135	p<0,026
+9/136	\mathbf T_L
+9/137	+8\%
+9/138	h_{nat},h_{reg},h_{coup},h_{rev},h_{ass},h_{for}
+9/139	FIG Dois terços das quedas de autocratas vêm de golpes internos, enquanto a primogenitura dobra o reinado
+9/140	Ideo_L
+9/141	K_{cad}>\dots
+9/142	\Delta g_{PTF}=0,008\,T_{edu}(1-0,7\,LibComp)
+9/143	Heir_L
+9/144	\tau_L
+9/145	d
+9/146	T_{west}
+9/147	T_{mil}
+9/148	T_{pers}
+9/149	Age_L,H_L
+9/150	T_{reb}
+9/151	E
+9/152	h_{nat}(Age_L,Era)=\frac1{12}\alpha_{era}\exp(\beta_{era}(Age_L-20))\cdot(1,5-0,5\,H_L)
+9/153	T_{edu}
+9/154	X_{eff}
+9/155	K_{merc}
+9/156	G_{guild}
+9/157	w_t
+9/158	(\alpha_{1950+},\beta_{1950+})=(0,0009;\,0,078)
+9/159	(\alpha_{1771},\beta_{1771})=(0,0035;\,0,065)
+9/160	\theta_{ind}
+9/161	Merc
+9/162	A
+9/163	X
+9/164	\Phi_{cred}<0,50
+9/165	X_{dom}
+9/166	Y_{agr}
+9/167	g_{A,man,t}=g^{base}_A(1-0,65\,G_{guild,t}),\quad\Delta H_{art,t}=0,012\,G_{guild,t}(1-0,5\,G_{guild,t})-\delta_HH_{art,t}
+9/168	Comp_{priv}
+9/169	\Phi_{cred,t+1}=\Phi_{cred,t}+0,035\,(ConfLeg_t\cdot LibComp_t\cdot B_{fin,t}-\Phi_{cred,t})-0,45\,\mathbb I(Default_t)
+9/170	g_{L,malth,t}=\beta_M\ln(w_t/w_s)-\mu_{choque,t},\quad\beta_M=0,015/\text{ano (meia-vida}\approx132\text{ anos)}
+9/171	Coal_i
+9/172	\Phi_{cred}<0,40
+9/173	Comp_{priv}>0,60
+9/174	WR_{bb}<1,0
+9/175	Y_{agr,t}=A_{agr,t}(X_{eff,t})^{\alpha}(L_{agr,t})^{1-\alpha},\ \alpha=0,35
+9/176	r_{sov,t}=0,030+0,075(1-\Phi_{cred,t})+0,040\max(0,d_t-0,80)(1-0,7\,\Phi_{cred,t})
+9/177	C_2/C_3
+9/178	F_{lab}
+9/179	H_{art}
+9/180	C_{est}
+9/181	T_{edu}\in[-1,+1]
+9/182	FIG Armadilha malthusiana e decolagem industrial
+9/183	P_E
+9/184	U_{know}
+9/185	IRR_{mec}
+9/186	IRR_{mec,t}=0,06\,\Omega^{0,75}_{wE,t}\left(0,4+0,6\frac{w_t}{r_{K,t}}\right)(1-0,45\,G_{guild,t})(0,5+0,5\,ProtProp_t)+0,08\,D^{ext}_{tech,t}
+9/187	Lit
+9/188	Y_t=(1-\theta_{ind,t})Y_{agr,t}+\theta_{ind,t}Y_{mod,t},\quad X_{eff,t}=X_{dom}(1+GA_t)
+9/189	GA_i
+9/190	\Phi_{cred}
+9/191	r_{hurdle,t}=r_{sov,t}+0,10
+9/192	D^{ext}_{tech,t}
+9/193	\Omega_{wE}
+9/194	\theta_{ind}\ge0,22
+9/195	U_{know}\ge0,55
+9/196	G_{guild}>0,60
+9/197	\psi_{ind}=0,05
+9/198	\Delta\theta_{ind,t}=\mathrm{clip}_{[-0,005;\,0,025]}(\psi_{ind}\max(0,IRR_{mec,t}-r_{hurdle,t})\,U^{0,6}_{know,t}(1+0,35\,GA_t)(1-\theta_{ind,t}))
+9/199	Coal_i\ge0,50
+9/200	P_{const}
+9/201	\Delta\theta_{ind}>+1,2
+9/202	IRR_{mec}<r_{hurdle}
+9/203	IRR_{mec}>r_{hurdle}
+9/204	P(CriseSuc)=\mathrm{clip}_{[0,1]}(0,04+0,45\,\mathbb I(Heir=0)+0,22\,\mathbb I(Regra=Eletiva)+0,18\,\mathbb I(Heir=1)+0,15\,(Olig-0,5)_+)
+9/205	\Omega_{wE}<1,2
+9/206	Wave_{rev}
+9/207	ProtProp_t
+9/208	\theta_{ind}<0,10
+9/209	C_1/C_2
+9/210	Dyn_{stab}
+9/211	Priv_{est}
+9/212	L_{ind}\ge12\%
+9/213	T_{edu}>0,30
+9/214	P_{const}\ge0,50
+9/215	L_{ind}
+9/216	Priv_{est}>0,55
+9/217	Wave_{rev}>0,50
+9/218	\Psi>0,72
+9/219	Indep_c
+9/220	IER\to90\%
+9/221	P_{abol}
+9/222	NetEmp_m
+9/223	F_{lab}>\dots
+9/224	d_t
+9/225	s_{forced}>0,12
+9/226	s_{forced}
+9/227	Mort_{set}
+9/228	Wave_{rev}>0,40
+9/229	Indep_c\ge0,70
+9/230	\Delta Indep_{c,t}=0,06\max(0,\Delta\tau_{m\to c,t})(1-RepImp_c)+0,08\,ChoqueMet_{m,t}+0,05\,S_{c,Nac}+0,04\frac{Y_c}{Y_m}+0,05\,ContagioIndep\dots
+9/231	\Psi>0,45
+9/232	Indep_c\ge0,35
+9/233	RepImp_c\uparrow
+9/234	RepImp_c<0,30
+9/235	\Phi_{cred}\ge0,65
+9/236	\nu_{terr}=0,85
+9/237	\Delta Indep_c
+9/238	Coal_i\ge0,75
+9/239	WR_{bb}\ge3,0
+9/240	s_{forced}\in[0,35;\,0,75]
+9/241	NetEmp_{m,t}=\sum_{c\in Col(m)}(Trib_{c\to m,t}+\tau_{alf,m}Com_{m,c,t}-Def_{m\to c,t}-Adm_{m\to c,t})
+9/242	G_{guild}\le0,30
+9/243	U_{know}\ge0,50
+9/244	s_{forced}\ge0,50
+9/245	Bloc_i
+9/246	NetEmp_m
+9/247	T_{CW}
+9/248	\Delta g^{MP}_{Y,i}=0,25\,Aid_{MP,i}+0,018\,CompEstab_i\cdot\mathbb I(Aid_{MP,i}>0)
+9/249	\Phi_{cred}\le0,35
+9/250	CompEstab_i\in[0,1]
+9/251	Proxy_{p\to r}
+9/252	Aid_{MP,i}
+9/253	C_{est,r}<0,50
+9/254	g_{Y,i}
+9/255	ArmRace_p
+9/256	T_{CW}\ge0,85
+9/257	p
+9/258	ArmRace_p>14\%
+9/259	Q_{IMF,i}
+9/260	P(Proxy_{r,t})=P^{civil}_{base}(r)\cdot(1+1,4\,T_{CW,t}FracEtn_r+0,8\,\mathbb I(IdeoShift_r))
+9/261	T_{CW}<0,25
+9/262	s_{settler}
+9/263	Norm_{dec}
+9/264	RiscoCivil_i=RiscoBase_i(1+0,28\,Part_{etn,i}),\ IntensidadeCivil_i=IntBase(1+0,50\,Part_{etn,i}),\ DuracaoCivil_i=\dots
+9/265	R_{fx}
+9/266	EcoMod_i
+9/267	WW>0,55
+9/268	Part_{etn}>0,45
+9/269	ExpDisc_i
+9/270	V_{Pop}
+9/271	Broad_i
+9/272	g_y<0,5\%
+9/273	Part_{etn}
+9/274	P(Decol_{c,t})=\sigma\left(-3,2+2,5\,Norm_{dec,t}+2,2\,S_{c,Nac}+1,8\,DesgasteMet_{m,t}-1,5\frac{NetEmp_{m,c}}{PIB_m}\right)
+9/275	C_{est}<0,20
+9/276	Trans_c
+9/277	P(GuerraIndep_c\mid Decol)=\mathrm{clip}_{[0,05;\,0,92]}(0,10+3,5\,s_{settler,c}+0,35(1-Pol_m)+0,25\,T_{CW,t}\mathbb I(S_{c,Com}>0,12))
+9/278	\sigma_{KL}
+9/279	Conc_{prim}
+9/280	\Delta g^{ind}_{PTF,i}=0,012\,ExpDisc_i\cdot\frac{ExpManuf_i}{PIB_i}-0,008\max(0,Tarifa_i-0,25)(1-ExpDisc_i)
+9/281	Overval_i>25\%
+9/282	Y_{plan,t}=A_t\left[\alpha_KK_t^{\frac{\sigma-1}\sigma}+(1-\alpha_K)L_{ind,t}^{\frac{\sigma-1}\sigma}\right]^{\frac\sigma{\sigma-1}},\ \sigma=0,35
+9/283	K/Y>2,2\times
+9/284	\sigma_{KL}=0,35
+9/285	I/Y
+9/286	K/Y
+9/287	RigSal_i
+9/288	N_{war}\ge10
+9/289	L_{agr}>25\%
+9/290	g_{PTF}\le0
+9/291	y_i/y_{front}>0,75
+9/292	f_{BC},f_{IR},f_{IVA}
+9/293	FR\in[0,55;\,0,75]
+9/294	\bar y_{glob}
+9/295	N_{war}\ge100
+9/296	s_{settler}\in[0,05;\,0,15]
+9/297	FR
+9/298	[L_{m,\tau},U_{m,\tau}]
+9/299	f_{col}
+9/300	T_{CW}=0,62
+9/301	N_{war}\approx10
+9/302	Div_{reg}
+9/303	Lit>70\%
+9/304	Pass(\tau)=\frac1{N_{runs}}\sum_{r=1}^{N_{runs}}\mathbb I\left(\sum_{m=1}^M\mathbb I(X^{(r)}_{m,\tau}\notin[L_{m,\tau},U_{m,\tau}])\le2\right)\ge0,80
+9/305	f_{dem}
+9/306	\tau\in\{1800,1820,\dots,2025\}
+9/307	ExpDisc\uparrow
+9/308	\theta_{ind}>0,25
+9/309	s_{forced}>\dots
+9/310	Div_{reg}<5,0
+9/311	Pass(\tau)
+9/312	G_{guild}>\dots
+9/313	K_{cad}\ge0,65
+9/314	FIG Três curvas-âncora empíricas definem a validação sem roteiro de 1771 ao presente
+9/315	G_{guild}>0,50
+9/316	R_{fx}>\dots
+9/317	D^{ext}_{tech}
+9/318	C_{est}>0,45,\ Lit>\dots
+9/319	\psi_{ind}
+9/320	L_{adm}<0,40
+9/321	Lit<30\%
+9/322	U_{know}>\dots
+9/323	Coal\ge0,75
+9/324	K_{open}
+9/325	B_{fin}\ge0,45
+9/326	y_{2021}
+9/327	K_{open}>\dots
+9/328	M_{aut}>\dots
+9/329	\Theta_{mon}>\dots
+9/330	GA
+9/331	Mort_{set}\in[12,250]
+9/332	RepImp_c
+9/333	R_{fx}>\dots
+9/334	\theta_{ind}\in[0,01;\,0,06]
+9/335	(z_1,z_2,z_3)
+9/336	Coal
+9/337	\Omega_{wE}=\dots
+9/338	T_L
+9/339	G\le0,96\,G^*
+9/340	Merc>\dots
+9/341	ExpDisc
+9/342	s_{settler}\ge0,05
+9/343	Part_{etn}\in[0,15;\,0,65]
+9/344	E_{fix}
+9/345	\boldsymbol\pi_0
+9/346	H_L
+9/347	Aid_{MP}
+9/348	W_{era}=PROF
+9/349	y_{front}=18.600
+9/350	\rho_{legal},\rho_{mkt}
+9/351	Q_{IMF}
+9/352	M_{reg}=BW
+9/353	Indep_c\in[0,35;\,0,70]
+9/354	W_{era}=NUC
+9/355	FIG Bretton Woods eliminou crises bancárias, mas dobrou crises cambiais frente ao padrão-ouro
+9/356	EMP
+9/357	\Theta_{mon}
+9/358	M_{reg}
+9/359	\mathbf M_0
+9/360	i^{dom}_t
+9/361	EMP_t
+9/362	FR\in[0,45;\,0,80]
+9/363	EMP_t=0,45\max(0,Overval_t)+0,35\max\left(0,\frac{R_{min}-R_{fx,t}}{R_{min}}\right)+0,20\max(0,Def_{fisc,t}-0,05)\cdot(1+K_{open,t})
+9/364	i_t=\beta_{tri}(i^*_t+\sigma_{risco,t})+(1-\beta_{tri})i^{dom}_t-\phi_{FR}FR_t,\quad\beta_{tri}=\mathrm{clip}_{[0,1]}(E_{fix,t}\cdot K_{open,t})
+9/365	\phi_{FR}=0,035
+9/366	r
+9/367	i^*_t
+9/368	\rho_\pi
+9/369	\rho_\pi=0,80
+9/370	E_{fix,t}\in\{0;\,0,5;\,1\}
+9/371	\rho_{legal}
+9/372	M_0<\dots
+9/373	\rho_\pi=0,15
+9/374	EMP_t>\dots
+9/375	M_{aut}
+9/376	K_{open}<\dots
+9/377	FR\in\dots
+9/378	R_{fx}<\dots
+9/379	M_{aut}\in\dots
+9/380	K_{open}\in\dots
+9/381	M_{aut}=\dots
+9/382	U_k
+9/383	s_{bb}\approx\dots
+9/384	R_{fx}>35\%
+9/385	i_t
+9/386	R_{fx}<\dots
+9/387	\Delta K_{open}>+0,30
+9/388	1-K_{open}
+9/389	G^*(\mu)=(1-\varepsilon)(1-s_{phys}/\mu)
+9/390	\rho_\pi=0,45
+9/391	\Theta_{mon}<\dots

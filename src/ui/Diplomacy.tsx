@@ -1,15 +1,33 @@
 import type { CommandBody } from '../engine/commands.ts';
+import { canColonial } from '../engine/systems/colonies.ts';
+import { canUnequal } from '../engine/systems/hegemony.ts';
 import { accepts, canDip, hostilityOf, ideoDistance, isRival, pactOf, sanctionOf, threat, type DipAction } from '../engine/systems/diplomacy.ts';
 import { enemies } from '../engine/systems/geo.ts';
 import { gravity } from '../engine/systems/trade.ts';
 import { canWar, odds, truceOf } from '../engine/systems/war.ts';
 import type { Country } from '../engine/types.ts';
+import type { Unlock } from '../engine/unlock.ts';
 import type { PlayerView } from './Indicator.tsx';
-import { DECLARE, DIP, fmt, n2, tickDate } from './text.ts';
+import { COLONIAL, DECLARE, DIP, fmt, n2, tickDate } from './text.ts';
+
+/** Uma ordem sobre outro país: rótulo, botão, efeito e o que falta para valer. */
+export function Action({ label, button, effect, lock, when, onClick }: { label: string; button: string; effect: string; lock: Unlock; when: number | undefined; onClick: () => void }) {
+  return (
+    <li>
+      <div className="lever decree">
+        <span>{label}</span>
+        <button disabled={when === undefined && !lock.ok} onClick={onClick}>{when !== undefined ? 'Cancelar' : button}</button>
+      </div>
+      {when !== undefined && <p className="due">Na fila: vale em {tickDate(when)}.</p>}
+      <p className="muted">{effect}</p>
+      {!lock.ok && <p className="muted">Travada: exige {lock.falta.join(' e ')}.</p>}
+    </li>
+  );
+}
 
 /** O que o jogador pode fazer com outro soberano, com a trava de cada ação e se o outro aceitaria o pacto. */
 export function Diplomacy({ view, other, onOrder }: { view: PlayerView; other: Country; onOrder: (body: CommandBody) => void }) {
-  const { seed, world, clock, c, data } = view, s = { seed, tickIndex: clock.tickIndex, world }, a = c.id, b = other.id;
+  const { seed, world, clock, c, data } = view, s = { seed, tickIndex: clock.tickIndex, year: clock.year, world }, a = c.id, b = other.id;
   const g = gravity(s), i = g.idx[a], j = g.idx[b];
   const actions: DipAction[] = [
     pactOf(world, a, b, 'ally') ? 'breakAlly' : 'ally',
@@ -18,6 +36,7 @@ export function Diplomacy({ view, other, onOrder }: { view: PlayerView; other: C
     sanctionOf(world, a, b) ? 'liftSanction' : 'sanction',
     'covert',
   ];
+  const backward = other.era === 0 && (other.archetype === 'agrario' || other.archetype === 'continental'); // o resto da regra está em canWar
   const war = enemies(world, a, b), truce = truceOf(world, a, b);
   const state = [
     war && 'em guerra com você',
@@ -60,22 +79,16 @@ export function Diplomacy({ view, other, onOrder }: { view: PlayerView; other: C
         ))}
       </dl>
       <ul className="orders">
-        {!war && (['conquest', ...(other.econ.closedPorts ? ['openPorts' as const] : [])] as const).map((warKind) => {
-          const lock = canWar(s, c, other, warKind), when = data.queue.find((q) => q.kind === 'war' && q.action === 'declare' && q.target === b && q.warKind === warKind)?.tickIndex;
-          return (
-            <li key={warKind}>
-              <div className="lever decree">
-                <span>{DECLARE[warKind].label}</span>
-                <button disabled={when === undefined && !lock.ok} onClick={() => onOrder({ kind: 'war', action: 'declare', target: b, warKind })}>
-                  {when !== undefined ? 'Cancelar' : 'Declarar'}
-                </button>
-              </div>
-              {when !== undefined && <p className="due">Na fila: vale em {tickDate(when)}.</p>}
-              <p className="muted">{DECLARE[warKind].effect}</p>
-              {!lock.ok && <p className="muted">Travada: exige {lock.falta.join(' e ')}.</p>}
-            </li>
-          );
+        {!war && (['conquest', ...(other.econ.closedPorts ? ['openPorts' as const] : []), ...(backward ? ['colonial' as const] : [])] as const).map((warKind) => {
+          const when = data.queue.find((q) => q.kind === 'war' && q.action === 'declare' && q.target === b && q.warKind === warKind)?.tickIndex;
+          return <Action key={warKind} {...DECLARE[warKind]} button="Declarar" lock={canWar(s, c, other, warKind)} when={when} onClick={() => onOrder({ kind: 'war', action: 'declare', target: b, warKind })} />;
         })}
+        {!war && backward && (
+          <Action {...COLONIAL.protectorate} lock={canColonial(s, c, 'protectorate', other)} when={data.queue.find((q) => q.kind === 'colonial' && q.action === 'protectorate' && q.target === b)?.tickIndex} onClick={() => onOrder({ kind: 'colonial', action: 'protectorate', target: b })} />
+        )}
+        {world.hegemony.id === a && (
+          <Action label="Tratado desigual" button="Impor" effect="Os seus produtos entram lá sem tarifa, e o comércio entre os dois cresce. Sobe a hostilidade dele e desgasta o seu poder (+0,10)." lock={canUnequal(s, c, other)} when={data.queue.find((q) => q.kind === 'hegemony' && q.target === b)?.tickIndex} onClick={() => onOrder({ kind: 'hegemony', action: 'unequalTreaty', target: b })} />
+        )}
         {actions.map((action) => {
           const lock = canDip(s, c, other, action), when = data.queue.find((q) => q.kind === 'diplomacy' && q.action === action && q.target === b)?.tickIndex;
           const will = lock.ok && (action === 'ally' || action === 'fta') ? accepts(s, other, c, action, undefined, g) : null;

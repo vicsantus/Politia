@@ -53,7 +53,7 @@ const POL_KEYS = ['psi', ...GROUPS] as const;
  * A faixa sempre contém o valor real.
  */
 export function seenPol(seed: number, year: number, c: Country, k: 'psi' | GroupId): { value: number; lo: number; hi: number } {
-  const real = k === 'psi' ? c.pol!.psi.v : c.pol!.groups[k].loy;
+  const real = (k === 'psi' ? c.pol?.psi.v : c.pol?.groups[k].loy) ?? 0; // dependências não têm política própria
   if (!censored(c)) return { value: real, lo: real, hi: real };
   const clip = (v: number) => Math.min(1, Math.max(0, v));
   const e = (0.3 * (cens(c) - CENS_BLIND)) / (1 - CENS_BLIND), h = bias(seed, year, c.id, 100 + POL_KEYS.indexOf(k)); // longe das posições de REAL

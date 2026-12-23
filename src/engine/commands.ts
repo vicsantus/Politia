@@ -1,4 +1,5 @@
 import { RIVAL } from './content/levers.ts';
+import type { ColonialAction } from './systems/colonies.ts';
 import type { DipAction } from './systems/diplomacy.ts';
 import type { DecreeId, IdeologyId, LeverId, PeaceDemand, Policy, WarFinance } from './types.ts';
 
@@ -10,9 +11,11 @@ export type CommandBody =
   | { kind: 'buySkill'; id: string }
   | { kind: 'banIdeology'; id: IdeologyId } // proscreve ou legaliza
   | { kind: 'diplomacy'; action: DipAction; target: number }
-  | { kind: 'war'; action: 'declare'; target: number; warKind: 'conquest' | 'openPorts' }
+  | { kind: 'war'; action: 'declare'; target: number; warKind: 'conquest' | 'openPorts' | 'colonial' }
   | { kind: 'war'; action: 'peace'; warId: number; demand: PeaceDemand }
   | { kind: 'war'; action: 'finance'; mode: WarFinance }
+  | { kind: 'colonial'; action: ColonialAction; target: number; value?: number } // `value` só no tributo; na própria colônia, o alvo é ela
+  | { kind: 'hegemony'; action: 'unequalTreaty' | 'retrench'; target: number }
   | { kind: 'crisisChoice'; option: number }
   | { kind: 'chooseCountry'; countryId: number }; // só com `handover` aberto
 export type Command = CommandBody & { tickIndex: number };
@@ -25,19 +28,22 @@ export function enqueue(queue: Command[], cmd: Command) {
 }
 
 /** Imposto, gasto e subsídio do pão só mudam no trimestre, junto com a arrecadação: não dá para oscilar entre dois pagamentos. */
-const quarterly = (b: CommandBody) => b.kind === 'setLever' || (b.kind === 'decree' && b.id === 'breadSubsidy');
+const quarterly = (b: CommandBody) => b.kind === 'setLever' || (b.kind === 'decree' && b.id === 'breadSubsidy') || (b.kind === 'colonial' && b.action === 'setTax');
 /** De quem trata a ordem de guerra: outra ordem do mesmo tipo sobre o mesmo alvo a substitui. */
 const target = (b: CommandBody & { kind: 'war' }) => (b.action === 'declare' ? b.target : b.action === 'peace' ? b.warId : 0);
 const sameOrder = (a: CommandBody, b: CommandBody) =>
   (a.kind === 'setLever' && b.kind === 'setLever' && a.lever === b.lever) ||
   (a.kind === 'diplomacy' && b.kind === 'diplomacy' && a.action === b.action && a.target === b.target) ||
   (a.kind === 'war' && b.kind === 'war' && a.action === b.action && target(a) === target(b)) ||
+  (a.kind === 'colonial' && b.kind === 'colonial' && a.action === b.action && a.target === b.target) ||
+  (a.kind === 'hegemony' && b.kind === 'hegemony' && a.action === b.action && a.target === b.target) ||
   (a.kind === b.kind && 'id' in a && 'id' in b && a.id === b.id);
 
 const negotiates = (b: CommandBody) => b.kind === 'decree' && !!b.negotiate;
-/** Repetir cancela; mudar os termos (negociar o veto, pedir outra paz, outro financiamento) troca. */
+/** Repetir cancela; mudar os termos (negociar o veto, pedir outra paz, outro financiamento, outro tributo) troca. */
 const repeats = (a: CommandBody, b: CommandBody) => {
   if (negotiates(a) !== negotiates(b)) return false;
+  if (a.kind === 'colonial' && b.kind === 'colonial') return a.value === b.value;
   if (a.kind !== 'war' || b.kind !== 'war') return true;
   return (a.action === 'peace' && b.action === 'peace' && a.demand === b.demand) || (a.action === 'finance' && b.action === 'finance' && a.mode === b.mode) || (a.action === 'declare' && b.action === 'declare' && a.warKind === b.warKind);
 };

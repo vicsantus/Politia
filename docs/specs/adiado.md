@@ -2,6 +2,8 @@
 
 **Regra:** antes de planejar uma fase, leia este arquivo e confira no código. Nada nas tabelas abaixo está implementado, mesmo que o nome do sistema (SFC, classes, estado observado) já exista. Quem implementar um item apaga a linha.
 
+As equações de tudo o que falta já estão em LaTeX, em resumos curtos por assunto: `docs/pesquisa/equacoes/README.md`. Quem implementar um resumo troca o "NÃO implementado" do topo dele.
+
 Por que este arquivo existe: a Fase 3 foi dividida em 3a (indústria), 3b (sociedade) e 3c (SFC e padrão-ouro), e o SFC da 3c traz **só o que as eras 0 a 2 usam**. O PLANO5 falava em "doc 1 inteiro" na Fase 3. Isso mudou: o resto do doc 1 é da Fase 6.
 
 ## Doc 1 — Macroeconomia
@@ -37,7 +39,7 @@ A 4a trouxe integridade, valores por coorte, coesão, confiança, crime, censura
 
 | Item | Vai para | Situação |
 |---|---|---|
-| Hegemonia e bloco formais na difusão vertical. Hoje o hegemon é o maior PIB aberto já industrializado (`ideology.ts`, `shortcut:`) | 5c | NÃO implementado |
+| Bloco formal na difusão vertical. O hegêmona é da 5c | Fase 6 | NÃO implementado |
 | Choque da estagflação, que destrava o Neoliberalismo | Fase 6, com a inflação | NÃO implementado |
 | Custo do populismo no PIB (−10% em 15 anos) | Fase 6 | NÃO implementado |
 | Alcançar o modo `PLAN` jogando. O código e os testes existem, mas o decreto exige Era 4 e o motor para na Era 2. As 4 fases e 2 ramificações do doc 8 também faltam | Fases 6 e 8 | NÃO implementado |
@@ -59,8 +61,7 @@ A 4c trouxe ideologias, habilidades, IA ideológica e o modo `PLAN`: `docs/pesqu
 | Doutrina nuclear, dissuasão e guerras por procuração | Fase 6 | NÃO implementado |
 | Trava da guerra total na Era 3 de Perez. Hoje ela entra na Era 2 com θ ≥ 0,30 (`war.ts`, `shortcut:`) | Fase 6 | PARCIAL |
 | Inflação de quem paga a guerra com emissão. Hoje ela custa credibilidade e lealdade | Fase 6, com a inflação | PARCIAL |
-| Guerras coloniais e de independência, e coalizões ofensivas. Os tipos existem em `WarKind`, sem quem os use. A aliança é só defensiva | 5c; coalizões na Fase 6 | NÃO implementado |
-| Colônia que muda de metrópole pela paz. Hoje só muda quando a metrópole é anexada | 5c | NÃO implementado |
+| Coalizão ofensiva por escolha. A liga da 5c só se forma contra um império em conquista com mais de 35% do PIB do mundo | Fase 6, com os blocos | PARCIAL |
 
 A 5b trouxe guerra, paz, indenizações, fronteiras, secessão, anexação e a troca de país do jogador: `docs/pesquisa/equacoes/guerra-a5.md`.
 
@@ -72,10 +73,16 @@ A 5b trouxe guerra, paz, indenizações, fronteiras, secessão, anexação e a t
 
 A 5a trouxe comércio bilateral, crédito das colônias, pactos, sanções, operações secretas, propaganda, portos fechados e migração internacional: `docs/pesquisa/equacoes/geopolitica-doc4.md` e `docs/specs/ia-completa.md`.
 
-## Isenções transitórias do D1
+## Doc 6 e doc 9 B4 — Hegemonia e colônias
 
-Em 1850 e 1870, a regra é no máximo **1 indicador fora entre 9**, e não 2 entre 10 (`src/engine/d1.ts`). A 4b tirou a isenção de `democracy`.
-
-| Isenção | Por quê | Termina em |
+| Item | Vai para | Situação |
 |---|---|---|
-| `colonial` aparece sem contar | nenhum sistema cria ou perde colônias | 5c |
+| Alavancas modernas do hegêmona: petrodólar, refino de minerais, patentes, arbitragem, sanção financeira | Fase 8 | NÃO implementado |
+| Descolonização tardia (C2): partição étnica, via negociada ou guerra pela presença de colonos | Fase 6 | NÃO implementado |
+| Colônia que não é de povoamento quase não vence a guerra sozinha: sai pelo colapso da metrópole ou por concessão | quando houver armas e apoio externo (Fase 6) | PARCIAL |
+
+A 5c trouxe tributo, Domínio, colonização, protetorados, independências, as 3 rotas da abolição, a revolta escrava, o ciclo de Arrighi e a colônia jogável: `docs/pesquisa/equacoes/colonias-b4.md` e `hegemonia-doc6.md`.
+
+## Isenções do D1
+
+Nenhuma. Desde a 5c, a regra é no máximo 2 indicadores fora entre os 10, em todos os marcos (`src/engine/d1.ts`). A área colonial tem trava própria no simulador: com ela sempre fora, a regra dos 2 ainda passaria.

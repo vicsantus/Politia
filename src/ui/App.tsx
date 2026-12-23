@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { canColonial } from '../engine/systems/colonies.ts';
+import { crisisOf } from '../engine/systems/crises.ts';
 import type { GameEvent, GameState, Geometry, World } from '../engine/types.ts';
+import { playable } from '../engine/unlock.ts';
 import type { Clock, FromWorker, PlayerData, SaveMeta, SlotKey, Speed, ToWorker } from '../worker/protocol.ts';
 import { CountryCard } from './CountryCard.tsx';
 import { CrisisCard } from './CrisisCard.tsx';
-import { Diplomacy } from './Diplomacy.tsx';
+import { Action, Diplomacy } from './Diplomacy.tsx';
 import { HandoverCard } from './HandoverCard.tsx';
 import { LENSES, paint, politicalColors, type Lens } from './lenses.ts';
 import { WorldMap } from './Map.tsx';
 import { PlayerPanel, type Tab } from './PlayerPanel.tsx';
-import { ARCH, eventText, fmtDate, NEWS } from './text.ts';
+import { ARCH, COLONIAL, eventText, fmtDate, NEWS } from './text.ts';
 
 const SPEEDS: Speed[] = [1, 2, 4, 8];
 const randomSeed = () => Math.floor(Math.random() * 1e9);
-const SOVEREIGN = ['maritimo', 'continental', 'agrario', 'cidade'] as const;
+/** Por onde se começa: os soberanos, e as colônias no caminho da independência. */
+const STARTS = ['maritimo', 'continental', 'agrario', 'cidade', 'colonia'] as const;
 
 interface Loaded { seed: number; geometry: Geometry; world: World }
 
@@ -70,7 +74,7 @@ export function App() {
         const fresh = m.events.filter((e) => e.t >= seen.current && (e.c === me.current || e.other === me.current || e.first || e.kind === 'wave') && NEWS.includes(e.kind));
         if (fresh.length) setNews(fresh);
         seen.current = m.clock.tickIndex;
-        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries, global: m.global, dip: m.dip, war: m.war, provinces: m.provinces ?? d.world.provinces } });
+        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries, global: m.global, dip: m.dip, war: m.war, hegemony: m.hegemony, provinces: m.provinces ?? d.world.provinces } });
       }
       else if (m.type === 'saves') setSaves(m.saves);
       else setError(m.message);
@@ -90,7 +94,7 @@ export function App() {
 
   const inGame = playerId >= 0;
   const mineNow = inGame ? data?.world.countries[playerId] : undefined, player = mineNow?.alive ? mineNow : undefined; // anexado: só o card da escolha
-  const crisis = player?.pol?.crisis ?? null, waiting = !!crisis || !!handover;
+  const crisis = crisisOf(player), waiting = !!crisis || !!handover;
   const foreign = selected >= 0 && selected !== playerId; // tocar no mar (−1) volta ao painel do jogador
 
   // Atalhos: espaço pausa/continua; 1–4 escolhem a velocidade
@@ -212,8 +216,9 @@ export function App() {
                   )}
                 </div>
               )}
-              <p className="muted">Escolha um país soberano na lista ou tocando no mapa.</p>
-              {selected >= 0 && SOVEREIGN.includes(data.world.countries[selected].archetype as never) && (
+              <p className="muted">Escolha um país na lista ou tocando no mapa. Uma colônia começa sem governo próprio: o jogo dela é conquistar ou negociar a independência.</p>
+              {selected >= 0 && !playable(data.world.countries[selected]) && <p className="muted">{data.world.countries[selected].name} é uma fronteira sem Estado: não há quem governar.</p>}
+              {selected >= 0 && playable(data.world.countries[selected]) && (
                 <button
                   className="primary wide"
                   onClick={() => {
@@ -225,9 +230,9 @@ export function App() {
                 </button>
               )}
               <div className="country-list">
-                {SOVEREIGN.map((a) => (
+                {STARTS.map((a) => (
                   <div key={a}>
-                    <h3>{ARCH[a]}</h3>
+                    <h3>{a === 'colonia' ? 'Colônia (modo independência)' : ARCH[a]}</h3>
                     {data.world.countries
                       .filter((c) => c.archetype === a)
                       .map((c) => (
@@ -252,6 +257,13 @@ export function App() {
           )}
           {data && player && clock && foreign && player.pol && data.world.countries[selected].pol && (
             <Diplomacy view={{ seed: data.seed, world: data.world, clock, c: player, data: mine }} other={data.world.countries[selected]} onOrder={(body) => send({ type: 'command', body })} />
+          )}
+          {data && player?.pol && clock && foreign && data.world.countries[selected].archetype === 'fronteira' && (
+            <section className="card" aria-label="Colonizar">
+              <ul className="orders">
+                <Action {...COLONIAL.colonize} lock={canColonial({ seed: data.seed, tickIndex: clock.tickIndex, year: clock.year, world: data.world }, player, 'colonize', data.world.countries[selected])} when={mine.queue.find((q) => q.kind === 'colonial' && q.action === 'colonize' && q.target === selected)?.tickIndex} onClick={() => send({ type: 'command', body: { kind: 'colonial', action: 'colonize', target: selected } })} />
+              </ul>
+            </section>
           )}
           {data && foreign && <CountryCard world={data.world} id={selected} seed={data.seed} year={clock?.year ?? 1771} />}
           {player && foreign && (

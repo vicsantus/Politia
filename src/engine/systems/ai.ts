@@ -4,18 +4,21 @@ import { FISCAL_START, LEVER } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
 import { coalAccess, takeoff } from '../economy/industry.ts';
 import type { Rng } from '../rng.ts';
-import { available, isDemocracy, rateCap, SABOTAGE } from '../unlock.ts';
+import { available, coloniesOf, isDemocracy, rateCap, SABOTAGE, slavesOf } from '../unlock.ts';
 import type { Country, CrisisId, GameState, GroupId, IdeologyId, LeverId, Tax, War } from '../types.ts';
+import { canColonize, canProtect, demandProtectorate, grantDominion, pSubmit, TRIBUTE_STEP } from './colonies.ts';
 import { optionLoy, optionOk } from './crises.ts';
 import { accepts, addHostility, canDip, cinc, commonThreat, doDip, hostilityOf, ideoDistance, isRival, pactCount, pactOf, rivalCount, RUPTURE, sanctionOf, tariffSurge, threat } from './diplomacy.ts';
 import { FA_CRIT, strongest } from './groups.ts';
+import { canUnequal, imposeUnequal } from './hegemony.ts';
 import { banIdeology } from './ideology.ts';
 import { topology } from './geo.ts';
 import { isPopulist } from './leaders.ts';
 import { decree, setLever } from './policy.ts';
 import { eviMean, pConst } from './regime.ts';
 import { ruling } from './skills.ts';
-import { inAnyWar, inTrap, peaceBudget, rationed, revenueOf } from './state.ts';
+import { inAnyWar, inTrap, inWar, peaceBudget, rationed, revenueOf } from './state.ts';
+import { colonizeFrontier } from './territory.ts';
 import { gravity, type Gravity } from './trade.ts';
 import { canWar, odds, setFinance, startWar } from './war.ts';
 
@@ -61,15 +64,16 @@ export function armsRace(s: GameState, c: Country, power = cinc(s.world)): numbe
 }
 
 /** Quem faz da guerra um negócio: quer tudo o que a vitória permite. Os outros se contentam com a fronteira. */
-export const ambitious = (c: Country) => HAWKS.includes(ruling(c)) || c.pol!.leader.tMil > 0.6;
+export const ambitious = (c: Country) => HAWKS.includes(ruling(c)) || (c.pol?.leader.tMil ?? 0) > 0.6;
 
 /** Regra 17 em guerra, na declaração e a cada trimestre: como pagar, e a conscrição de quem está perdendo. */
 export function warCabinet(s: GameState, c: Country) {
+  if (!c.pol) return; // a colônia em revolta só tem títulos
   // O juro sobre a receita aperta muito antes de a dívida chegar a 90% do PIB: um Estado agrário arrecada 8%.
   // Receita de paz: com o imposto de guerra na conta, ele mesmo aliviaria o aperto, e o governo trocaria de financiamento todo mês
   const broke = rationed(s, c) || c.debtPct > 130, heavy = c.debtPct >= 90 || c.fiscal.spending.debt >= 0.1 * peaceBudget(c).T;
   // O imposto custa a lealdade dos comerciantes: quem já o cobra só desiste bem abaixo do limite de entrada
-  setFinance(c, broke ? 'fiat' : heavy && c.pol!.groups.GC.loy >= (c.mil.finance === 'tax' ? 0.3 : 0.4) ? 'tax' : 'bonds');
+  setFinance(c, broke ? 'fiat' : heavy && c.pol.groups.GC.loy >= (c.mil.finance === 'tax' ? 0.3 : 0.4) ? 'tax' : 'bonds');
   if (c.mil.ws !== null && c.mil.ws < 0) decree(s, c, 'conscription');
 }
 
@@ -80,7 +84,7 @@ export function honorsAlliance(s: GameState, c: Country, war: War, r: Rng): bool
   return r.next() < Math.min(0.95, Math.max(0.15, 0.72 + 0.12 * +kin + 0.1 * +scared - 0.25 * +spent));
 }
 
-/** Regras 1–6 e 8–18, em janeiro, depois da economia. */
+/** Regras 1–6 e 8–18, em janeiro, depois da economia. As 19 a 21 estão em empireYear. */
 export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), power = cinc(s.world)) {
   const rates = c.policy.rates, T = c.policy.target, g = c.pol!.groups;
   const m = signals(c);
@@ -235,9 +239,9 @@ function abroadYear(s: GameState, c: Country, r: Rng, flows: Gravity, power: Map
     if (x && x.reason !== 'tariff' && s.tickIndex - x.since >= 96 && (!isRival(w, me, o.id) || r.next() < 0.15)) act(o, 'liftSanction');
   }
   // 18. Guerra: só com a casa em ordem e vantagem clara. O sorteio vem antes da procura, que é cara. Democracias não se atacam
-  if (inAnyWar(c) || svc >= 0.12 || rationed(s, c) || c.mil.ww >= 0.25 || c.pol!.psi.v >= 0.62 || w.war.active.length >= MAX_WARS) return;
+  if (inAnyWar(c) || svc >= 0.12 || rationed(s, c) || c.mil.ww >= 0.25 || c.pol!.psi.v >= 0.62 || w.war.active.filter((x) => x.kind === 'conquest' || x.kind === 'openPorts').length >= MAX_WARS) return;
   const L = c.pol!.leader, now = ruling(c), dem = isDemocracy(c), u = r.next();
-  // Quem vive de fábrica e crédito perde mais com a guerra na porta de casa, e procura terra além-mar (Fase 5c)
+  // Quem vive de fábrica e crédito perde mais com a guerra na porta de casa, e procura terra além-mar (regra 20)
   const mood = P_WAR * (c.era >= 2 ? 0.4 : 1) * (L.tMil > 0.5 ? 1.25 : 1) * (L.tWest > 0.5 && !dem ? 0.7 : 1) * (HAWKS.includes(now) ? 1.35 : OPEN.includes(now) ? 0.65 : 1);
   if (u >= 1.6 * mood) return;
   const plans = others.flatMap((o) => {
@@ -251,6 +255,62 @@ function abroadYear(s: GameState, c: Country, r: Rng, flows: Gravity, power: Map
   startWar(s, me, best.o.id, best.kind, r);
 }
 
+/** Regra 19 (design): tributo que a IA cobra no máximo, em % do PIB da colônia. */
+const AI_TRIBUTE = 2;
+/** Regra 20: chance anual de colonizar uma fronteira (os demais; marítimos e industriais), de exigir um protetorado e de ir à guerra por ele (Eras 0 e 1; Era 2), vantagem mínima e guerras coloniais no mundo que fazem esperar (design; calibram a área colonial do D1). */
+const P_COLONIZE = [0.15, 0.25], P_DEMAND = [0.03, 0.05], P_COLONIAL = [0.015, 0.04], COLONIAL_EDGE = 2, MAX_COLONIAL = 3;
+/** Regra 21: chance anual de um tratado desigual. */
+const P_UNEQUAL = 0.1;
+
+/** Regras 19 a 21, em janeiro, na fase 5 do tick: é a única hora em que um país pode virar dependência ou deixar de ser. */
+export function empireYear(s: GameState, c: Country, r: Rng, power: Map<number, number>, flows: Gravity) {
+  const w = s.world, mine = coloniesOf(w, c.id).filter((o) => !inWar(o)), { T, G } = peaceBudget(c), deficit = G - T, svc = signals(c).fiscalStress / 100;
+  const open = OPEN.includes(ruling(c));
+  // 19. Tributo: sobe no aperto, na colônia mais calma, e cede onde a revolta está perto
+  if (svc > 0.35 || deficit > 1.5) {
+    const calm = mine.filter((o) => o.col!.indep < 0.55 && o.col!.taxRate + TRIBUTE_STEP <= AI_TRIBUTE && !(open && o.colonyType === 'povoamento' && o.col!.indep >= 0.45));
+    if (calm.length) calm.reduce((a, b) => (b.col!.indep < a.col!.indep ? b : a)).col!.taxRate += TRIBUTE_STEP;
+  } else if (svc < 0.15) for (const o of mine) if (o.col!.indep >= 0.55 && o.col!.taxRate > 0) o.col!.taxRate = Math.max(0, o.col!.taxRate - TRIBUTE_STEP);
+  const generous = open || isDemocracy(c) ? 0.3 : svc > 0.3 || inWar(c) ? 0.2 : 0;
+  for (const o of mine) if (generous && o.colonyType === 'povoamento' && !o.col!.dominion && o.col!.indep >= 0.5 && r.next() < generous) grantDominion(s, o);
+  // Abolição: com indenização se o Tesouro aguenta; sem ela, só um governo radical ou revolucionário
+  const free = slavesOf(w, c).some((o) => !o.freeing), pushed = w.global.abolitionPressure >= 0.4 || (open && c.axes.lib >= 0.4);
+  if (free && pushed) {
+    const radical = c.pol!.revSince >= 0 || (open && c.pol!.groups.EA.w < 0.15), u = r.next();
+    if (radical && u < 0.08) decree(s, c, 'abolitionImmediate', true);
+    else if (c.era >= 1 && svc < 0.22 && c.debtPct < 80) u < 0.12 && decree(s, c, 'abolitionCompensated', true);
+    else if (u < 0.1) decree(s, c, 'abolitionGradual', true);
+  }
+  // 20. Fronteiras: custam pouco, e o Tesouro só precisa não estar em crise
+  const topo = topology(s.seed, w), near = (a: Country, b: Country) => topo.dist[c.id][a.id] - topo.dist[c.id][b.id];
+  if (svc < 0.35 && deficit <= 0.5 && r.next() < P_COLONIZE[+(c.archetype === 'maritimo' || c.era >= 1)]) {
+    const land = w.countries.filter((f) => f.archetype === 'fronteira' && canColonize(s, c, f).ok).sort(near)[0];
+    if (land) colonizeFrontier(s, c, land);
+  }
+  // Protetorados, e guerra a quem não se curva
+  if (svc < 0.18 && !rationed(s, c) && !inAnyWar(c) && c.mil.ww < 0.2 && w.war.active.filter((x) => x.kind === 'colonial').length < MAX_COLONIAL) {
+    const late = +(c.era >= 2), u = r.next();
+    if (u < P_DEMAND[late] + P_COLONIAL[late]) {
+      const all = w.countries.filter((o) => o !== c && canWar(s, c, o, 'colonial', power).ok).map((o) => ({ o, edge: odds(s, c, o) })).filter((x) => x.edge >= COLONIAL_EDGE);
+      const weak = u < P_DEMAND[late] ? all.filter(({ o }) => canProtect(s, c, o, power).ok) : [], pick = (weak.length ? weak : u < P_DEMAND[late] ? [] : all).sort((x, y) => y.edge / topo.dist[c.id][y.o.id] - x.edge / topo.dist[c.id][x.o.id])[0];
+      if (pick) weak.length ? demandProtectorate(s, c, pick.o, r) : startWar(s, c.id, pick.o.id, 'colonial', r);
+    }
+  }
+  // 21. O hegêmona que não é liberal abre mercados à força, até o desgaste pesar
+  if (c.pol && c.id === w.hegemony.id && !open && w.hegemony.weaponized < 0.25 && r.next() < P_UNEQUAL) {
+    const i = flows.idx[c.id], to = w.countries.filter((o) => canUnequal(s, c, o).ok && (flows.dep[i]?.[flows.idx[o.id]] ?? 0) >= 0.03).sort(near)[0];
+    if (to) imposeUnequal(s, c, to);
+  }
+}
+
+/** Regra 19: a colônia rompe, ou os escravizados se levantam. Quem está fraco ou é aberto cede; os demais lutam (design). */
+function answerRevolt(s: GameState, c: Country, r: Rng, slaves: boolean): number {
+  const weak = inAnyWar(c) || signals(c).fiscalStress > 40 || c.mil.ww > 0.4 || rationed(s, c) || c.pol!.revSince >= 0, open = OPEN.includes(ruling(c)), u = r.next();
+  if (slaves) return u < (weak ? 0.5 : open ? 0.3 : 0.1) ? 1 : 0;
+  if (weak) return u < 0.35 ? 2 : u < 0.7 ? 1 : 0;
+  return open ? (u < 0.65 ? 1 : u < 0.8 ? 2 : 0) : u < 0.75 ? 0 : u < 0.95 ? 1 : 2;
+}
+
 /**
  * Regra 7, quando a crise abre: menor custo para o grupo mais forte da coalizão; na crise fiscal da Coroa soma o alívio. Empate pelo rng. Nas crises
  * financeiras a lealdade esconde o custo: com emprestador de última instância usa-o, e sob muita pressão suspende o ouro. Na revolta
@@ -259,7 +319,14 @@ function abroadYear(s: GameState, c: Country, r: Rng, flows: Gravity, power: Map
  * civil e na estagnação do plano decide a ideologia (regra 13), e também na guerra comercial e nos refugiados (regra 15). Nas crises de guerra decide
  * o placar (regra 18).
  */
-export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng): number {
+export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng, trigger: Record<string, number> = {}): number {
+  // Regras 19 a 21. Vêm antes de `pol`: a colônia que o jogador deixou não tem
+  if (id === 'peaceOffer' || id === 'slaveUprising') return 0;
+  if (id === 'colonialRevolt' || id === 'slaveRevolt') return answerRevolt(s, c, r, id === 'slaveRevolt');
+  if (id === 'protectorateDemand') return r.next() < pSubmit(s, c, trigger.edge ?? 2.2) ? 0 : 1;
+  if (id === 'bondVigilantes') return isDemocracy(c) || c.debtPct > 110 ? 0 : optionOk(s, c, id, 1) && c.phiCred >= 0.5 ? 1 : 2;
+  if (id === 'imperialFatigue') return s.world.hegemony.overstretch >= 0.7 || signals(c).fiscalStress > 30 ? 0 : OPEN.includes(ruling(c)) ? 1 : HAWKS.includes(ruling(c)) ? 2 : 0;
+  if (id === 'coalitionWarning') return r.next() < (HAWKS.includes(ruling(c)) ? 0.6 : 0.3) ? 1 : 0;
   if (id === 'bankingCrisis' && optionOk(s, c, id, 0)) return 0;
   if (id === 'suddenStop' && optionOk(s, c, id, 1) && signals(c).pressure >= P_LEAVE) return 1;
   const p = c.pol!;
@@ -277,7 +344,6 @@ export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng): number
     const war = s.world.war.active.find((x) => x.called.includes(c.id));
     return war && honorsAlliance(s, c, war, r) ? 0 : 1;
   }
-  if (id === 'peaceOffer') return 0;
   if (id === 'rearCollapse') return disloyal || (c.mil.ws ?? 0) < -20 ? 0 : open ? 2 : 1;
   if (id === 'warDebtSpiral') return optionOk(s, c, id, 1) && p.groups.GC.loy >= 0.4 ? 1 : optionOk(s, c, id, 2) ? 2 : 0;
   if (id === 'tradeWar') return open ? 1 : HAWKS.includes(now) || c.econ.merc >= 0.6 ? 0 : 2;

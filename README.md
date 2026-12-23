@@ -15,7 +15,7 @@ npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politic
 
 ## Como jogar
 
-1. Escolha a semente e um país soberano, e aperte ▶ (ou espaço). As teclas `1` a `4` mudam a velocidade.
+1. Escolha a semente e um país, e aperte ▶ (ou espaço). As teclas `1` a `4` mudam a velocidade.
 2. Na aba **Tesouro**, use −/+ e os decretos. Impostos e gastos valem no próximo trimestre, e a coluna "Previsto" mostra o efeito antes.
 3. Toque num indicador ou num grupo para ver o porquê: as causas dos últimos 12 meses ou o que forma a lealdade.
 4. Na aba **Indústria**, veja se as máquinas já compensam e o que segura a decolagem. Canais, patentes e indústria nascente ficam no Tesouro.
@@ -25,11 +25,13 @@ npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politic
 8. Em **Política → Ideologias**, veja que famílias disputam o poder e gaste os pontos da família que governa em habilidades. Elas dormem quando o governo muda de família. Proscrever uma rival custa lealdade e pode empurrá-la para a clandestinidade.
 9. Na aba **Mundo**, veja de quem o seu comércio depende e quem são seus aliados e rivais. Toque num país do mapa para propor aliança ou acordo, declarar rivalidade, sancionar ou agir em segredo: a tela diz se ele aceitaria e por quê. A lente **Diplomacia** pinta as relações do país escolhido.
 10. Para a guerra, toque num país com quem você tenha rivalidade, hostilidade, sanção ou ameaça: a tela mostra a sua vantagem antes de você declarar. Em **Mundo → Guerras**, acompanhe o placar e o cansaço, escolha como pagar (títulos, imposto ou emissão) e proponha a paz. O mapa muda quando a paz é assinada. Se o seu país for anexado, você escolhe outro e o mundo segue.
-11. Uma crise pausa o jogo até você escolher uma opção.
+11. Em **Mundo → Império**, ajuste o tributo das colônias, dê Domínio ou independência, decida como abolir a escravidão e veja quem lidera o mundo. Toque numa fronteira sem Estado para colonizá-la, ou num reino sem indústria para exigir o protetorado.
+12. Você também pode começar como **colônia**. No lugar da Política há a aba **Independência**: organize boicotes, peça o Domínio ou declare a independência, que quase sempre se decide na guerra. Livre, o mesmo país ganha o painel completo.
+13. Uma crise pausa o jogo até você escolher uma opção.
 
 ## Código
 
 - Motor: `src/engine/` (TypeScript puro, sem DOM, determinístico por semente).
 - Worker: `src/worker/` (ritmo em tempo real, saves no IndexedDB).
 - UI: `src/ui/` (React, mapa SVG).
-- Pesquisa: `docs/pesquisa/` (Markdown dos docs, equações transcritas em `equacoes/`). Os originais ficam em `docs/game-politica/`, fora do Git.
+- Pesquisa: `docs/pesquisa/`. Comece por `docs/pesquisa/equacoes/README.md`, o índice das equações por assunto e fase. Os originais ficam em `docs/game-politica/`, fora do Git.

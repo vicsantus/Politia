@@ -20,7 +20,7 @@ import { decree, enactDue, setLever } from '../src/engine/systems/policy.ts';
 import { revenueOf, yearFiscal } from '../src/engine/systems/state.ts';
 import { gravity, trading } from '../src/engine/systems/trade.ts';
 import { step } from '../src/engine/tick.ts';
-import type { Country, CrisisId, GameEvent, GameState, IdeologyId } from '../src/engine/types.ts';
+import { SCHEMA_VERSION, type Country, type CrisisId, type GameEvent, type GameState, type IdeologyId } from '../src/engine/types.ts';
 import { available, sovereign } from '../src/engine/unlock.ts';
 import { keepPeace, stripDiplomacy } from './helpers.ts';
 
@@ -654,7 +654,7 @@ describe('save v11 → v12', () => {
     me.pol!.crisis = null;
     openCrisis(s, me, 'riot', { psi: 0.6, mass: 0.5, elite: 0.5, state: 0.5 }, rig());
     const v11: any = { ...stripDiplomacy(JSON.parse(serialize(s))), schemaVersion: 11 }, m = migrate(structuredClone(v11));
-    expect(m.schemaVersion).toBe(13);
+    expect(m.schemaVersion).toBe(SCHEMA_VERSION);
     expect(m.world.dip).toEqual({ pacts: [], sanctions: [], rivals: [], hostility: {}, diaspora: {}, covertCd: {} });
     m.world.countries.forEach((c, i) => {
       const o = v11.world.countries[i];

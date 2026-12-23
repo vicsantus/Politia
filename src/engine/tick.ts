@@ -6,10 +6,12 @@ import { record } from './explain.ts';
 import { mulberry32, normal, type Rng } from './rng.ts';
 import { aiYear } from './systems/ai.ts';
 import { capGini, yearClasses } from './systems/classes.ts';
+import { doColonial, monthColonies } from './systems/colonies.ts';
 import { checkCrises, resolveCrisis, yearCompany, type Abroad } from './systems/crises.ts';
 import { cinc, doDip, neighborWarDrag, tradeWars, yearDiplomacy } from './systems/diplomacy.ts';
 import { logEvent } from './events.ts';
 import { monthGroups, weigh } from './systems/groups.ts';
+import { canRetrench, canUnequal, imposeUnequal, monthHegemony, overstretchDrag, retrench, yearHegemony } from './systems/hegemony.ts';
 import { banIdeology, yearIdeologies } from './systems/ideology.ts';
 import { monthLeader, tfpEffect, yearLeader } from './systems/leaders.ts';
 import { yearMigration } from './systems/migration.ts';
@@ -26,7 +28,7 @@ import type { GameState } from './types.ts';
 
 function apply(s: GameState, cmd: Command, r: Rng) {
   const c = s.world.countries[s.playerId];
-  if (!c?.pol) return; // sem país, ou anexado: espera a escolha
+  if (!c?.alive) return; // sem país, ou anexado: espera a escolha. O que só um soberano ordena, a regra de cada ordem recusa
   switch (cmd.kind) {
     case 'noop':
     case 'crisisChoice': // fase 0
@@ -57,8 +59,17 @@ function apply(s: GameState, cmd: Command, r: Rng) {
       }
       return;
     }
+    case 'colonial':
+      doColonial(s, c, cmd.action, cmd.target, cmd.value, r);
+      return;
+    case 'hegemony': {
+      const to = s.world.countries[cmd.target];
+      if (cmd.action === 'retrench') canRetrench(s.world, c).ok && retrench(s.world, c);
+      else if (to && canUnequal(s, c, to).ok) imposeUnequal(s, c, to);
+      return;
+    }
     case 'diplomacy': // o mundo pode ter mudado desde o clique: a regra e o aceite valem de novo aqui
-      if (!doDip(s, c.id, cmd.target, cmd.action, r) && (cmd.action === 'ally' || cmd.action === 'fta') && s.world.countries[cmd.target]?.pol)
+      if (!doDip(s, c.id, cmd.target, cmd.action, r) && (cmd.action === 'ally' || cmd.action === 'fta') && c.pol && s.world.countries[cmd.target]?.pol)
         logEvent(s, { t: s.tickIndex, c: c.id, other: cmd.target, kind: 'pact', pact: cmd.action, ok: false });
       return;
   }
@@ -89,10 +100,11 @@ export function step(s: GameState, cmds: Command[]) {
     if (s.tickIndex >= pol!.reformWindowUntil) pol!.reformWindowUntil = -1;
     if (s.tickIndex >= pol!.suffrageUntil) pol!.suffrageUntil = -1;
   }
+  for (const { col } of countries) if (col && s.tickIndex >= col.shockUntil) col.shockUntil = -1;
   g.globalWaveRev = Math.max(0, g.globalWaveRev - 1 / 24); // a onda de 1848 some em 2 anos
   // As ordens valem antes da economia para o custo e o salário do subsídio do pão mudarem no mesmo trimestre
   for (const cmd of cmds) apply(s, cmd, r);
-  // As fronteiras só mudam nas ordens acima e na fase 5: até lá, as duas listas valem. Quem nasce na fase 5 entra na economia no mês seguinte
+  // As fronteiras, e quem é soberano, só mudam nas ordens acima e na fase 5: até lá, as duas listas valem. Quem nasce na fase 5 entra na economia no mês seguinte
   let sov = sovereigns();
   const living = countries.filter((c) => c.alive);
   // 1. Economia e demografia
@@ -104,7 +116,7 @@ export function step(s: GameState, cmds: Command[]) {
     const famines = countries.map((c) => {
       if (!c.alive) return 0;
       // Competência do líder (A6), capital social (4a), habilidades e sanções (5a), antes de recalcular o produto
-      if (c.pol) applyTfp(c, tfpEffect(c) + socialTfp(c) + skillMods(c).tfp - 0.03 * sanctionLoss[idx[c.id]] * Math.min(1.2, Math.max(0.25, 2 * c.econ.open)));
+      if (c.pol) applyTfp(c, tfpEffect(c) + socialTfp(c) + skillMods(c).tfp + overstretchDrag(s.world, c) - 0.03 * sanctionLoss[idx[c.id]] * Math.min(1.2, Math.max(0.25, 2 * c.econ.open)));
       // A guerra ao lado corta insumo e comércio, não a lavoura: 1,1% por ano na terra apagava 11 anos de progresso agrícola e derrubava o salário de vez.
       // shortcut: na fonte a queda é temporária, e nos ofícios e fábricas ela fica; rever se um vizinho de guerra longa não se recuperar
       if (c.pol) applyTfp(c, neighborWarDrag(s, c), false);
@@ -144,7 +156,10 @@ export function step(s: GameState, cmds: Command[]) {
     }
   }
   // 4. Ideologias e pontos no ano; grupos: pesos no ano, lealdade no mês, Ψ no trimestre
-  if (jan) yearIdeologies(s, flows);
+  if (jan) {
+    yearHegemony(s, flows!);
+    yearIdeologies(s, flows);
+  }
   for (const c of sov) {
     if (jan) {
       yearSkills(c);
@@ -155,8 +170,11 @@ export function step(s: GameState, cmds: Command[]) {
     monthGroups(s, c);
     if (quarter) updatePsi(c);
   }
-  // 5. Rupturas: guerra → secessão → regime → líder → crises. Uma crise pode acabar com um país no meio do laço
+  // 5. Rupturas: guerra → impérios → hegemonia → secessão → regime → líder → crises. Uma crise pode acabar com um país no meio do laço
+  const borders = g.borderVersion;
   monthWars(s, r);
+  monthColonies(s, r, g.borderVersion === borders ? flows : undefined); // com a fronteira mudada, os fluxos do trimestre já não têm as mesmas linhas
+  monthHegemony(s, r);
   checkSecession(s, r);
   sov = sovereigns();
   for (const c of sov) {

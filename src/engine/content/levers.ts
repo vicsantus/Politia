@@ -53,16 +53,21 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
   openPorts: { label: 'Abrir os portos', delay: 6 },
   conscription: { label: 'Decretar a conscrição', delay: 0 },
   endConscription: { label: 'Encerrar a conscrição', delay: 0 },
+  abolitionCompensated: { label: 'Abolir a escravidão com indenização', delay: 12 },
+  abolitionGradual: { label: 'Lei do ventre livre (abolição gradual)', delay: 6 },
+  abolitionImmediate: { label: 'Abolir a escravidão já, sem indenização', delay: 0 },
 };
 
 /** Decretos que mudam o próprio regime. */
 export const REGIME_DECREES: DecreeId[] = ['grantConstitution', 'expandSuffrage', 'formalizeSuccession', 'groomSuccessor', 'purgeCircle'];
 /** Decretos que, no fim do prazo, só valem se os pré-requisitos ainda existirem. */
-export const LAPSING: DecreeId[] = [...REGIME_DECREES, 'centralPlanning', 'marketReform', 'closePorts'];
+export const LAPSING: DecreeId[] = [...REGIME_DECREES, 'centralPlanning', 'marketReform', 'closePorts', 'abolitionCompensated', 'abolitionGradual'];
 /** Decretos da aba Mundo. */
 export const WORLD_DECREES: DecreeId[] = ['closePorts', 'openPorts'];
 /** Decretos do painel de guerras. */
 export const WAR_DECREES: DecreeId[] = ['conscription', 'endConscription'];
+/** Decretos do painel do império. */
+export const EMPIRE_DECREES: DecreeId[] = ['abolitionCompensated', 'abolitionGradual', 'abolitionImmediate'];
 /** Decretos da aba Política; os outros ficam no Tesouro. */
 export const POLITICAL_DECREES: DecreeId[] = [...REGIME_DECREES, 'civilService', 'bigBangReform', 'abolishSerfdom', 'autonomy', 'revokeAutonomy'];
 /** Custo de um decreto quando entra em vigor, em p.p. do PIB somados à dívida (design). */
@@ -103,6 +108,10 @@ export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, numb
   openPorts: { GC: 0.12, EA: -0.08, IR: -0.08 },
   conscription: { FA: 0.1, SIN: -0.08, EA: -0.05 },
   endConscription: { SIN: 0.05, FA: -0.05 },
+  // B4: sem indenização, "−60 pontos" da elite agrária; o resto é design
+  abolitionCompensated: { EA: -0.05, IE: 0.1, GC: 0.04 },
+  abolitionGradual: { EA: -0.1, IE: 0.04 },
+  abolitionImmediate: { EA: -0.6, IE: 0.15, SIN: 0.1 },
 };
 
 /** Alíquotas de partida (p.p.) por arquétipo: o gerador escala os impostos até a receita-alvo. Também é o alvo da IA mínima. */

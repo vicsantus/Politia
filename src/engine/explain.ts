@@ -16,7 +16,7 @@ export const VALUE: Record<Series, (c: Country) => number> = {
   wage: (c) => c.wageRatio,
   revenue: treasury,
   debt: (c) => c.debtPct,
-  psi: (c) => c.pol!.psi.v,
+  psi: (c) => c.pol?.psi.v ?? 0,
   pop: (c) => c.pop,
   theta: (c) => c.econ.theta,
   urban: (c) => c.demo.urban,
@@ -39,7 +39,7 @@ export const shown = (s: Pick<GameState, 'seed' | 'year'>, c: Country, k: Series
 /** No fim do mês, antes de o calendário avançar: guarda o que a tela mostrou, com as estimativas da época. `s.tickIndex` é o tick que acabou de rodar. */
 export function record(s: GameState) {
   const c = s.world.countries[s.playerId], t = s.tickIndex;
-  if (!c?.pol) return; // o jogador ainda não escolheu, ou o país dele foi anexado neste mês
+  if (!c?.pol && !c?.col) return; // o jogador ainda não escolheu, ou o país dele foi anexado neste mês
   s.history = s.history.filter(([h]) => h % 12 === 0 || h > t - 120);
   s.history.push([t, ...SERIES.map((k) => shown(s, c, k))]);
   if (t % 3 === 0) s.quarters = [...s.quarters.slice(-4), structuredClone(c)];
@@ -51,7 +51,7 @@ export type DriverKey =
   | 'harvest' | 'subsidy' | 'pop' | 'tech' | 'crafts' | 'trade' | 'industry' | 'ghost' | 'urban'
   | 'land' | 'customs' | 'tradeAccess' | 'excise' | 'legibility' | 'privilege' | 'structure' | 'boycott' | 'institutions'
   | 'commons' | 'autonomy' | 'cohorts' | 'literacy'
-  | 'cycle' | 'income' | 'gold' | 'finance' | 'integrity' | 'censorship'
+  | 'cycle' | 'income' | 'gold' | 'finance' | 'integrity' | 'censorship' | 'colonial'
   | 'wages' | 'elites' | 'service' | 'trust' | 'shock' | 'war' | 'other';
 export interface CausalDriver { key: DriverKey; delta: number }
 
@@ -77,7 +77,7 @@ const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: S
   revenue: {
     value: (s, x) => {
       const taxes = TAXES.reduce((t, k) => (k === 'tithe' ? t : t + revenueOf(s, x, k)), 0);
-      return taxes + (x.econ.plan ? planSurplus(x, taxes) : 0) + warTax(x);
+      return taxes + (x.econ.plan ? planSurplus(x, taxes) : 0) + warTax(x) + x.fiscal.colonialRev;
     },
     swaps: [
       // Antes das alíquotas: a era e a alfabetização destravam o IR, e o imposto subido no mesmo ano é da alíquota
@@ -92,6 +92,7 @@ const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: S
       ['boycott', groups],
       ['gold', (x, b) => (x.currency = b.currency)],
       ['war', (x, b) => ((x.mil = b.mil), (x.fiscal.spending.campaign = b.fiscal.spending.campaign))],
+      ['colonial', (x, b) => (x.fiscal.colonialRev = b.fiscal.colonialRev)],
     ],
   },
   psi: {
@@ -125,7 +126,7 @@ const shockOf = (c: Country) => c.pol!.psi.v - Math.cbrt(c.pol!.psi.mass * c.pol
  * shortcut: a ordem fixa das trocas afeta a divisão entre fatores que interagem; média de ordens se confundir o jogador.
  */
 export function explain(ind: Explained, s: Ctx, quarters: Country[], now: Country): { total: number; drivers: CausalDriver[] } | null {
-  if (quarters.length < 2) return null;
+  if (quarters.length < 2 || (ind === 'psi' && !now.pol)) return null;
   const a = quarters[0], b = quarters[quarters.length - 1], { value, swaps } = MODEL[ind];
   // Ψ também salta no meio do trimestre, sempre por choque direto: o total acompanha o número da tela
   const end = ind === 'psi' ? now : b;

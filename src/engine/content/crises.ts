@@ -1,16 +1,19 @@
-// As 26 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2, §4 e §5; doc 3; doc 4 §4 e §5; doc 5). Efeitos de design:
+// As 33 crises das Eras 0 a 2 e os cards informativos (doc 9 A1, A2, A6, B1, B2, B3; doc 1; doc 2 §2, §4 e §5; doc 3; doc 4 §4 e §5; doc 5; doc 6; doc 9 B4). Efeitos de design:
 // docs/pesquisa/equacoes/crises-era0.md. Os textos ficam na UI (src/ui/text.ts).
 import { signals } from '../economy/adapter.ts';
 import { deactivatePlan } from '../economy/plan.ts';
+import { abolish, grantDominion, submit } from '../systems/colonies.ts';
 import { addHostility, doDip, sanctionOf } from '../systems/diplomacy.ts';
 import { FA_CRIT, shock } from '../systems/groups.ts';
+import { backDown, formLeague, retrench } from '../systems/hegemony.ts';
 import { pulseRevolution } from '../systems/ideology.ts';
 import { swapLeader } from '../systems/leaders.ts';
 import { psiShock } from '../systems/psi.ts';
 import { localRng, pConst } from '../systems/regime.ts';
 import { affPol } from '../systems/society.ts';
-import { defaultDebt, startCivilWar } from '../systems/state.ts';
-import { DEMANDS, joinWar, refuseCall, setFinance, signPeace, sueForPeace } from '../systems/war.ts';
+import { defaultDebt, inWar, startCivilWar } from '../systems/state.ts';
+import { emancipate } from '../systems/territory.ts';
+import { DEMANDS, joinWar, refuseCall, setFinance, signPeace, startWar, sueForPeace } from '../systems/war.ts';
 import { available, type Ctx } from '../unlock.ts';
 import type { Axes, Country, CrisisId, DecreeId, GameState, GroupId, War } from '../types.ts';
 import { LEVER, TAXES } from './levers.ts';
@@ -49,6 +52,13 @@ const breakBanks = (c: Country, lost: number, stress: number) => {
 /** A guerra do card. Enquanto o jogador pensava, ela pode ter acabado. */
 const warOf = (s: GameState, id: number): War | undefined => s.world.war.active.find((x) => x.id === id);
 const rest = (c: Country, d: number) => (c.mil.ww = clip(c.mil.ww - d));
+
+/** A colônia do card ainda é desta metrópole e ainda não está em guerra com ela. */
+const rebel = (s: GameState, c: Country, col: number) => s.world.countries[col]?.metropole === c.id && !inWar(s.world.countries[col]);
+const dimFinance = (s: GameState, c: Country, d: number) => {
+  const mine = s.world.hegemony.triad[c.id];
+  if (mine) mine[2] = clip(mine[2] - d);
+};
 
 export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[] }> = {
   // A1 (image320): receita +2,5 p.p. em 2 anos com L_adm < 0,40 e sem consentimento legislativo
@@ -465,6 +475,82 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
       { loy: { GC: -0.25, BUR: -0.05 }, act: (s, c) => defaultDebt(s, c) },
       { ok: (_, c) => c.mil.finance !== 'tax', loy: { GC: -0.1, EA: -0.05 }, act: (_, c) => setFinance(c, 'tax') },
       { ok: (_, c) => c.mil.finance !== 'fiat', loy: { SIN: -0.1 }, act: (_, c) => setFinance(c, 'fiat') },
+    ],
+  },
+  // B4: a colônia rompe. Na metrópole
+  colonialRevolt: {
+    cooldown: 0,
+    options: [
+      { loy: { FA: 0.05 }, act: (s, c, { col }) => void (rebel(s, c, col) && startWar(s, col, c.id, 'independence', localRng(s, c))) },
+      { loy: { GC: -0.05, IE: 0.05 }, act: (s, c, { col }) => void (rebel(s, c, col) && grantDominion(s, s.world.countries[col])) },
+      { loy: { FA: -0.08, GC: -0.05 }, act: (s, c, { col }) => void (rebel(s, c, col) && emancipate(s, s.world.countries[col], localRng(s, c), true)) },
+    ],
+  },
+  // B4, modelo Haiti: os escravizados já estão livres na prática. Na metrópole
+  slaveRevolt: {
+    cooldown: 0,
+    options: [
+      { loy: { EA: 0.05 }, act: (s, c, { col }) => void (rebel(s, c, col) && (abolish(s, s.world.countries[col], 'revolt'), startWar(s, col, c.id, 'independence', localRng(s, c)))) },
+      { loy: { EA: -0.15, GC: -0.1, IE: 0.1 }, act: (s, c, { col }) => void (rebel(s, c, col) && (abolish(s, s.world.countries[col], 'revolt'), emancipate(s, s.world.countries[col], localRng(s, c), true))) },
+    ],
+  },
+  // A mesma revolta, na colônia do jogador
+  slaveUprising: {
+    cooldown: 0,
+    options: [
+      { act: (s, c) => void (c.col && (abolish(s, c, 'revolt'), startWar(s, c.id, c.metropole, 'independence', localRng(s, c)))) },
+      { debt: 1, act: (s, c) => void (abolish(s, c, 'gradual'), c.col && (c.col.agitate = clip(c.col.agitate + 0.2))) },
+    ],
+  },
+  // Gallagher e Robinson: do informal ao formal
+  protectorateDemand: {
+    cooldown: 0,
+    options: [
+      { act: (s, c, { other }) => submit(s, c, s.world.countries[other]) },
+      { loy: { FA: 0.05, IE: 0.05 }, act: (s, c, { other }) => void (c.pol && s.world.countries[other]?.pol && startWar(s, other, c.id, 'colonial', localRng(s, c))) },
+    ],
+  },
+  // Doc 6, freio rápido: ninguém compra os títulos do hegêmona perdulário
+  bondVigilantes: {
+    cooldown: 36,
+    options: [
+      { loy: { GC: 0.06, SIN: -0.06 }, act: (_, c) => ((c.policy.rates.customs = Math.min(c.policy.rates.customs, c.policy.target.customs)), (c.policy.rates.army = Math.max(0, c.policy.rates.army - 0.5))) },
+      { ok: (_, c) => c.centralBank, act: (s, c) => ((c.phiCred = clip(c.phiCred - 0.08)), dimFinance(s, c, 0.06)) },
+      { act: (_, c) => ((c.fiscal.coupon += 0.012), (c.sfc.stress += 0.12), (c.phiCred = clip(c.phiCred - 0.1))) },
+    ],
+  },
+  // Doc 6, freio lento: a sobre-extensão de Kennedy
+  imperialFatigue: {
+    cooldown: 60,
+    options: [
+      { act: (s, c) => retrench(s.world, c) },
+      {
+        loy: { FA: -0.06 },
+        act: (s, c) => {
+          const w = s.world, h = w.hegemony, foe = w.countries.filter((o) => o.pol && o !== c).sort((a, b) => (h.triad[b.id]?.[0] ?? 0) - (h.triad[a.id]?.[0] ?? 0))[0];
+          h.unequal = [];
+          h.overstretch = clip(h.overstretch - 0.25);
+          if (foe) addHostility(w, foe.id, c.id, -0.3), addHostility(w, c.id, foe.id, -0.3);
+        },
+      },
+      {
+        loy: { FA: 0.08 },
+        psi: 0.08,
+        act: (s, c) => {
+          const h = s.world.hegemony;
+          c.policy.rates.army = Math.min(LEVER.army.max, c.policy.rates.army + 0.5);
+          h.overstretch = clip(h.overstretch + 0.1);
+          h.weaponized = clip(h.weaponized + 0.1);
+        },
+      },
+    ],
+  },
+  // Doc 9 D1: acima de 35% do PIB do mundo e em conquista, os outros se juntam
+  coalitionWarning: {
+    cooldown: 60,
+    options: [
+      { loy: { FA: -0.08 }, act: (s, c) => backDown(s, c, localRng(s, c)) },
+      { loy: { FA: 0.05 }, act: (s, c) => formLeague(s, c, localRng(s, c)) },
     ],
   },
   // Cards informativos do país do jogador: só "Continuar"

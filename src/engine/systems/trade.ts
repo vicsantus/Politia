@@ -2,6 +2,7 @@
 // Equações e design: docs/pesquisa/equacoes/geopolitica-doc4.md.
 import { gdp, openness } from '../economy/organic.ts';
 import type { Country, GameState } from '../types.ts';
+import { ABOLITION, slavesOf } from '../unlock.ts';
 import { peoplesOf, topology, transitPenalty } from './geo.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -31,7 +32,7 @@ export interface Gravity {
 export type DipCtx = Pick<GameState, 'seed' | 'tickIndex' | 'world'>;
 
 export function gravity(s: DipCtx): Gravity {
-  const w = s.world, { sanctions, rivals, pacts } = w.dip, topo = topology(s.seed, w), peoples = peoplesOf(w);
+  const w = s.world, { sanctions, rivals, pacts } = w.dip, heg = w.hegemony, topo = topology(s.seed, w), peoples = peoplesOf(w);
   const T = w.countries.filter(trading), m = T.length;
   const idx = new Int16Array(w.countries.length).fill(-1);
   T.forEach((c, i) => (idx[c.id] = i));
@@ -41,11 +42,12 @@ export function gravity(s: DipCtx): Gravity {
   const people = T.map((c) => [...(peoples.get(c.id) ?? [])]);
 
   // Tabelas densas por i·m + j: o laço de pares roda todo trimestre
-  const sanctioned = new Uint8Array(m * m), senders = new Uint8Array(m), rival = new Uint8Array(m * m), ally = new Uint8Array(m * m), fta = new Float64Array(m * m);
+  const sanctioned = new Float64Array(m * m), senders = new Uint8Array(m), rival = new Uint8Array(m * m), ally = new Uint8Array(m * m), fta = new Float64Array(m * m);
   for (const { from, to } of sanctions) {
     const a = idx[from], b = idx[to];
     senders[b]++;
-    sanctioned[a * m + b] = sanctioned[b * m + a] = 1;
+    // A sanção do hegêmona perde força quanto mais ele a usa (doc 6)
+    sanctioned[a * m + b] = sanctioned[b * m + a] = Math.max(sanctioned[a * m + b], from === heg.id ? 1 - 0.35 * heg.weaponized : 1);
   }
   for (const [u, v] of rivals) rival[idx[u] * m + idx[v]] = rival[idx[v] * m + idx[u]] = 1;
   for (const p of pacts) {
@@ -63,6 +65,11 @@ export function gravity(s: DipCtx): Gravity {
       if (fleet[b] > BLOCKADE_AT && fleet[b] > fleet[a]) blockade[a] = BLOCKADE;
     }
 
+  // Hegêmona: rotas que ele mantém abertas, e mercados que abriu à força. Escravidão: com a pressão alta, quem já aboliu fecha o comércio a quem a mantém
+  const lead = idx[heg.id] ?? -1, routes = lead >= 0 ? 0.1 * (heg.triad[heg.id]?.[1] ?? 0) : 0, forced = new Set(heg.unequal.map((id) => idx[id]));
+  const press = w.global.abolitionPressure >= ABOLITION ? 0.25 * w.global.abolitionPressure : 0;
+  const slaver = T.map((c) => press > 0 && slavesOf(w, c).some((o) => o.forcedLabor > 0.05 && !o.freeing)), clean = T.map((c, i) => press > 0 && !!c.pol && !slaver[i] && (c.axes.lib >= 0.35 || i === lead));
+
   const raw = new Float64Array(m * m), access = new Float64Array(m).fill(1), sanctionLoss = new Float64Array(m);
   for (let i = 0; i < m; i++) {
     const a = T[i], near = topo.adj[a.id], far = topo.dist[a.id];
@@ -75,9 +82,10 @@ export function gravity(s: DipCtx): Gravity {
       if (people[i].some((p) => people[j].includes(p))) base += 0.33;
       if (colony) base += 0.84 + 0.25 * (a.metropole === b.id ? b : a).econ.merc;
       if (colony || (a.currency === 'GOLD' && b.currency === 'GOLD')) base += 0.45;
-      const sanction = sanctioned[k] ? (senders[i] >= 3 || senders[j] >= 3 ? 2.2 : 1.5) : 0, block = blocked[i] + blocked[j] + sanction + enemy[k] + (near.has(b.id) ? 0 : blockade[i] + blockade[j]);
+      const unequal = (i === lead && forced.has(j)) || (j === lead && forced.has(i));
+      const sanction = sanctioned[k] * (senders[i] >= 3 || senders[j] >= 3 ? 2.2 : 1.5), block = blocked[i] + blocked[j] + sanction + enemy[k] + (near.has(b.id) ? 0 : blockade[i] + blockade[j]) + ((clean[i] && slaver[j]) || (clean[j] && slaver[i]) ? press : 0);
       // Só a tarifa de quem importa: a própria já custa em contrabando (state.ts)
-      const ease = fta[k] + 0.05 * ally[k] + (sanction || rival[k] ? 0 : soft[i]) - tariff[j] - 0.06 * rival[k];
+      const ease = fta[k] + 0.05 * ally[k] + (sanction || rival[k] ? 0 : soft[i]) - (unequal && i === lead ? 0 : tariff[j]) - 0.06 * rival[k] + (i === lead ? routes : 0) + (unequal ? 0.35 : 0);
       const e = Math.exp(base);
       raw[k] = Math.exp(base + ease - block);
       free += e * volume[j];

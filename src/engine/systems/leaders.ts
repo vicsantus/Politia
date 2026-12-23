@@ -4,6 +4,7 @@ import { makeName } from '../gen/names.ts';
 import { normal, range, type Rng } from '../rng.ts';
 import type { Country, EventKind, GameState, Leader } from '../types.ts';
 import { isDemocracy } from '../unlock.ts';
+import { onMetropoleShock } from './colonies.ts';
 import { openCrisis } from './crises.ts';
 import { warsOf } from './war.ts';
 import { FA_CRIT, shock } from './groups.ts';
@@ -208,6 +209,7 @@ function seizePower(s: GameState, c: Country, r: Rng): boolean {
   p.leader = newLeader(r, range(r, 35, 60), c, t, 'coup');
   if (junta) syncRegime(s, c); // grava `juntaSince`; um contragolpe dentro da junta mantém a data
   shock(c, { FA: 0.15 });
+  onMetropoleShock(s, c);
   return junta;
 }
 
@@ -226,9 +228,10 @@ function oneParty(s: GameState, c: Country) {
   syncRegime(s, c);
 }
 
-/** Outro Estado derruba o governante e põe alguém da sua corrente, se ela já existir no país (A6.1, remoção externa). */
+/** Outro Estado derruba o governante e põe alguém da sua corrente, se ela já existir no país (A6.1, remoção externa). Uma colônia em revolta não alcança a capital da metrópole. */
 export function removeExternalLeader(s: GameState, c: Country, by: Country, r: Rng) {
-  const p = c.pol!, a = c.axes, old = p.leader, creed = by.pol!.leader.ideology;
+  if (!by.pol) return;
+  const p = c.pol!, a = c.axes, old = p.leader, creed = by.pol.leader.ideology;
   p.leader = newLeader(r, range(r, 35, 60), c, s.tickIndex);
   if (p.ideo.share[creed] >= 0.05) {
     p.leader.ideology = creed;
@@ -237,6 +240,7 @@ export function removeExternalLeader(s: GameState, c: Country, by: Country, r: R
   }
   if (isDemocracy(by)) (a.lib = clip(a.lib + 0.08)), (a.pers = clip(a.pers - 0.15));
   syncRegime(s, c);
+  onMetropoleShock(s, c);
   logEvent(s, { t: s.tickIndex, c: c.id, other: by.id, kind: 'externalRemoval', leader: p.leader.name, old: old.name, reign: s.tickIndex - old.since });
 }
 

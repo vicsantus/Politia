@@ -96,19 +96,21 @@ export function yearIdeologies(s: GameState, { X, idx }: Gravity = gravity(s)) {
   const w = s.world, t = s.tickIndex, sov = w.countries.filter((c) => c.pol), peoples = peoplesOf(w);
   const Y = sov.map(gdp), before = sov.map((c) => ({ ...c.pol!.ideo.share }));
   const prox = sov.map((a) => sov.map((b) => (a === b ? 0 : culturalProx(a, b, peoples))));
-  // shortcut: hegemon = maior PIB aberto já industrializado; a hegemonia formal é da Fase 5c
   const loud = (o: Country) => 1 + 1.5 * propaganda(o); // a propaganda externa leva a ideologia mais longe
-  let lead = -1;
-  sov.forEach((c, i) => {
-    const weight = (k: number) => Y[k] * (0.4 + sov[k].econ.open);
-    if (c.era >= 1 && (lead < 0 || weight(i) > weight(lead))) lead = i;
-  });
+  // Difusão de cima para baixo: do hegêmona (doc 6), mais fraca quanto mais ele coage; antes dele, do maior PIB aberto já industrializado
+  let lead = sov.findIndex((c) => c.id === w.hegemony.id);
+  const pulled = lead >= 0 ? 1 - 0.3 * w.hegemony.weaponized : 1;
+  if (lead < 0)
+    sov.forEach((c, i) => {
+      const weight = (k: number) => Y[k] * (0.4 + sov[k].econ.open);
+      if (c.era >= 1 && (lead < 0 || weight(i) > weight(lead))) lead = i;
+    });
   sov.forEach((c, i) => {
     const I = c.pol!.ideo, S = before[i], V = viability(w, c), media = press(c), censor = cens(c), open = openTo(c), row = idx[c.id];
     const links = sov.map((o, j) => (X[row][idx[o.id]] + X[idx[o.id]][row]) * prox[i][j] * loud(o));
     const total = links.reduce((a, b) => a + b, 0), reach = total > 0 ? clip(0.35 + 2 * open, 0.35) / total : 0;
     const example = sov.map((o) => (inPulse(o, t) ? 1 + HEURISTIC / (0.25 + oPol(c)) : 1));
-    const pull = lead >= 0 && lead !== i ? (VERTICAL * 0.35 * clip(2 * open) * Y[lead] * loud(sov[lead])) / (Y[lead] + Y[i]) : 0;
+    const pull = lead >= 0 && lead !== i ? (pulled * VERTICAL * 0.35 * clip(2 * open) * Y[lead] * loud(sov[lead])) / (Y[lead] + Y[i]) : 0;
     const next = {} as IdeologyState['share'];
     for (const m of IDEOLOGIES) {
       const D = links.reduce((a, l, j) => a + l * reach * before[j][m] * example[j], 0) + (pull && pull * before[lead][m]);
@@ -154,10 +156,11 @@ export function initIdeology(c: Country): IdeologyState {
   return { share, active: ['conservatism'], banned: [], pulse: -1, pts: {}, owned: [] };
 }
 
-/** Ideias de um Estado que nasce de uma revolta: as do lugar, com o nacionalismo entre os que disputam o poder. */
-export function uprisingIdeology(c: Country): IdeologyState {
-  const share = { ...c.pol!.ideo.share };
+/** Ideias de um Estado que nasce de uma revolta: as do lugar, com o nacionalismo entre os que disputam o poder e, com `liberal`, também o liberalismo. */
+export function uprisingIdeology(c: Country, liberal = false): IdeologyState {
+  const share = { ...(c.pol?.ideo ?? initIdeology(c)).share };
   share.nationalism = Math.max(share.nationalism, 1 / 3); // ao menos 0,25 depois de normalizar
+  if (liberal) share.liberalism = Math.max(share.liberalism, 1 / 3);
   normalize(share);
   return { share, active: IDEOLOGIES.filter((m) => m === 'nationalism' || share[m] >= ACTIVATE), banned: [], pulse: -1, pts: {}, owned: [] };
 }

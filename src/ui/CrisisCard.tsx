@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { optionOk } from '../engine/systems/crises.ts';
+import { crisisOf, optionOk } from '../engine/systems/crises.ts';
 import type { Country, World } from '../engine/types.ts';
 import { CRISIS, tickDate } from './text.ts';
 
 /** Crise pendente do jogador: pausa o jogo até a escolha. Os botões travam depois do clique até o snapshot fechar o card. */
 export function CrisisCard({ world, year, country, onChoose }: { world: World; year: number; country: Country; onChoose: (k: number) => void }) {
-  const crisis = country.pol!.crisis!;
+  const crisis = crisisOf(country)!;
   const [sent, setSent] = useState(-1); // o card remonta a cada crise (key no App)
   const t = CRISIS[crisis.id];
   return (

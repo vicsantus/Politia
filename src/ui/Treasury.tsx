@@ -1,15 +1,16 @@
 import type { CommandBody } from '../engine/commands.ts';
-import { DECREE, FISCAL_LEVERS, POLITICAL_DECREES, WAR_DECREES, WORLD_DECREES } from '../engine/content/levers.ts';
+import { DECREE, EMPIRE_DECREES, FISCAL_LEVERS, POLITICAL_DECREES, WAR_DECREES, WORLD_DECREES } from '../engine/content/levers.ts';
 import { interest, pressure } from '../engine/economy/sfc.ts';
 import { SUDDEN_STOP } from '../engine/systems/crises.ts';
 import { CASH_MAX, forecast, RATION_YEARS, rationed, saving, spending, stateSurplus, treasury, warTax } from '../engine/systems/state.ts';
 import type { Country, DecreeId } from '../engine/types.ts';
+import { COLONIAL_LEVERS } from '../engine/unlock.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
 import { Decrees, Levers, queued } from './Orders.tsx';
 import { CURRENCY, fmt, n2, signed } from './text.ts';
 
 const pct = (v: number) => `${fmt(v, 1)}%`;
-const DECREES = (Object.keys(DECREE) as DecreeId[]).filter((id) => ![...POLITICAL_DECREES, ...WORLD_DECREES, ...WAR_DECREES].includes(id));
+const DECREES = (Object.keys(DECREE) as DecreeId[]).filter((id) => ![...POLITICAL_DECREES, ...WORLD_DECREES, ...WAR_DECREES, ...EMPIRE_DECREES].includes(id));
 /** Linhas do orçamento, em % do PIB por ano. `rare`: só aparece quando não é zero. */
 const BUDGET: [string, (c: Country) => number, ('total' | 'rare')?][] = [
   ['Terra', (c) => c.fiscal.revenue.land],
@@ -18,6 +19,7 @@ const BUDGET: [string, (c: Country) => number, ('total' | 'rare')?][] = [
   ['IR cedular', (c) => c.fiscal.revenue.income],
   ['Excedente das estatais', stateSurplus, 'rare'],
   ['Imposto de guerra', warTax, 'rare'],
+  ['Tributo das colônias', (c) => c.fiscal.colonialRev, 'rare'],
   ['Receita', treasury, 'total'],
   ['Corte e administração', (c) => c.fiscal.spending.court],
   ['Exército', (c) => c.fiscal.spending.army],
@@ -30,6 +32,7 @@ const BUDGET: [string, (c: Country) => number, ('total' | 'rare')?][] = [
   ['Guerra civil', (c) => c.fiscal.spending.war, 'rare'],
   ['Esforço de guerra', (c) => c.fiscal.spending.campaign, 'rare'],
   ['Indenizações (− é o que recebe)', (c) => c.fiscal.spending.reparations, 'rare'],
+  ['Defesa e administração do império', (c) => c.fiscal.spending.empire, 'rare'],
   ['Investimento do plano', (c) => c.fiscal.spending.plan, 'rare'],
   ['Gasto', spending, 'total'],
   ['Saldo', (c) => treasury(c) - spending(c), 'total'],
@@ -86,7 +89,7 @@ export function Treasury({ view, onOrder }: { view: PlayerView; onOrder: (body: 
             : `Sem dívida a abater, a sobra enche o caixa: ${pct(c.sfc.cash)} do PIB, até ${CASH_MAX}% no fechamento do trimestre. Acima disso, volta aos contribuintes.`}
       </p>
       <p className="muted">
-        Os juros levam {fmt(service)}% da receita. A crise fiscal da Coroa abre acima de 60%, ou de 45% com credibilidade abaixo de 0,40 (hoje {n2(c.phiCred)}).
+        Os juros levam {fmt(service)}% da receita. {c.pol ? `A crise fiscal da Coroa abre acima de 60%, ou de 45% com credibilidade abaixo de 0,40 (hoje ${n2(c.phiCred)}).` : 'Acima de 60%, a colônia dá calote. O tributo da metrópole é cobrado à parte e não passa por este Tesouro.'}
       </p>
       <Indicator k="debt" view={view} />
 
@@ -114,11 +117,13 @@ export function Treasury({ view, onOrder }: { view: PlayerView; onOrder: (body: 
 
       <h3>Impostos e gastos</h3>
       <p className="muted">Mudanças valem no próximo trimestre, junto com a arrecadação.</p>
-      <Levers ids={FISCAL_LEVERS} view={view} onOrder={onOrder} />
+      <Levers ids={c.pol ? FISCAL_LEVERS : COLONIAL_LEVERS} view={view} onOrder={onOrder} />
 
+      {c.pol && <>
       <h3>Decretos</h3>
-      <p className="muted">Serviço civil, anticorrupção, servidão e autonomia ficam na aba Política, com a censura. Portos, propaganda e conscrição ficam na aba Mundo.</p>
+      <p className="muted">Serviço civil, anticorrupção, servidão e autonomia ficam na aba Política, com a censura. Portos, propaganda, conscrição e abolição ficam na aba Mundo.</p>
       <Decrees ids={DECREES} view={view} onOrder={onOrder} />
+      </>}
     </section>
   );
 }

@@ -13,15 +13,33 @@ export function stripIndustry(s: any) {
   return s;
 }
 
-/** Trégua sem fim entre todos: ninguém declara guerra e nenhum Estado morre. Para simular a partida que um save antigo teria tido. */
+/** Trégua sem fim entre todos, e colônias sem revolta: ninguém declara guerra, nenhum Estado morre e nenhuma colônia muda de dono. Para simular a partida que um save antigo teria tido. */
 export function keepPeace<T extends { world: any }>(s: T): T {
+  s.world.global.normDecolonization = 0.5; // nem guerra colonial nem protetorado
+  for (const c of s.world.countries) if (c.col) Object.assign(c.col, { dominion: true, cooldown: { slaveRevolt: 1e9 } });
   const n = s.world.countries.length;
   for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if (s.world.countries[a].pol && s.world.countries[b].pol) s.world.war.truces.push({ a, b, until: 1e9 });
   return s;
 }
 
-/** Tira de um save os campos da v13 (guerra e Estados que morrem). Só faz sentido com todos os países vivos. */
+/** Tira de um save os campos da v14 (colônias, abolição e hegemonia). */
+export function stripColonies(s: any) {
+  delete s.world.hegemony;
+  delete s.world.global?.abolitionPressure;
+  for (const c of s.world.countries) {
+    delete c.col;
+    delete c.freeing;
+    delete c.fiscal.colonialRev;
+    delete c.fiscal.spending.empire;
+    if (c.policy) c.policy.pending = c.policy.pending.filter((p: any) => !p.id.startsWith('abolition'));
+    for (const k of ['bondVigilantes', 'imperialFatigue', 'coalitionWarning']) delete c.pol?.cooldown[k];
+  }
+  return s;
+}
+
+/** Tira de um save os campos da v13 (guerra e Estados que morrem), e os da v14. Só faz sentido com todos os países vivos. */
 export function stripWar(s: any) {
+  stripColonies(s);
   delete s.world.war;
   delete s.handover;
   for (const c of s.world.countries) {

@@ -2,7 +2,7 @@
 // docs/pesquisa/equacoes/fiscal-a1.md.
 import { THETA2 } from './economy/organic.ts';
 import { ruling } from './systems/skills.ts';
-import type { Country, DecreeId, GameState, GroupId, LeverId } from './types.ts';
+import type { Country, DecreeId, GameState, GroupId, LeverId, World } from './types.ts';
 
 export interface Unlock { ok: boolean; falta: string[] }
 /** O que as regras leem do estado (o gerador passa só ano e mundo). */
@@ -14,6 +14,8 @@ const need = (falta: string[], cond: boolean, msg: string) => {
 
 /** Fatia de minorias a partir da qual há autonomia a conceder e revolta regional. */
 export const MINORITY = 0.1;
+/** Pressão abolicionista a partir da qual manter a escravidão custa caro, em casa e no comércio (design). */
+export const ABOLITION = 0.45;
 
 /** Pré-requisitos institucionais de uma alavanca ou decreto. Só lê o estado, então muda sozinho com ele. */
 export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
@@ -181,6 +183,16 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
     case 'endConscription':
       need(f, c.mil.conscription, 'conscrição em vigor');
       break;
+    case 'abolitionCompensated':
+      need(f, slavesOf(s.world, c).length > 0, 'trabalho forçado no país ou nas colônias');
+      need(f, c.fiscal.lastDefault < 0 || s.year - c.fiscal.lastDefault >= 10, '10 anos sem calote');
+      break;
+    case 'abolitionGradual':
+      need(f, slavesOf(s.world, c).some((o) => !o.freeing), 'trabalho forçado ainda sem lei de ventre livre');
+      break;
+    case 'abolitionImmediate':
+      need(f, slavesOf(s.world, c).length > 0, 'trabalho forçado no país ou nas colônias');
+      break;
     case 'purgeCircle':
       need(f, !isDemocracy(c), 'regime autocrático');
       need(f, c.axes.pers < 0.92, 'personalismo abaixo de 0,92');
@@ -190,8 +202,26 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
   return { ok: f.length === 0, falta: f };
 }
 
-/** Estados vivos que decidem. Colônias e fronteiras cobram tributos, mas não decidem na Fase 2. */
-export const sovereign = (c: Country) => c.alive && c.archetype !== 'colonia' && c.archetype !== 'fronteira';
+/** Estados vivos que decidem: nem dependência de uma metrópole, nem fronteira. */
+export const sovereign = (c: Country) => c.alive && c.metropole < 0 && c.archetype !== 'fronteira';
+/** Colônia ou protetorado. */
+export const isColony = (c: Country) => c.alive && c.metropole >= 0;
+/** O jogador governa um soberano ou uma dependência, nunca uma fronteira. */
+export const playable = (c: Country) => c.alive && c.archetype !== 'fronteira';
+/** Dependências de um país. */
+export const coloniesOf = (w: World, id: number) => w.countries.filter((o) => o.alive && o.metropole === id);
+/** O próprio país e as dependências dele que têm trabalho forçado. */
+export const slavesOf = (w: World, c: Country) => w.countries.filter((o) => o.alive && o.forcedLabor > 0 && (o === c || o.metropole === c.id));
+
+/** O que a assembleia de uma dependência decide, e a representação que ela precisa para isso (design). */
+export const COLONIAL_LEVERS: LeverId[] = ['land', 'excise', 'cadastre', 'canals', 'schools'];
+const HOME_RULE = 0.25;
+/** Quem manda na alavanca. `available` diz se o imposto rende, e vale também para o que a metrópole já cobra na colônia: a trava da ordem não pode ir lá. */
+export function canOrder(s: Ctx, c: Country, id: LeverId): Unlock {
+  if (!c.col) return available(s, c, id);
+  if (!COLONIAL_LEVERS.includes(id)) return { ok: false, falta: ['soberania'] };
+  return c.col.repImp < HOME_RULE ? { ok: false, falta: ['representação no império ≥ 0,25'] } : available(s, c, id);
+}
 /** Democracia (doc 2, limiares da D1.1): participação e liberdades. */
 export const isDemocracy = (c: Country) => c.axes.pol >= 0.5 && c.axes.lib >= 0.4;
 

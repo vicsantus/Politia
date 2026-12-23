@@ -16,9 +16,6 @@ export const D1_BANDS: Record<number, Record<Indicator, Band>> = {
   1870: { gdp: [1350, 2400], spread: [3.8, 8.5], urban: [11, 22], literacy: [13, 28], tfr: [4.4, 5.8], e0: [29, 40], democracy: [8, 30], colonial: [35, 72], centralBank: [15, 40], tax: [9, 19] },
 };
 
-/** Isenção transitória de 1850 e 1870 (docs/specs/adiado.md): nada cria colônias até a Fase 5c. */
-const EXEMPT: Indicator[] = ['colonial'];
-
 /**
  * Spread = PIB/cap dos 10% mais ricos da população ÷ o dos 10% mais pobres. A âncora de Maddison (2,9:1 em 1820) compara
  * Europa Ocidental (~13% da população) com a África (~7%); fatias de 20% dariam ~2,2 no mundo real.
@@ -54,9 +51,9 @@ export function indicators(w: World): Record<Indicator, number> {
     tfr: wavg((c) => c.demo.tfr),
     e0: wavg((c) => c.demo.e0),
     democracy: (100 * sov.filter(isDemocracy).length) / sov.length,
-    colonial: (100 * land.filter((p) => w.countries[p.owner].archetype === 'colonia').length) / land.length,
+    colonial: (100 * land.filter((p) => w.countries[p.owner].metropole >= 0).length) / land.length,
     centralBank: (100 * sov.filter((c) => c.centralBank).length) / sov.length,
-    tax: adv.reduce((s, c) => s + treasury(c), 0) / adv.length,
+    tax: adv.reduce((s, c) => s + treasury(c) - c.fiscal.colonialRev, 0) / adv.length, // o que o próprio povo paga
   };
 }
 
@@ -66,5 +63,5 @@ export function outOfBand(w: World, year: number): Indicator[] {
   return (Object.keys(b) as Indicator[]).filter((k) => v[k] < b[k][0] || v[k] > b[k][1]);
 }
 
-/** Uma rodada passa no marco com no máximo 2 fora (image304). Em 1850 e 1870, no máximo 1 entre os 9 que existem. */
-export const passes = (year: number, out: Indicator[]) => (year < 1850 ? out.length <= 2 : out.filter((k) => !EXEMPT.includes(k)).length <= 1);
+/** Uma rodada passa no marco com no máximo 2 fora entre os 10 (image304). */
+export const passes = (out: Indicator[]) => out.length <= 2;

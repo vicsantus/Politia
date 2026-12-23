@@ -28,7 +28,7 @@ $$D_{m,i} = \sum_j w_{ij}\,S_{m,j}\,H_j + 0{,}25 \cdot 0{,}35\,\text{clip}(2\,op
 
 - **Horizontal.** Desde a 5a, o peso bruto é o comércio bilateral, $(X_{ij} + X_{ji}) \cdot \text{Prox}_{ij} \cdot \pi_j$ (`geopolitica-doc4.md`): sanção e distância também seguram ideias. $\pi = 1 + 1{,}5\,\frac{\text{propaganda}}{0{,}6\%\,\text{do PIB}}$. Os pesos de cada país são normalizados e multiplicados por $\text{clip}_{[0{,}35;\,1]}(0{,}35 + 2\,open_i)$: país fechado recebe pouco. Com os portos fechados, $open$ conta 15%.
 - **Exemplo da revolução.** $H_j = 1 + 1{,}8/(0{,}25 + O_{\text{pol},i})$ nos 12 meses depois de uma revolução em $j$; senão, 1. É a heurística de Weyland: onde há poucos partidos e sindicatos, a revolução do vizinho convence mais.
-- **Vertical.** $h$ é o maior $Y\,(0{,}4 + open)$ entre os países da Era 1 em diante. `shortcut:` a hegemonia formal é da 5c.
+- **Vertical.** $h$ é o hegêmona (`hegemonia-doc6.md`), com força $1 - 0{,}30\,W$ pelo desgaste. Antes de haver um, é o maior $Y\,(0{,}4 + open)$ entre os países da Era 1 em diante.
 
 **Proximidade cultural** (o doc não dá fórmula):
 

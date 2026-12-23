@@ -6,6 +6,7 @@ import { topology, transitPenalty } from '../engine/systems/geo.ts';
 import { gravity } from '../engine/systems/trade.ts';
 import { warsOf } from '../engine/systems/war.ts';
 import type { GameEvent } from '../engine/types.ts';
+import { EmpirePanel } from './EmpirePanel.tsx';
 import { EventFeed } from './EventFeed.tsx';
 import type { PlayerView } from './Indicator.tsx';
 import { Decrees, Levers } from './Orders.tsx';
@@ -14,19 +15,21 @@ import { WarsPanel } from './WarsPanel.tsx';
 
 interface Props { view: PlayerView; events: GameEvent[]; onOrder: (body: CommandBody) => void; onSelect: (country: number) => void }
 
-/** Aba Mundo: relações e comércio do país, guerras ou acontecimentos. */
+/** Aba Mundo: relações e comércio do país, guerras, império ou acontecimentos. A dependência não tem relações próprias. */
 export function WorldPanel(props: Props) {
-  const [tab, setTab] = useState<'ties' | 'wars' | 'events'>('ties'), { world, c } = props.view, wars = warsOf(world, c.id).length;
+  const [tab, setTab] = useState<'ties' | 'wars' | 'empire' | 'events'>('ties'), { world, c } = props.view, wars = warsOf(world, c.id).length, now = tab === 'ties' && !c.pol ? 'wars' : tab;
   return (
     <>
       <nav className="subtabs" aria-label="Mundo">
-        <button aria-pressed={tab === 'ties'} onClick={() => setTab('ties')}>Relações</button>
-        <button aria-pressed={tab === 'wars'} onClick={() => setTab('wars')}>Guerras{wars > 0 && ` (${wars})`}</button>
-        <button aria-pressed={tab === 'events'} onClick={() => setTab('events')}>Eventos</button>
+        {c.pol && <button aria-pressed={now === 'ties'} onClick={() => setTab('ties')}>Relações</button>}
+        <button aria-pressed={now === 'wars'} onClick={() => setTab('wars')}>Guerras{wars > 0 && ` (${wars})`}</button>
+        <button aria-pressed={now === 'empire'} onClick={() => setTab('empire')}>Império</button>
+        <button aria-pressed={now === 'events'} onClick={() => setTab('events')}>Eventos</button>
       </nav>
-      {tab === 'ties' && <Relations {...props} />}
-      {tab === 'wars' && <WarsPanel view={props.view} onOrder={props.onOrder} onSelect={props.onSelect} />}
-      {tab === 'events' && <EventFeed world={world} events={props.events} playerId={c.id} />}
+      {now === 'ties' && <Relations {...props} />}
+      {now === 'wars' && <WarsPanel view={props.view} onOrder={props.onOrder} onSelect={props.onSelect} />}
+      {now === 'empire' && <EmpirePanel view={props.view} onOrder={props.onOrder} onSelect={props.onSelect} />}
+      {now === 'events' && <EventFeed world={world} events={props.events} playerId={c.id} />}
     </>
   );
 }

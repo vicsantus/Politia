@@ -4,7 +4,7 @@ Doc 4 (gravidade image4, CINC image13, ameaça image14, sanções, contágio, op
 
 Código em `src/engine/systems/`: `geo.ts` (topologia), `trade.ts` (gravidade), `diplomacy.ts` (relações) e `migration.ts`. As crises estão em `crises-era0.md` e as decisões da IA em `docs/specs/ia-completa.md`.
 
-Guerra, conquista e Estado sucessor vieram na 5b: `guerra-a5.md`. Independência das colônias e hegemonia formal são da 5c.
+Guerra, conquista e Estado sucessor vieram na 5b: `guerra-a5.md`. Independência das colônias e hegemonia vieram na 5c: `colonias-b4.md` e `hegemonia-doc6.md`. Elas somam ao comércio as rotas do hegêmona, os tratados desiguais e o bloqueio a quem mantém a escravidão.
 
 ## Topologia
 

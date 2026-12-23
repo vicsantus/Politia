@@ -12,6 +12,7 @@ import { psiShock } from './psi.ts';
 import { ruling } from './skills.ts';
 import { adjustDebt, inCivilWar, invaded, startCivilWar } from './state.ts';
 import { gravity, propaganda, type DipCtx, type Gravity } from './trade.ts';
+import { weaponize } from './hegemony.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
@@ -192,6 +193,7 @@ export function doDip(s: GameState, fromId: number, toId: number, action: DipAct
       endPact(s, a, b, 'fta');
       w.dip.sanctions.push({ from: fromId, to: toId, since: t, reason });
       addHostility(w, toId, fromId, 0.25);
+      weaponize(w, fromId, 0.08);
       log('sanction');
       return true;
     case 'liftSanction':
@@ -214,6 +216,7 @@ function covert(s: GameState, a: Country, b: Country, r: Rng): boolean {
   }
   if (exposed) {
     addHostility(w, b.id, a.id, 0.5);
+    weaponize(w, a.id, 0.08);
     for (const p of w.dip.pacts) {
       const friend = p.a === b.id ? p.b : p.a;
       if (p.kind === 'ally' && (p.a === b.id || p.b === b.id) && friend !== a.id) addHostility(w, friend, a.id, 0.2);

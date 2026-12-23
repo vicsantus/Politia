@@ -23,7 +23,7 @@ import { adultMean, secMean } from '../src/engine/systems/society.ts';
 import { treasury } from '../src/engine/systems/state.ts';
 import { trading } from '../src/engine/systems/trade.ts';
 import { step } from '../src/engine/tick.ts';
-import type { Country, CrisisId, Era, GameEvent, GameState, IdeologyId } from '../src/engine/types.ts';
+import { SCHEMA_VERSION, type Country, type CrisisId, type Era, type GameEvent, type GameState, type IdeologyId } from '../src/engine/types.ts';
 import { available, rateCap } from '../src/engine/unlock.ts';
 import { keepPeace, stripIdeologies, stripIndustry, stripSociety } from './helpers.ts';
 
@@ -452,7 +452,7 @@ describe('determinismo e save v11', () => {
       if (player) s.playerId = me.id;
       for (let m = 0; m < 240; m++) (me.pol!.crisis = null), step(s, []);
       const v10 = { ...stripIdeologies(JSON.parse(serialize(s))), schemaVersion: 10 }, m = migrate(structuredClone(v10));
-      expect([m.schemaVersion, m.quarters, m.history]).toEqual([13, [], v10.history]);
+      expect([m.schemaVersion, m.quarters, m.history]).toEqual([SCHEMA_VERSION, [], v10.history]);
       m.world.countries.forEach((x, i) => {
         const { pol, econ, fiscal } = structuredClone(x), o = v10.world.countries[i];
         expect(stripIdeologies({ world: { countries: [{ ...structuredClone(x), pol, econ, fiscal }] } }).world.countries[0]).toEqual(o);
@@ -469,7 +469,7 @@ describe('determinismo e save v11', () => {
     const s = newGame1771(1002);
     for (let m = 0; m < 24; m++) step(s, []);
     const v5: any = { ...stripSociety(stripIndustry(JSON.parse(serialize(s)))), schemaVersion: 5 }, m = migrate(v5);
-    expect([m.schemaVersion, finite(m)]).toEqual([13, true]);
+    expect([m.schemaVersion, finite(m)]).toEqual([SCHEMA_VERSION, true]);
     for (const c of sovs(m)) expect(c.pol!.leader.ideology).toBe('conservatism');
     for (let t = 0; t < 60; t++) step(m, []);
     expect(finite(m)).toBe(true);

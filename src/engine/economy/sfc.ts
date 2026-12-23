@@ -2,7 +2,7 @@
 // Parcial de propósito: inflação, câmbio real, Phillips e o resto do doc 1 são da Fase 6 (docs/specs/adiado.md).
 // Equações e design: docs/pesquisa/equacoes/sfc-3c.md. Tudo em % do PIB; fluxos por ano.
 import { normCdf, normInv } from '../systems/classes.ts';
-import { inCivilWar, netReparations, peaceBudget, quarterFiscal, rationed, S_C, spending, treasury } from '../systems/state.ts';
+import { domesticBudget, inCivilWar, netReparations, netTribute, quarterFiscal, rationed, S_C, spending, treasury } from '../systems/state.ts';
 import { gravity, trading, type Gravity } from '../systems/trade.ts';
 import { sovereign, type Ctx } from '../unlock.ts';
 import type { Country, GameState } from '../types.ts';
@@ -47,7 +47,7 @@ function propensity(c: Country): number {
 
 /** Demanda com o produto no potencial e quanto dela acompanha o produto. O sistema é linear, então o hiato sai direto. */
 function demand(s: Ctx, c: Country, dCredit: number): { D: number; slope: number } {
-  const e = c.econ, f = c.sfc, { T, G: all } = peaceBudget(c), debt = c.fiscal.spending.debt, G = all - debt, deficit = G + debt - T;
+  const e = c.econ, f = c.sfc, { T, G: all } = domesticBudget(c), debt = c.fiscal.spending.debt, G = all - debt, deficit = G + debt - T;
   const paid = deficit > 0 && rationed(s, c) ? Math.max(0, G - 0.5 * deficit) : G; // os atrasos não viram demanda
   const c1 = propensity(c);
   return {
@@ -126,8 +126,8 @@ function trade(s: GameState, all: Country[]): Gravity {
   });
   // A sobra do mundo sai de todos na proporção do volume de comércio
   const excess = sum(raw.map((x, i) => x * Y[i])) / sum(all.map((c, i) => volume(c) * Y[i]));
-  // Em dólares: a mesma indenização pesa diferente em cada PIB
-  const rep = all.map((c, i) => (100 * netReparations(s.world, c.id)) / Y[i]);
+  // Indenizações e tributo colonial, em dólares: a mesma quantia pesa diferente em cada PIB
+  const rep = all.map((c, i) => (100 * (netReparations(s.world, c.id) + netTribute(s.world, c.id))) / Y[i]);
   const ca = all.map((c, i) => raw[i] - excess * volume(c) - R_WORLD * c.sfc.ext + c.sfc.remit + rep[i]);
   // Parte do déficit coberta por empréstimo; o resto sai em metal, até onde houver
   const loan = all.map((c) => (rationed(s, c) ? 0 : clip((0.2 + 0.6 * c.phiCred) * (1 - c.sfc.stress) * (1 - tightness(c)))));

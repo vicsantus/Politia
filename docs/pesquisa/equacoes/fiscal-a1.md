@@ -93,7 +93,8 @@ O calote de um soberano raciona o crédito por **10 anos** (meio da faixa de 8�
 
 Sem isso, impérios continentais e reinos agrários caíam numa armadilha: terra travada em 5% sem cadastro, excise travada, exército no piso e $r_{\text{sov}}$ de ~12,5% depois do calote. O déficit era só de juros, a dívida virava bola de neve e a crise fiscal da Coroa reabria a cada fim de cooldown (3,5 por soberano em 50 anos; um país chegava a 30).
 
-- shortcut: colônias e fronteiras seguem com o calote automático, sem racionamento, até decidirem (Fase 5c).
+- shortcut: dependências e fronteiras seguem com o calote automático, sem racionamento. Na guerra de independência ele espera a paz.
+- O Tesouro da metrópole ganhou duas linhas na 5c: o tributo das colônias e a defesa e administração do império (`colonias-b4.md`).
 - shortcut: sob racionamento, cadastro e subsídio do pão entregam 100% do efeito, e a BUR não sente os atrasos além do termo de 2 anos pós-calote. Validado na 2c: não é exploit. Um jogador com cadastro e pão sempre no máximo, dando calote sempre que pode, tem 9,7 crises fiscais em 50 anos (a IA tem 1,5) e sofre a 1789 em 20% das partidas.
 
 ### Caixa do Tesouro (3c, design)

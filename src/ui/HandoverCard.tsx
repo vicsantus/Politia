@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import type { GameState, World } from '../engine/types.ts';
+import type { Country, GameState, World } from '../engine/types.ts';
+import { playable } from '../engine/unlock.ts';
 
 /** O país do jogador foi anexado: o jogo espera ele escolher outro. Os botões travam depois do clique até o snapshot fechar o card. */
 export function HandoverCard({ world, handover, onChoose }: { world: World; handover: NonNullable<GameState['handover']>; onChoose: (country: number) => void }) {
   const [sent, setSent] = useState(false);
   const { lostName, annexerId } = handover, winner = world.countries[annexerId];
-  const others = world.countries.filter((c) => c.pol && c !== winner).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const rest = world.countries.filter((c) => playable(c) && c !== winner).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const lists: [string, Country[]][] = [['Outro Estado soberano', rest.filter((c) => c.pol)], ['Uma colônia, para lutar pela independência', rest.filter((c) => c.col)]];
   const pick = (id: number) => (setSent(true), onChoose(id));
   return (
     <div className="crisis-backdrop">
@@ -19,18 +21,18 @@ export function HandoverCard({ world, handover, onChoose }: { world: World; hand
             </button>
           )}
         </div>
-        {others.length > 0 && (
-          <div className="country-list">
-            <div>
-              <h3>Outro Estado soberano</h3>
-              {others.map((c) => (
+        <div className="country-list">
+          {lists.filter(([, list]) => list.length > 0).map(([title, list]) => (
+            <div key={title}>
+              <h3>{title}</h3>
+              {list.map((c) => (
                 <button key={c.id} disabled={sent} onClick={() => pick(c.id)}>
                   {c.name}
                 </button>
               ))}
             </div>
-          </div>
-        )}
+          ))}
+        </div>
       </section>
     </div>
   );

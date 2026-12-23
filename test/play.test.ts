@@ -11,7 +11,7 @@ import { terms, target, GROUPS } from '../src/engine/systems/groups.ts';
 import { psiShock } from '../src/engine/systems/psi.ts';
 import { forecast, quarterFiscal, revenueOf, spending, treasury } from '../src/engine/systems/state.ts';
 import { step } from '../src/engine/tick.ts';
-import type { Country, GameState } from '../src/engine/types.ts';
+import { SCHEMA_VERSION, type Country, type GameState } from '../src/engine/types.ts';
 import { paint, politicalColors } from '../src/ui/lenses.ts';
 import { generateGeography } from '../src/engine/gen/geography.ts';
 
@@ -236,7 +236,7 @@ describe('"Por quê?" e histórico', () => {
       }
       return x;
     };
-    expect(same(stripSociety(stripIndustry(structuredClone(m))))).toEqual(same({ ...v4, schemaVersion: 13, history: [], quarters: [] }));
+    expect(same(stripSociety(stripIndustry(structuredClone(m))))).toEqual(same({ ...v4, schemaVersion: SCHEMA_VERSION, history: [], quarters: [] }));
     step(m, []);
     expect(m.history).toHaveLength(1);
   });

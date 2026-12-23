@@ -19,7 +19,7 @@ import { psiParts, updatePsi } from '../src/engine/systems/psi.ts';
 import { informal } from '../src/engine/systems/society.ts';
 import { adjustDebt, CASH_MAX, emptyMil, quarterFiscal, rationed, revenueOf, rSov, saving, spending, treasury, warTax } from '../src/engine/systems/state.ts';
 import { step } from '../src/engine/tick.ts';
-import type { Country, CrisisId, GameEvent, GameState } from '../src/engine/types.ts';
+import { SCHEMA_VERSION, type Country, type CrisisId, type GameEvent, type GameState } from '../src/engine/types.ts';
 import { available } from '../src/engine/unlock.ts';
 import { keepPeace, stripSfc } from './helpers.ts';
 import { mulberry32 } from '../src/engine/rng.ts';
@@ -43,16 +43,19 @@ const modern = (c: Country) => {
 
 describe('contas', () => {
   it('o mundo fecha, e cada estoque anda exatamente o que o fluxo manda: 3 sementes × 100 anos, com calotes e crises', () => {
-    const seen = { default: 0, rationed: 0, crisisDebt: 0, decreeDebt: 0, covertDebt: 0, war: 0, campaign: 0, warTax: 0, reparations: 0, overflow: 0 };
+    const seen = { default: 0, rationed: 0, crisisDebt: 0, decreeDebt: 0, covertDebt: 0, war: 0, campaign: 0, warTax: 0, reparations: 0, overflow: 0, fleets: 0 };
     let checked = 0, skipped = 0;
     for (const seed of [41, 42, 43]) {
       const s = newGame1771(seed), sov = s.world.countries.filter((c) => c.pol);
-      let crises: GameEvent[] = [], decrees: GameEvent[] = []; // `decrees`: o que o Estado gasta antes do fechamento, com as operações secretas
+      let crises: GameEvent[] = [], decrees: GameEvent[] = [], fleets: GameEvent[] = []; // `decrees`: o que o Estado gasta antes do fechamento, com as operações secretas; `fleets`: as expedições coloniais, depois dele
       const moved = new Set<number>(); // quem ganhou, perdeu ou dividiu território no mês: as contas mudam de dono
       eventHook.on = (e) => {
         if (e.kind === 'crisis') crises.push(e);
-        if (e.kind === 'decree' || e.kind === 'covert') decrees.push(e);
+        if (e.kind === 'decree' || e.kind === 'covert' || e.kind === 'abolition') decrees.push(e);
+        if (e.kind === 'colonized') fleets.push(e);
         if (e.kind === 'annexed' || e.kind === 'secession' || (e.kind === 'peace' && e.provs)) moved.add(e.c).add(e.other!);
+        if (e.kind === 'protectorate') moved.add(e.other!);
+        if (e.kind === 'independence') moved.add(e.c);
       };
       const halved = (c: Country) => crises.some((e) => e.c === c.id && (e.crisis === 'crownFiscal' || e.crisis === 'warDebtSpiral') && e.option === 0);
       // Quem mais paga juros é do jogador: a escolha dele cai entre dois ticks, então o calote se confere sem a conta do trimestre
@@ -62,7 +65,7 @@ describe('contas', () => {
       for (let m = 0; m < 1200; m++) {
         if (me.pol?.crisis) {
           // As saídas de paz mudam território: aqui o jogador recusa todas
-          const { id } = me.pol.crisis, net = me.debtPct - me.sfc.cash, k = ['peaceOffer', 'rearCollapse'].includes(id) ? 1 : CRISES[id].options.findIndex((_, i) => optionOk(s, me, id, i));
+          const { id } = me.pol.crisis, net = me.debtPct - me.sfc.cash, k = ['peaceOffer', 'rearCollapse', 'protectorateDemand'].includes(id) ? 1 : CRISES[id].options.findIndex((_, i) => optionOk(s, me, id, i));
           const half = (id === 'crownFiscal' || id === 'warDebtSpiral') && k === 0 ? me.debtPct / 2 : 0;
           expect(resolveCrisis(s, k)).toBe(true);
           expect(me.debtPct - me.sfc.cash).toBeCloseTo(net - half + (CRISES[id].options[k].debt ?? 0), 9);
@@ -73,10 +76,11 @@ describe('contas', () => {
         const book = sov.map((c) => ({ gov: ((c.debtPct - c.sfc.cash) * gdp(c)) / 100, out: ((c.sfc.res - c.sfc.ext) * gdp(c)) / 100, gap: c.sfc.gap, merc: c.econ.merc + c.econ.comp, tight: rationed(s, c), pay: c.mil.finance }));
         crises = [];
         decrees = [];
+        fleets = [];
         moved.clear();
         step(s, []);
         sov.forEach((c, i) => {
-          if (!c.alive || moved.has(c.id)) return;
+          if (!c.pol || moved.has(c.id)) return; // o protetorado tem calote automático, fora desta conta
           const f = c.sfc, Y = gdp(c), b = book[i], at = `${seed} ${c.name} ${s.tickIndex}`, mine = crises.filter((e) => e.c === c.id);
           let gov = b.gov, out = b.out, spent = 0;
           // O custo do decreto e o fechamento do Tesouro vêm antes de a demanda do trimestre mexer no PIB
@@ -98,6 +102,7 @@ describe('contas', () => {
             if (!o) continue; // crise aberta do jogador, ainda sem escolha
             if (o.debt) (gov += (o.debt / 100) * Y), (spent += o.debt), seen.crisisDebt++;
           }
+          for (const e of fleets) if (e.c === c.id) (gov += (e.debt! / 100) * Y), (spent += e.debt!), seen.fleets++;
           if (halved(c)) gov -= (c.debtPct / 100) * Y; // a metade que sumiu
           const now = ((c.debtPct - f.cash) * Y) / 100;
           // Três casos em que o estado não guarda o que o trimestre pagou: calote no mês do fechamento, que refaz as contas
@@ -525,7 +530,7 @@ describe('save v7 → v10', () => {
       step(s, []);
     }
     const v7: any = { ...stripSfc(JSON.parse(serialize(s))), schemaVersion: 7 }, m = migrate(structuredClone(v7));
-    expect(m.schemaVersion).toBe(13);
+    expect(m.schemaVersion).toBe(SCHEMA_VERSION);
     m.world.countries.forEach((c, i) => {
       const o = v7.world.countries[i];
       expect([c.gdpPerCap, c.wageRatio, c.debtPct, c.demo.gini, c.pol?.psi]).toEqual([o.gdpPerCap, o.wageRatio, o.debtPct, o.demo.gini, o.pol?.psi ?? undefined]);

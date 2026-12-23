@@ -16,7 +16,7 @@ import { updatePsi } from '../src/engine/systems/psi.ts';
 import { checkRegime, revolutionTrigger } from '../src/engine/systems/regime.ts';
 import { quarterFiscal, rationed, spending, treasury } from '../src/engine/systems/state.ts';
 import { step } from '../src/engine/tick.ts';
-import type { Country, GameEvent, GameState } from '../src/engine/types.ts';
+import { SCHEMA_VERSION, type Country, type GameEvent, type GameState } from '../src/engine/types.ts';
 import { available } from '../src/engine/unlock.ts';
 
 afterEach(() => (eventHook.on = undefined));
@@ -365,7 +365,7 @@ describe('determinismo e saves (2b)', () => {
       delete c.fiscal.ratesHist;
     }
     const s = migrate(v3);
-    expect([s.schemaVersion, s.year, s.month, s.tickIndex, s.playerId]).toEqual([13, 1790, 6, 233, 4]);
+    expect([s.schemaVersion, s.year, s.month, s.tickIndex, s.playerId]).toEqual([SCHEMA_VERSION, 1790, 6, 233, 4]);
     expect([s.events, s.history, s.quarters]).toEqual([[], [], []]);
     for (const c of s.world.countries) {
       expect(c.fiscal.revHist).toHaveLength(3);

@@ -4,7 +4,7 @@ Doc 9 §A5 (poder de combate, desgaste, paz), doc 4 §1 e §5 (terreno, aliança
 
 Código em `src/engine/systems/`: `war.ts` (guerra e paz), `territory.ts` (fronteiras) e `state.ts` (tropas e gasto). As crises estão em `crises-era0.md`, a queda do governante em `lideres-a6.md` e as decisões da IA em `docs/specs/ia-completa.md`.
 
-Ficam de fora: guerras coloniais e de independência (5c), armas nucleares e guerras por procuração (Fase 6).
+As guerras coloniais, de independência e de coalizão vieram na 5c: `colonias-b4.md` e `hegemonia-doc6.md`. Ficam de fora armas nucleares e guerras por procuração (Fase 6).
 
 ## Como funciona
 
@@ -107,14 +107,16 @@ ou quando o placar chega a 85 (design).
 | Troca de governo | 55 | o governante cai; 6% do PIB em 3 anos |
 | Dura | 65 | metade das províncias; 12 a 22% do PIB em 2 ou 4 anos; portos abertos; com placar ≥ 70, a autocracia vencida perde o governante |
 | Anexação | 75 | o país inteiro, com até 4 províncias, ou até 7 com placar ≥ 92 |
+| Tomar uma colônia (5c) | 40 | a colônia do perdedor mais próxima do vencedor, que precisa de litoral |
+| Protetorado (5c) | 50 | só na guerra colonial |
 
 - **Norma de integridade territorial ≥ 0,75:** nenhuma anexação, e cessão de 1 província.
-- **Povo que cabe numa paz (design):** a cessão leva até 25% do povo do vencedor. A anexação só vale para um país com até 80% desse povo. Sem o limite, um industrial pequeno que tomava meio país agrário deixava de ser industrial no mesmo mês, e um Estado engolia o continente. Governar povos maiores que o seu é papel das colônias (5c).
+- **Povo que cabe numa paz (design):** a cessão leva até 25% do povo do vencedor. A anexação só vale para um país com até 80% desse povo. Sem o limite, um industrial pequeno que tomava meio país agrário deixava de ser industrial no mesmo mês, e um Estado engolia o continente. Governar povos maiores que o seu é papel dos protetorados (`colonias-b4.md`).
 - **Indenização:** a âncora do doc é 2 a 22% de um PIB; a França pagou 22% em 2 anos depois de 1871, com o melhor crédito da Europa. O teto por ano é $(0{,}05 + 0{,}4\,\Phi)$ da receita de quem perde (design). Corre em dólares, em `World.war.reparations`, e entra na conta corrente dos dois lados. Acima de 8% do PIB por ano, vira revanchismo: Ψ +0,25 e hostilidade +0,40.
 - **Trégua** de 60 meses entre todos os que lutaram em lados opostos.
 - **Derrota:** Ψ +0,10 e FA −0,10, com 36 meses de risco para o governante (`lideres-a6.md`). Quem vence tem Ψ −0,08 e FA +0,08.
 
-A paz é procurada com placar de 75; depois de 18 meses com placar de 25 e o perdedor com cansaço de 0,5; depois de 24 meses com os dois acima de 0,55; depois de 72 meses; ou depois de 12 meses, se os juros de um dos dois líderes chegam a 30% da receita.
+A paz é procurada com placar de 75; depois de 18 meses com placar de 25 e o perdedor com cansaço de 0,5; depois de 24 meses com os dois acima de 0,55; depois de 72 meses; ou depois de 12 meses, se os juros de um dos dois líderes chegam a 30% da receita (menos os da colônia em revolta).
 
 Se o jogador lidera um dos lados, ele decide no card `peaceOffer`. A recusa vale por 6 meses. Só a derrota total (placar −100) é ditada.
 
@@ -154,6 +156,8 @@ O colapso da retaguarda também racha o império exausto: cansaço ≥ 0,80, min
 
 ## Medido
 
+Números da 5b. Os de hoje, com impérios, estão em `colonias-b4.md`.
+
 300 sementes × 100 anos (6 lotes de 50, das sementes 1000, 2000, 3000, 5000, 7000 e 9000), já com a correção da industrialização:
 
 | Medida | Alvo | Resultado |
@@ -179,4 +183,4 @@ O colapso da retaguarda também racha o império exausto: cansaço ≥ 0,80, min
 - **Espiral da dívida de guerra: quase nunca abre nas simulações** (apareceu em 1 de 12 lotes). A IA procura a paz antes de a dívida passar de 130% do PIB com Φ < 0,50. O jogador, que pode insistir, ainda chega lá.
 - Em 20 sementes × 143 anos, nenhum valor inválido, 15 a 22 guerras por rodada (mediana por lote), 2 países industriais em 90% e D1 de 95% em 1850 e 90% em 1870.
 
-Dois números saíram da calibração com as guerras: o limiar de queda do produto na crise bancária foi de 1,7% para 2,0% (`crises-era0.md`), e a IA só procura guerra com serviço da dívida abaixo de 12% da receita. Com 15%, eram 72,5% e não 76% as partidas com 2 industriais.
+Dois números saíram da calibração com as guerras: o limiar de queda do produto na crise bancária foi de 1,7% para 2,0% (hoje 2,2%, `crises-era0.md`), e a IA só procura guerra com serviço da dívida abaixo de 12% da receita. Com 15%, eram 72,5% e não 76% as partidas com 2 industriais.

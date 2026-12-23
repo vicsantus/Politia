@@ -1,10 +1,11 @@
 // Execução de alavancas e decretos (A1, B1, B3, A3), vontade do governante e veto (doc 2, doc 9 A6). Mesmas regras para jogador e IA.
-import { DECREE, DECREE_DEBT, DECREE_SHOCK, LAPSING, LEVER, POLITICAL_DECREES, RIVAL } from '../content/levers.ts';
+import { DECREE, DECREE_DEBT, DECREE_SHOCK, EMPIRE_DECREES, LAPSING, LEVER, POLITICAL_DECREES, RIVAL } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
 import { activatePlan, deactivatePlan } from '../economy/plan.ts';
 import { logEvent } from '../events.ts';
-import { available, isDemocracy, rateCap, sovereign } from '../unlock.ts';
+import { available, canOrder, isDemocracy, rateCap, sovereign } from '../unlock.ts';
 import type { Country, DecreeId, GameState, GroupId, LeverId, VetoBy } from '../types.ts';
+import { abolish } from './colonies.ts';
 import { onClosePorts } from './diplomacy.ts';
 import { FA_CRIT, GROUPS, shock } from './groups.ts';
 import { personalize } from './leaders.ts';
@@ -38,7 +39,7 @@ export function leverRange(c: Country, lever: LeverId): [number, number] {
 /** Ajusta uma alavanca −/+ dentro do passo, do teto e dos pré-requisitos. Devolve false se recusada. */
 export function setLever(s: GameState, c: Country, lever: LeverId, value: number): boolean {
   const def = LEVER[lever];
-  if (!sovereign(c) || !available(s, c, lever).ok || !Number.isFinite(value)) return false;
+  if (!canOrder(s, c, lever).ok || !Number.isFinite(value)) return false;
   const stepped = Math.round(value / def.step) * def.step, [lo, hi] = leverRange(c, lever), before = c.policy.rates[lever];
   const now = (c.policy.rates[lever] = Math.min(hi, Math.max(lo, +stepped.toFixed(2))));
   if (lever === 'censorship' && now > before && now > FREE_PRESS && isDemocracy(c)) erode(c, 0.02, 0.01);
@@ -146,7 +147,7 @@ export function enactDue(s: GameState, c: Country) {
     shock(c, Object.fromEntries(loss.map(([g, v]) => [g, friction && v < 0 ? 1.5 * v : v])));
     adjustDebt(c, debt);
     erode(c, friction ? 0.04 : 0, vetoIq + (friction ? 0.03 : 0));
-    logEvent(s, { t: s.tickIndex, c: c.id, kind: 'decree', decree: id, ...(debt && { debt }) }, c.id === s.playerId);
+    logEvent(s, { t: s.tickIndex, c: c.id, kind: 'decree', decree: id, ...(debt && { debt }) }, c.id === s.playerId && !EMPIRE_DECREES.includes(id)); // a abolição tem notícia própria
     switch (id) {
       case 'consolidateDebt': // B1: exige ceder o orçamento ao Legislativo (ConfLeg +0,20)
         c.fiscal.consolidated = true;
@@ -257,6 +258,15 @@ export function enactDue(s: GameState, c: Country) {
         break;
       case 'endConscription':
         c.mil.conscription = false;
+        break;
+      case 'abolitionCompensated':
+        abolish(s, c, 'compensated');
+        break;
+      case 'abolitionGradual':
+        abolish(s, c, 'gradual');
+        break;
+      case 'abolitionImmediate':
+        abolish(s, c, 'immediate');
         break;
       case 'closePorts':
         c.econ.closedPorts = true;

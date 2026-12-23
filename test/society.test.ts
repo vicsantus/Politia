@@ -14,7 +14,7 @@ import { decree, enactDue, setLever } from '../src/engine/systems/policy.ts';
 import { ageYear, informal, lifeExpectancy, quarterCities, stable, yearRegions, yearSociety } from '../src/engine/systems/society.ts';
 import { quarterFiscal, revenueOf, spending } from '../src/engine/systems/state.ts';
 import { step } from '../src/engine/tick.ts';
-import type { Country, GameState } from '../src/engine/types.ts';
+import { SCHEMA_VERSION, type Country, type GameState } from '../src/engine/types.ts';
 import { paint } from '../src/ui/lenses.ts';
 import { keepPeace, stripSociety } from './helpers.ts';
 
@@ -318,7 +318,7 @@ describe('saves (v7)', () => {
     run(s, 720);
     const old: any = { ...stripSociety(JSON.parse(serialize(s))), schemaVersion: 6 }, v6 = structuredClone(old);
     const m = migrate(v6);
-    expect(m.schemaVersion).toBe(13);
+    expect(m.schemaVersion).toBe(SCHEMA_VERSION);
     expect(m.world.countries.some((c) => c.econ.theta > 0.1)).toBe(true);
     m.world.countries.forEach((c, i) => {
       const o = old.world.countries[i];

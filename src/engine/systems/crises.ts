@@ -1,4 +1,5 @@
-// Gatilhos, abertura e resolução das crises (só soberanos). Opções e efeitos: content/crises.ts.
+// Gatilhos, abertura e resolução das crises. Só soberanos as abrem sozinhos; a colônia do jogador recebe as que vêm da metrópole. Opções e efeitos:
+// content/crises.ts.
 import { CRISES } from '../content/crises.ts';
 import { DECREE_SHOCK } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
@@ -6,7 +7,7 @@ import { planKY, stagnant } from '../economy/plan.ts';
 import { reserveGoal } from '../economy/sfc.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
-import { isDemocracy, MINORITY, SABOTAGE, type Ctx } from '../unlock.ts';
+import { coloniesOf, isDemocracy, MINORITY, SABOTAGE, type Ctx } from '../unlock.ts';
 import type { Axes, Country, CrisisId, GameState, GroupId } from '../types.ts';
 import { aiChoose, STRONGMAN } from './ai.ts';
 import type { TradeWar } from './diplomacy.ts';
@@ -16,11 +17,16 @@ import { decree } from './policy.ts';
 import { psiShock } from './psi.ts';
 import { oPol, syncRegime } from './regime.ts';
 import { affPol, youthShare } from './society.ts';
-import { adjustDebt, inWar } from './state.ts';
+import { adjustDebt, inWar, netEmpire } from './state.ts';
 import { breakAway } from './territory.ts';
 import { gravity } from './trade.ts';
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
+
+/** Quem guarda a crise aberta e as carências: o governo do soberano, ou a administração da dependência. */
+const holder = (c: Country) => c.pol ?? c.col!;
+/** Crise que espera o jogador. */
+export const crisisOf = (c: Country | undefined) => c?.pol?.crisis ?? c?.col?.crisis ?? null;
 
 export const optionOk = (s: Ctx, c: Country, id: CrisisId, k: number) => CRISES[id].options[k]?.ok?.(s, c) ?? k < CRISES[id].options.length;
 
@@ -37,12 +43,12 @@ export function optionLoy(id: CrisisId, k: number): Partial<Record<GroupId, numb
  * Se o jogador já tem uma crise aberta (só ocorre se o tick rodar com ela pendente), a nova é resolvida pela IA.
  */
 export function openCrisis(s: GameState, c: Country, id: CrisisId, trigger: Record<string, number>, r: Rng) {
-  if (c.id === s.playerId && !c.pol!.crisis) {
-    c.pol!.crisis = { id, opened: s.tickIndex, trigger };
+  if (c.id === s.playerId && !crisisOf(c)) {
+    holder(c).crisis = { id, opened: s.tickIndex, trigger };
     logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id });
     return;
   }
-  applyOption(s, c, id, aiChoose(s, c, id, r), trigger);
+  applyOption(s, c, id, aiChoose(s, c, id, r, trigger), trigger);
 }
 
 /** Contágio (doc 4 §5): a quebra de um país assusta os bancos de quem faz com ele 10% do PIB ou mais, menos onde sobram reservas. */
@@ -56,7 +62,7 @@ function contagion(s: GameState, c: Country) {
 }
 
 function applyOption(s: GameState, c: Country, id: CrisisId, k: number, trigger: Record<string, number>) {
-  const o = CRISES[id].options[k], p = c.pol!;
+  const o = CRISES[id].options[k];
   if (o.loy) shock(c, o.loy);
   for (const [a, d] of Object.entries(o.axes ?? {}) as [keyof Axes, number][]) c.axes[a] = clip(c.axes[a] + d);
   if (o.psi) psiShock(c, o.psi);
@@ -64,28 +70,28 @@ function applyOption(s: GameState, c: Country, id: CrisisId, k: number, trigger:
   if (o.decree) decree(s, c, o.decree, false, true);
   if (o.bread) c.policy.subsidy = true;
   o.act?.(s, c, trigger);
-  if (!c.pol) return logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id, option: k }, c.id === s.playerId); // a paz aceita acabou com o país
+  if (!c.alive) return logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id, option: k }, c.id === s.playerId); // a paz aceita acabou com o país
   if (id === 'bankingCrisis' || id === 'suddenStop') contagion(s, c);
-  syncRegime(s, c);
-  if (CRISES[id].cooldown) p.cooldown[id] = s.tickIndex + CRISES[id].cooldown;
+  if (c.pol) syncRegime(s, c);
+  if (CRISES[id].cooldown) holder(c).cooldown[id] = s.tickIndex + CRISES[id].cooldown;
   logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id, option: k }, c.id === s.playerId);
 }
 
 /** Escolha do jogador. O Worker chama entre dois ticks; o replay chama no início do tick seguinte. Não usa rng. */
 export function resolveCrisis(s: GameState, option: number): boolean {
-  const c = s.world.countries[s.playerId], p = c?.pol;
-  if (!p?.crisis || !Number.isInteger(option) || !optionOk(s, c, p.crisis.id, option)) return false;
-  const { id, trigger } = p.crisis;
-  p.crisis = null;
+  const c = s.world.countries[s.playerId], crisis = crisisOf(c);
+  if (!crisis || !Number.isInteger(option) || !optionOk(s, c, crisis.id, option)) return false;
+  const { id, trigger } = crisis;
+  holder(c).crisis = null;
   applyOption(s, c, id, option, trigger);
   return true;
 }
 
 /** O jogador deixou o país com uma crise aberta: a IA, que agora o governa, responde. */
 export function dropCrisis(s: GameState, c: Country, r: Rng) {
-  const { id, trigger } = c.pol!.crisis!;
-  c.pol!.crisis = null;
-  applyOption(s, c, id, aiChoose(s, c, id, r), trigger);
+  const { id, trigger } = crisisOf(c)!;
+  holder(c).crisis = null;
+  applyOption(s, c, id, aiChoose(s, c, id, r, trigger), trigger);
 }
 
 /** Alta de θ em 12 meses que, com o salário parado há 3 anos, abre a agitação ludista (B2, image201). */
@@ -93,8 +99,8 @@ const LUDDITE = 0.012;
 
 /** Pressão cambial (0–100) que abre a parada súbita (design: o limiar está cortado na imagem). */
 export const SUDDEN_STOP = 20;
-/** Queda do produto que, com o crédito 2 p.p. acima da tendência, quebra os bancos (design; era 0,017 até as guerras da 5b agitarem o comércio). */
-const SLUMP = 0.02;
+/** Queda do produto que, com o crédito 2 p.p. acima da tendência, quebra os bancos (design; era 0,017 até as guerras da 5b agitarem o comércio, e 0,020 até os impérios da 5c). */
+const SLUMP = 0.022;
 
 /** Desigualdade horizontal (doc 2 §5, Østby): exclusão política da região, renda abaixo da do núcleo e falta de autonomia. */
 export const exclusion = (c: Country) =>
@@ -183,14 +189,14 @@ const K_COST = 0.5;
 /** Lucro da companhia: fatia do PIB mercantil, sujeita às safras das colônias (modelo Bengal 1770). */
 const K_PROFIT = 0.3;
 
-/** Anual: conta os anos seguidos em que o custo militar colonial supera o lucro da companhia. */
+/** Anual: conta os anos seguidos em que o custo militar colonial supera o lucro da companhia, ou em que o império dá prejuízo ao Tesouro. */
 export function yearCompany(s: GameState, c: Country) {
-  const cols = s.world.countries.filter((o) => o.metropole === c.id);
+  const cols = coloniesOf(s.world, c.id).filter((o) => o.colonyType); // protetorado se governa pelo Estado, não pela companhia
   if (!cols.length || c.econ.comp <= 0) return void (c.econ.companyLoss = 0);
   const colPop = cols.reduce((a, o) => a + o.pop, 0);
   const harvest = cols.reduce((a, o) => a + 0.6 + (0.6 * signals(o).harvest) / 100, 0) / cols.length;
   const m = signals(c);
   const cost = K_COST * c.policy.rates.army * (colPop / (colPop + c.pop));
   const profit = K_PROFIT * (m.company / 100) * m.merc * harvest;
-  c.econ.companyLoss = cost > profit ? c.econ.companyLoss + 1 : 0;
+  c.econ.companyLoss = cost > profit || netEmpire(c) < -0.3 ? c.econ.companyLoss + 1 : 0;
 }

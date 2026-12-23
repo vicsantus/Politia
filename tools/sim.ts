@@ -1,7 +1,8 @@
 // Monte Carlo sem UI: N sementes × M anos. Falha com NaN/Infinity, replay não-determinístico, D1 reprovado, contas externas que não
 // fecham, soberano com receita 0, país que nasce com o rótulo errado, rei que vira primeiro-ministro ou, com --d1 e 100 anos, menos de 60% das
 // rodadas com 2 países industriais.
-// O bloco war5b mede guerras, fronteiras e a queda de governantes depois da derrota.
+// O bloco war5b mede guerras entre soberanos, fronteiras e a queda de governantes depois da derrota; o colonies5c, impérios, independências, abolição e
+// hegemonia. Com --d1 e 20 sementes ou mais, falha também se a área colonial ficar na faixa em menos de 60% das rodadas de um marco.
 // Uso: node tools/sim.ts --seeds 20 --years 50 [--from 1000] [--d1] [--replay 5] [--verbose]. Com --years 143, o bloco diplomacy5a mede os bancos
 // centrais em 1900 e 1913.
 import { takeDue, type Command } from '../src/engine/commands.ts';
@@ -73,6 +74,10 @@ const fall = (): Fall => ({ years: 0, exits: 0 });
 const war = { count: [] as number[], extinct: [] as number[], born: [] as number[], kinds: {} as Record<string, number>, peaces: {} as Record<string, number>, months: [] as number[], stuck: 0, honored: 0, provs: 0, finance: {} as Record<string, number>, doctrine: {} as Record<string, number>, peak: { ww: [] as number[], mob: [] as number[], campaign: [] as number[], debt: [] as number[] }, falls: { autocracyLost: fall(), autocracy: fall(), democracyLost: fall(), democracy: fall() }, yearsAtWar: 0 };
 const live = new Map<number, { t: number; ww: number; mob: number; campaign: number; debt: number }>();
 const fallOf = (c: Country) => war.falls[`${isDemocracy(c) ? 'democracy' : 'autocracy'}${c.mil.defeatUntil >= 0 ? 'Lost' : ''}`];
+// Colônias e hegemonia (5c): por rodada, e a área colonial em cada marco
+const zero = () => ({ colonized: 0, protectorates: 0, dominions: 0, freed: 0, freedByWar: 0, slaveRevolts: 0, ceded: 0, coalitions: 0 });
+const col = { runs: [] as ReturnType<typeof zero>[], routes: {} as Record<string, number>, freedYears: [] as number[], area: {} as Record<number, number[]>, defaults: 0, colonyYears: 0, revolts: { settler: { won: 0, lost: 0, other: 0 }, rest: { won: 0, lost: 0, other: 0 } }, heg: [] as { year: number; phase: number; phase2: number }[], treaties: 0, last: new Map<number, number>(), rebels: new Map<number, { settler: boolean; done?: true }>() };
+const COL_YEARS = [1771, 1800, 1820, 1850, 1870, 1900];
 const CONST = 'Monarquia Constitucional', last = new Map<number, { regime: string; since: number }>();
 let counting = false;
 eventHook.on = (e, s) => {
@@ -94,14 +99,34 @@ eventHook.on = (e, s) => {
     }
   } else if (e.kind === 'war') {
     if (e.allied) war.honored++;
-    else war.count[war.count.length - 1]++, inc(war.kinds, e.warKind!);
-  } else if (e.kind === 'peace') inc(war.peaces, e.provs && e.rep ? 'provsAndMoney' : e.provs ? 'provs' : e.rep ? 'money' : 'plain'), (war.provs += e.provs ?? 0);
+    else {
+      inc(war.kinds, e.warKind!);
+      if (e.warKind === 'conquest' || e.warKind === 'openPorts') war.count[war.count.length - 1]++;
+      if (e.warKind === 'coalition') col.runs.at(-1)!.coalitions++;
+      if (e.warKind === 'independence') col.rebels.set(e.c, { settler: s.world.countries[e.c].colonyType === 'povoamento' });
+    }
+  } else if (e.kind === 'peace' && col.rebels.has(e.other!) && s.world.countries[e.other!].col) {
+    col.revolts[col.rebels.get(e.other!)!.settler ? 'settler' : 'rest'][s.world.countries[e.other!].col!.indep === 0.25 ? 'lost' : 'other']++, col.rebels.delete(e.other!);
+  } else if (e.kind === 'peace') (col.runs.at(-1)!.ceded += +(e.colony !== undefined)), inc(war.peaces, e.provs && e.rep ? 'provsAndMoney' : e.provs ? 'provs' : e.rep ? 'money' : 'plain'), (war.provs += e.provs ?? 0);
   else if (e.kind === 'annexed') war.extinct[war.extinct.length - 1]++, inc(war.peaces, 'annexed');
   else if (e.kind === 'secession') war.born[war.born.length - 1]++;
-  else if (e.kind === 'pact') inc(dip.events, `${e.pact}${e.ended ? 'Ended' : ''}`);
+  else if (e.kind === 'pact') inc(dip.events, `${e.pact}${e.ended ? 'Ended' : ''}`), (col.treaties += +(e.pact === 'unequal'));
   else if (e.kind === 'sanction' || e.kind === 'rival') inc(dip.events, `${e.kind}${e.ended ? 'Ended' : ''}`);
   else if (e.kind === 'covert') inc(dip.events, `covert${e.ok ? 'Ok' : 'Failed'}${e.exposed ? 'Exposed' : ''}`);
-  else if (e.kind === 'revolution') pol.rev[pol.rev.length - 1]++;
+  else if (e.kind === 'colonized') col.runs.at(-1)!.colonized++;
+  else if (e.kind === 'protectorate') col.runs.at(-1)!.protectorates++;
+  else if (e.kind === 'dominion') col.runs.at(-1)!.dominions += +(e.ok !== false);
+  else if (e.kind === 'abolition') inc(col.routes, e.route!), (col.runs.at(-1)!.slaveRevolts += +(e.route === 'revolt'));
+  else if (e.kind === 'independence') {
+    const now = col.runs.at(-1)!;
+    now.freed++, (now.freedByWar += +!e.ok), col.freedYears.push(s.year);
+    const was = col.rebels.get(e.c);
+    if (was && !e.ok) col.revolts[was.settler ? 'settler' : 'rest'].won++, col.rebels.delete(e.c);
+  } else if (e.kind === 'hegemon') {
+    const now = col.heg.at(-1)!;
+    if (e.phase === undefined) now.year ||= s.year;
+    else (now.phase = Math.max(now.phase, e.phase)), e.phase >= 2 && (now.phase2 ||= s.year);
+  } else if (e.kind === 'revolution') pol.rev[pol.rev.length - 1]++;
   else if (e.kind === 'bonaparte') pol.bonaparte++;
   else if (e.kind === 'wave') reg.waves[reg.waves.length - 1]++;
   else if (e.kind === 'coupFailed') reg.failed++;
@@ -116,7 +141,7 @@ eventHook.on = (e, s) => {
 };
 
 const results = [];
-const marks: Record<number, { pass: number; runs: number; out: Partial<Record<Indicator, number>>; values: Record<string, number[]> }> = {};
+const marks: Record<number, { pass: number; runs: number; colonial: number; out: Partial<Record<Indicator, number>>; values: Record<string, number[]> }> = {};
 let failed = false;
 for (let k = 0; k < seeds; k++) {
   const seed = from + k;
@@ -127,7 +152,8 @@ for (let k = 0; k < seeds; k++) {
   inst.warEnd.clear();
   reg.waves.push(0);
   war.count.push(0), war.extinct.push(0), war.born.push(0);
-  last.clear(), live.clear();
+  last.clear(), live.clear(), col.last.clear(), col.rebels.clear();
+  col.runs.push(zero()), col.heg.push({ year: 0, phase: 0, phase2: 0 });
   const gini: number[] = [];
   const a = run(seed, (s) => {
     const sov = s.world.countries.filter((c) => c.pol), traders = s.world.countries.filter(trading), Y = traders.map(gdp), total = Y.reduce((x, y) => x + y, 0);
@@ -135,7 +161,14 @@ for (let k = 0; k < seeds; k++) {
     if (s.year === 1771) gini.push(...s.world.countries.map((c) => c.demo.gini));
     for (const k of ['ca', 'ext', 'remit'] as const) fin.world = Math.max(fin.world, Math.abs(traders.reduce((x, c, i) => x + c.sfc[k] * Y[i], 0) / total));
     if (s.year in CB_BANDS) (dip.banks[s.year] ??= []).push((100 * sov.filter((c) => c.centralBank).length) / sov.length);
-    dip.badColonies += traders.filter((c) => !c.pol && (c.era > 0 || !(c.sfc.res > 0))).length;
+    dip.badColonies += traders.filter((c) => c.col && ((!c.col.dominion && c.era > 0) || (c.colonyType && !(c.sfc.res > 0)))).length;
+    if (COL_YEARS.includes(s.year)) (col.area[s.year] ??= []).push(indicators(s.world).colonial);
+    for (const c of traders) if (c.col) {
+      const at = c.fiscal.lastDefault;
+      col.colonyYears++;
+      if (at >= 0 && at !== col.last.get(c.id)) col.defaults++;
+      col.last.set(c.id, at);
+    }
     fin.years2 += sov.filter((c) => c.era >= 2).length;
     if (MARKS.includes(s.year)) {
       const row = (fin.marks[s.year] ??= {}), add = (k: string, v: number) => (row[k] ??= []).push(v);
@@ -177,10 +210,11 @@ for (let k = 0; k < seeds; k++) {
         if (c.pol && c.regime === 'Monarquia Absoluta') pol.elite.push(c.pol.groups.EA.w + c.pol.groups.IR.w + c.pol.groups.FA.w + c.pol.groups.BUR.w);
       }
     if (!d1 || !MARKS.includes(s.year)) return;
-    const m = (marks[s.year] ??= { pass: 0, runs: 0, out: {}, values: {} });
+    const m = (marks[s.year] ??= { pass: 0, runs: 0, colonial: 0, out: {}, values: {} });
     const out = outOfBand(s.world, s.year);
     m.runs++;
-    if (passes(s.year, out)) m.pass++;
+    if (passes(out)) m.pass++;
+    m.colonial += +!out.includes('colonial');
     for (const i of out) m.out[i] = (m.out[i] ?? 0) + 1;
     for (const [i, v] of Object.entries(indicators(s.world))) (m.values[i] ??= []).push(v);
   }, (s) => {
@@ -237,10 +271,12 @@ const fmt = (xs: number[]) => {
 if (fin.world > 1e-12 || dip.badColonies || inst.noRevenue || reg.mismatch || reg.kings) failed = true;
 const report = Object.entries(marks).map(([year, m]) => {
   const rate = m.pass / m.runs;
-  if (rate < 0.8) failed = true;
+  // Com `colonial` sempre fora, a regra dos 2 indicadores ainda passaria: a área colonial tem trava própria
+  if (rate < 0.8 || (seeds >= 20 && m.colonial / m.runs < 0.6)) failed = true;
   return {
     year: Number(year),
     passRate: +rate.toFixed(2),
+    colonialInBand: +(m.colonial / m.runs).toFixed(2),
     outOfBand: m.out,
     ...(flag('verbose') && {
       minMedMax: Object.fromEntries(Object.entries(m.values).map(([i, xs]) => [i, `${fmt(xs)}  [${D1_BANDS[Number(year)][i as Indicator].join('–')}]`])),
@@ -283,6 +319,12 @@ const society = {
   bornBelow030: soc.bornLow,
   atEnd: Object.fromEntries(Object.entries(soc.rows).map(([a, row]) => [a, Object.fromEntries(Object.entries(row).map(([k, xs]) => [k, fmt(xs)]))])),
 };
+/** Quantas rodadas pararam em cada valor. */
+function share3(xs: number[]) {
+  const o: Record<string, number> = {};
+  for (const x of xs) o[x] = (o[x] ?? 0) + 1;
+  return o;
+}
 const mean = (xs: number[]) => +(xs.reduce((x, y) => x + y, 0) / Math.max(1, xs.length)).toFixed(3);
 const finance = {
   worldImbalance: fin.world,
@@ -316,7 +358,7 @@ const diplomacy5a = {
   pactsAtEnd: fmt(dip.pactsAtEnd),
   remittancesAbove01: fmt(dip.remitters), // países que recebem mais de 0,1% do PIB
   closedPortsAtEnd: dip.closed,
-  badColonies: dip.badColonies, // colônia industrializada ou sem metal
+  badColonies: dip.badColonies, // dependência sem Domínio industrializada, ou colônia sem metal
   // % dos soberanos com banco central (mínimo / mediana / máximo) e fração das rodadas na faixa
   centralBanks: Object.fromEntries(Object.entries(dip.banks).map(([y, xs]) => {
     const [lo, hi] = CB_BANDS[Number(y)];
@@ -337,11 +379,27 @@ const war5b = {
   // Quedas à força: golpe, junta, revolta, atentado e remoção por outro Estado
   falls: Object.fromEntries(Object.entries(war.falls).map(([k, f]) => [k, rate(f)])),
 };
+const perRun = (k: keyof ReturnType<typeof zero>) => `${mean(col.runs.map((x) => x[k]))} (${fmt(col.runs.map((x) => x[k]))})`;
+const freed = [...col.freedYears].sort((a, b) => a - b);
+const colonies5c = {
+  // Média (mínimo / mediana / máximo) por rodada
+  ...Object.fromEntries(Object.keys(zero()).map((k) => [k, perRun(k as keyof ReturnType<typeof zero>)])),
+  runsWithoutFreedom: mean(col.runs.map((x) => +!x.freed)),
+  freedYears: freed.length ? [0, 0.25, 0.5, 0.75].map((p) => freed[Math.floor(p * freed.length)]).concat(freed.at(-1)!).join(' / ') : '-',
+  revolts: col.revolts, // guerras de independência: vencidas, perdidas e acabadas num compromisso ou em curso
+  abolitions: col.routes,
+  areaPct: Object.fromEntries(Object.entries(col.area).map(([y, xs]) => [y, fmt(xs)])),
+  defaultsPerColony100y: +((100 * col.defaults) / Math.max(1, col.colonyYears)).toFixed(2),
+  hegemonBy1870: mean(col.heg.map((x) => +(x.year > 0 && x.year <= 1870))),
+  hegemonYear: fmt(col.heg.filter((x) => x.year).map((x) => x.year)),
+  phase2: mean(col.heg.map((x) => +(x.phase >= 2))), phase2By1870: mean(col.heg.map((x) => +(x.phase2 > 0 && x.phase2 <= 1870))), topPhase: share3(col.heg.map((x) => x.phase)),
+  unequalTreaties: +(col.treaties / seeds).toFixed(2),
+};
 const share = (o: Record<string, number>, n: number) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, +((100 * v) / n).toFixed(1)]));
 const ideology4c = {
   // % das rodadas com a família ativa em algum país em 1870
   runsActive1870: share(ideo.reach, seeds),
   marks: Object.fromEntries(Object.entries(ideo.marks).map(([y, m]) => [y, { plans: m.plans, activePct: share(m.active, m.n), emergentPct: share(m.emergent, m.n), rulingPct: share(m.ruling, m.n) }])),
 };
-console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, regime4b: flag('verbose') ? regime4b : undefined, ideology4c: flag('verbose') ? ideology4c : undefined, diplomacy5a: flag('verbose') ? diplomacy5a : undefined, war5b: flag('verbose') ? war5b : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
+console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, regime4b: flag('verbose') ? regime4b : undefined, ideology4c: flag('verbose') ? ideology4c : undefined, diplomacy5a: flag('verbose') ? diplomacy5a : undefined, war5b: flag('verbose') ? war5b : undefined, colonies5c: flag('verbose') ? colonies5c : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
 process.exit(failed ? 1 : 0);

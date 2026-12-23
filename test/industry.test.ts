@@ -13,7 +13,7 @@ import { initCulture } from '../src/engine/systems/society.ts';
 import { initInstitutions, quarterFiscal, spending, treasury } from '../src/engine/systems/state.ts';
 import { mulberry32 } from '../src/engine/rng.ts';
 import { step } from '../src/engine/tick.ts';
-import type { Country, GameEvent, GameState } from '../src/engine/types.ts';
+import { SCHEMA_VERSION, type Country, type GameEvent, type GameState } from '../src/engine/types.ts';
 import { available } from '../src/engine/unlock.ts';
 import { stripIndustry, stripRegimes, stripSociety } from './helpers.ts';
 
@@ -318,7 +318,7 @@ describe('"Por quê?" e saves da 3a', () => {
     // Colunas antigas corrigidas pelo desvio da estimativa de hoje; as novas repetem a estimativa de hoje
     const c = s.world.countries[s.playerId], guess = (k: SeenKey) => seen(s.seed, s.year, c, k).value;
     const row = [0, guess('gdp') / c.gdpPerCap, (2 * guess('wage')) / c.wageRatio, 3, 4, 0.5 + seenPol(s.seed, s.year, c, 'psi').value - c.pol!.psi.v, (6 * guess('pop')) / c.pop, 0, guess('urban'), guess('literacy'), guess('tfr'), guess('e0'), guess('unemp'), guess('gini'), c.sfc.credit, c.sfc.res, guess('iq'), guess('trust'), guess('crime')];
-    expect(m.schemaVersion).toBe(13);
+    expect(m.schemaVersion).toBe(SCHEMA_VERSION);
     expect(m.history).toHaveLength(1);
     m.history[0].forEach((v, i) => expect(v).toBeCloseTo(row[i], 9));
     expect(m.world.countries.map((c) => [c.gdpPerCap, c.wageRatio])).toEqual(before);

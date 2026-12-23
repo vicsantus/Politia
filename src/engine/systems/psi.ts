@@ -40,8 +40,9 @@ export function updatePsi(c: Country) {
   p.psi.shock *= 0.9;
 }
 
-/** Choque em Ψ (opção de crise, revolta): soma já e decai 10% por trimestre. */
+/** Choque em Ψ (opção de crise, revolta): soma já e decai 10% por trimestre. Dependências não têm Ψ. */
 export function psiShock(c: Country, d: number) {
-  c.pol!.psi.shock += d;
-  c.pol!.psi.v = clip(c.pol!.psi.v + d);
+  if (!c.pol) return;
+  c.pol.psi.shock += d;
+  c.pol.psi.v = clip(c.pol.psi.v + d);
 }

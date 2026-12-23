@@ -86,7 +86,7 @@ export function Society({ view }: { view: PlayerView }) {
         </div>
         <div>
           <dt>Polarização afetiva</dt>
-          <dd>{blind ? 'a censura esconde' : <><meter min={0} max={1} value={affPol(c)} aria-label="Polarização afetiva" /> {n2(affPol(c))}</>}</dd>
+          <dd>{!c.pol ? 'sem política própria' : blind ? 'a censura esconde' : <><meter min={0} max={1} value={affPol(c)} aria-label="Polarização afetiva" /> {n2(affPol(c))}</>}</dd>
         </div>
       </dl>
       <p className="muted">Clivagens cruzadas são laços que atravessam povo, classe e região: abaixo de 0,45, um país dividido pode cair em guerra civil. A confiança cai rápido em recessão, calote e guerra, e volta devagar.</p>
@@ -126,7 +126,7 @@ export function Society({ view }: { view: PlayerView }) {
             </div>
             <div>
               <dt>Lealdade das regiões</dt>
-              <dd><meter min={0} max={1} low={0.3} high={0.45} optimum={1} value={ger.value} aria-label="Lealdade das regiões" /> {n2(ger.value)}{blind && ` (${band('psi', ger)})`}</dd>
+              <dd>{!c.pol ? 'sem política própria' : <><meter min={0} max={1} low={0.3} high={0.45} optimum={1} value={ger.value} aria-label="Lealdade das regiões" /> {n2(ger.value)}{blind && ` (${band('psi', ger)})`}</>}</dd>
             </div>
             <div>
               <dt>Autonomia</dt>

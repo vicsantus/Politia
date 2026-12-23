@@ -7,7 +7,7 @@ import { ruling } from '../engine/systems/skills.ts';
 import { RATION_YEARS, rationed, spending, treasury } from '../engine/systems/state.ts';
 import type { GroupId, World } from '../engine/types.ts';
 import { isDemocracy } from '../engine/unlock.ts';
-import { ARCH, band, COLONY, CURRENCY, DOCTRINE, ERA, fmt, GROUP, HEIR, IDEOLOGY, INDICATOR } from './text.ts';
+import { ARCH, band, COLONY, CURRENCY, DOCTRINE, ERA, fmt, GROUP, HEIR, IDEOLOGY, INDICATOR, PHASE } from './text.ts';
 
 /** `compact`: no painel do jogador, sem o que as outras abas e os indicadores já mostram. */
 export function CountryCard({ world, id, seed, year, compact }: { world: World; id: number; seed: number; year: number; compact?: boolean }) {
@@ -38,12 +38,15 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
     rows.push(['Crédito', `racionado até ${c.fiscal.lastDefault + RATION_YEARS}` + (arrears > 0 ? ` · atrasos de ${fmt(arrears, 1)}% do PIB` : '')]);
   }
   if (c.metropole >= 0) {
-    rows.push(['Metrópole', world.countries[c.metropole].name], ['Tipo de colônia', COLONY[c.colonyType!]]);
-    if (c.forcedLabor > 0) rows.push(['Trabalho forçado', `${fmt(c.forcedLabor * 100)}% da força de trabalho`]);
+    rows.push(['Metrópole', world.countries[c.metropole].name], ['Situação', c.colonyType ? `Colônia: ${COLONY[c.colonyType].toLowerCase()}` : 'Protetorado']);
+    if (c.col?.dominion) rows.push(['Estatuto', 'Domínio, com governo próprio']);
   }
+  if (c.forcedLabor > 0) rows.push(['Trabalho forçado', `${fmt(c.forcedLabor * 100)}% da força de trabalho${c.freeing ? ', caindo 8% ao ano' : ''}`]);
+  if (world.hegemony.id === id) rows.push(['Hegemonia', `potência hegemônica: ${PHASE[world.hegemony.phase].label.toLowerCase()}`]);
   const colonies = world.countries.filter((o) => o.metropole === id);
   if (colonies.length) rows.push(['Colônias', colonies.map((o) => o.name).join(', ')]);
   const idx: [string, number, string?][] = [
+    ...(c.col && !compact ? ([['Desejo de independência', c.col.indep], ['Representação no império', c.col.repImp]] as [string, number][]) : []),
     ['Capacidade estatal', c.cest],
     ['Cadastro', c.kcad],
     ['Carvão acessível', coalAccess(c)],

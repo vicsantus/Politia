@@ -1,5 +1,6 @@
 import type { CommandBody } from '../engine/commands.ts';
 import type { GameEvent } from '../engine/types.ts';
+import { ColonyPanel } from './ColonyPanel.tsx';
 import { CountryCard } from './CountryCard.tsx';
 import { Industry } from './Industry.tsx';
 import { Indicator, type PlayerView } from './Indicator.tsx';
@@ -13,12 +14,13 @@ const TABS: [Tab, string][] = [['pais', 'País'], ['tesouro', 'Tesouro'], ['indu
 
 /** Painel do país do jogador, igual no computador e no celular. A aba vive no App para sobreviver à visita a outro país. */
 export function PlayerPanel({ view, events, tab, onTab, onOrder, onSelect }: { view: PlayerView; events: GameEvent[]; tab: Tab; onTab: (t: Tab) => void; onOrder: (body: CommandBody) => void; onSelect: (country: number) => void }) {
+  const own = !!view.c.pol; // uma dependência não tem governo: no lugar da Política, o caminho até a independência
   return (
     <>
       <nav className="tabs" aria-label="Painel do país">
         {TABS.map(([id, label]) => (
           <button key={id} aria-pressed={tab === id} onClick={() => onTab(id)}>
-            {label}
+            {id === 'politica' && !own ? 'Independência' : label}
           </button>
         ))}
       </nav>
@@ -35,7 +37,7 @@ export function PlayerPanel({ view, events, tab, onTab, onOrder, onSelect }: { v
       {tab === 'tesouro' && <Treasury view={view} onOrder={onOrder} />}
       {tab === 'industria' && <Industry view={view} />}
       {tab === 'sociedade' && <Society view={view} />}
-      {tab === 'politica' && <Politics view={view} onOrder={onOrder} />}
+      {tab === 'politica' && (own ? <Politics view={view} onOrder={onOrder} /> : <ColonyPanel view={view} onOrder={onOrder} />)}
       {tab === 'mundo' && <WorldPanel view={view} events={events} onOrder={onOrder} onSelect={onSelect} />}
     </>
   );

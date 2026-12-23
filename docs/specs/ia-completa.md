@@ -1,6 +1,6 @@
-# Mini-spec — IA completa: diplomacia (Fase 5a) e guerra (Fase 5b)
+# Mini-spec — IA completa: diplomacia (Fase 5a), guerra (Fase 5b) e impérios (Fase 5c)
 
-Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas: `docs/pesquisa/equacoes/geopolitica-doc4.md`. Código: `src/engine/systems/ai.ts`. Guerra e paz: `docs/pesquisa/equacoes/guerra-a5.md`. Colônias entram na 5c. As chances são design.
+Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas: `docs/pesquisa/equacoes/geopolitica-doc4.md`. Código: `src/engine/systems/ai.ts`. Guerra e paz: `docs/pesquisa/equacoes/guerra-a5.md`. Impérios e hegemonia: `colonias-b4.md` e `hegemonia-doc6.md`. As chances são design.
 
 ## Princípios
 
@@ -42,6 +42,24 @@ Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas:
     - Pede a paz mais cara que o outro lado aceita. Paz dura e anexação, só o governante de linha-dura ou com experiência militar > 0,6. Troca de governo, só com distância ideológica ≥ 0,20.
     - No colapso da retaguarda, pede a paz com FA desleal ou placar < −20; se não, a família aberta promete reformas e as outras reprimem.
 
+19. **Colônias e abolição.** Em janeiro, no fim do tick, porque só aí um país muda de estado.
+    - Com serviço > 35% ou déficit > 1,5%, sobe 0,25 p.p. o tributo da colônia mais calma, até 2%, e só abaixo de 0,55 de desejo de independência. A família aberta não aperta o povoamento agitado. Com serviço < 15%, alivia as que passam de 0,55.
+    - Dá Domínio ao povoamento com desejo ≥ 0,50: 30% por ano na democracia ou com família aberta, 20% com serviço > 30% ou em guerra, nunca nos demais.
+    - Abole com pressão ≥ 0,40, ou com família aberta e Lib ≥ 0,40. Com indenização (12% por ano) na Era 1, com serviço < 22% e dívida < 80%; senão, ventre livre (10%). A imediata (8%) só vem de governo revolucionário, ou aberto com a elite agrária abaixo de 15% do poder.
+    - Diante da ruptura, quem está em guerra, falido, exausto, em revolução ou com serviço > 40% reconhece em 35% dos casos e dá Domínio em 35%. A família aberta dá Domínio em 65% e reconhece em 15%. Os demais lutam em 75%, dão Domínio em 20% e reconhecem em 5%. Cedendo mais, o império de 1870 encolhia abaixo da faixa do D1.
+    - Diante da revolta escrava, reconhece em 50% (fraco), 30% (aberto) ou 10% dos casos.
+
+20. **Expansão.**
+    - Coloniza a fronteira mais próxima com serviço < 35% e déficit até 0,5%: 25% por ano na potência marítima ou industrial, 15% nas demais. Com serviço < 20%, as metrópoles de 1771 só podiam agir em 1 de cada 4 anos.
+    - Protetorado, com serviço < 18%, em paz, com menos de 3 guerras coloniais no mundo e 2 vezes a força do alvo. Exige sem guerra com 3% de chance por ano (5% na Era 2) e declara guerra com 1,5% (4%). Prefere o mais fraco e mais perto.
+    - Na guerra colonial, a paz pedida é o protetorado. Nas outras, vai do termo mais caro ao mais barato que o inimigo aceita.
+
+21. **Hegemonia.**
+    - O hegêmona que não é de família aberta impõe um tratado desigual por ano com 10% de chance, a quem vale 3% ou mais do seu PIB em comércio, até o desgaste chegar a 0,25.
+    - Contra o mercado de títulos, recua a democracia e quem deve mais de 110% do PIB; com banco central e Φ ≥ 0,50, ele compra os títulos; os demais desafiam.
+    - Na fadiga imperial, encolhe com sobre-extensão ≥ 0,70 ou serviço > 30%; a família aberta acomoda o rival; a linha-dura insiste.
+    - Diante da liga, enfrenta em 60% dos casos na linha-dura e em 30% nos demais.
+
 ## O que falta
 
-Resposta a colônias (B4, na 5c) e alinhamento de bloco (C1, Fase 6). A IA não propõe pacto ao jogador (`adiado.md`).
+Alinhamento de bloco (C1, Fase 6). A IA não propõe pacto ao jogador (`adiado.md`).

@@ -10,7 +10,8 @@
 // v11: ideologias, árvores de habilidades e modo PLAN (Fase 4c)
 // v12: comércio bilateral, diplomacia, migração internacional e SFC das colônias (Fase 5a)
 // v13: guerra, fronteiras que mudam, Estados que morrem e nascem (Fase 5b)
-export const SCHEMA_VERSION = 13;
+// v14: colônias que se libertam, protetorados, abolição e hegemonia (Fase 5c)
+export const SCHEMA_VERSION = 14;
 
 export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
@@ -46,14 +47,16 @@ export type DecreeId = 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'pr
   | 'grantConstitution' | 'expandSuffrage' | 'formalizeSuccession' | 'groomSuccessor' | 'purgeCircle'
   | 'centralPlanning' | 'marketReform'
   | 'closePorts' | 'openPorts'
-  | 'conscription' | 'endConscription';
+  | 'conscription' | 'endConscription'
+  | 'abolitionCompensated' | 'abolitionGradual' | 'abolitionImmediate';
 
 /** 8 grupos de interesse (doc 2 §2, doc 9 B3). O GER (regiões) pesa 0 sem minorias. */
 export type GroupId = 'FA' | 'GC' | 'SIN' | 'EA' | 'BUR' | 'IR' | 'IE' | 'GER';
 /** Quem veta um decreto: um grupo ou o Congresso (LEG), só na República Presidencial. */
 export type VetoBy = GroupId | 'LEG';
 export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal' | 'vacuum' | 'riot' | 'gresham' | 'luddite' | 'regional' | 'bankingCrisis' | 'suddenStop' | 'youthRevolt' | 'corruptionScandal' | 'ethnicCivilWar' | 'cascade' | 'wave1848' | 'impeachment' | 'autogolpe' | 'juntaExit' | 'planStagnation' | 'revolution' | 'bonaparte' | 'militaryCoup' | 'tradeWar' | 'refugeeWave'
-  | 'callToArms' | 'rearCollapse' | 'peaceOffer' | 'warDebtSpiral' | 'successor';
+  | 'callToArms' | 'rearCollapse' | 'peaceOffer' | 'warDebtSpiral' | 'successor'
+  | 'colonialRevolt' | 'slaveRevolt' | 'slaveUprising' | 'protectorateDemand' | 'bondVigilantes' | 'imperialFatigue' | 'coalitionWarning';
 
 /** As 13 famílias da Tabela A4.1 (doc 9). */
 export type IdeologyId =
@@ -90,7 +93,23 @@ export interface Leader {
 /** Crise aberta. `trigger` guarda os valores que a dispararam. */
 export interface Crisis { id: CrisisId; opened: number; trigger: Record<string, number> }
 
-/** Política dos soberanos (Fase 2b). Colônias e fronteiras têm `pol = null`. */
+/**
+ * Dependência de uma metrópole (doc 9 B4): colônia ou protetorado. Soberanos e fronteiras têm `col = null`. docs/pesquisa/equacoes/colonias-b4.md.
+ */
+export interface ColonyState {
+  indep: number; // desejo de independência, 0–1
+  repImp: number; // representação no império, 0–1
+  taxRate: number; // tributo cobrado pela metrópole, % do PIB da colônia
+  prevTax: number; // o de janeiro passado: é a alta que revolta
+  dominion: boolean; // Estatuto de Domínio
+  agitate: number; // agitação e boicote, 0–1
+  contagion: number; // exemplo de colônias que se libertaram, 0–1
+  shockUntil: number; // tickIndex até o qual o colapso da metrópole ainda pesa; −1 = nenhum
+  crisis: Crisis | null; // só no país do jogador
+  cooldown: Partial<Record<CrisisId, number>>;
+}
+
+/** Política dos soberanos (Fase 2b). Dependências e fronteiras têm `pol = null`. */
 export interface Politics {
   leader: Leader;
   groups: Record<GroupId, { w: number; loy: number }>; // peso (soma 1) e lealdade 0–1
@@ -109,7 +128,8 @@ export interface Politics {
 }
 
 export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'rotation' | 'crisis' | 'revolution' | 'bonaparte' | 'consolidated' | 'decree' | 'era' | 'regime' | 'coupFailed' | 'junta' | 'wave' | 'veto' | 'ideology' | 'ban' | 'skill' | 'pact' | 'sanction' | 'rival' | 'covert'
-  | 'war' | 'peace' | 'annexed' | 'secession' | 'externalRemoval';
+  | 'war' | 'peace' | 'annexed' | 'secession' | 'externalRemoval'
+  | 'colonized' | 'protectorate' | 'dominion' | 'independence' | 'abolition' | 'hegemon';
 /** Era de Perez do país (B2): 0 orgânica, 1 mecanização, 2 vapor e ferrovias. */
 export type Era = 0 | 1 | 2;
 export type PactKind = 'ally' | 'fta';
@@ -136,7 +156,7 @@ export interface GameEvent {
   banned?: boolean; // proscrita ou legalizada
   skill?: string;
   other?: number; // o segundo país das relações bilaterais
-  pact?: PactKind;
+  pact?: PactKind | 'unequal';
   ended?: boolean; // o pacto, a sanção ou a rivalidade acabou
   ok?: boolean; // operação secreta bem-sucedida; false num pacto = o outro país recusou
   exposed?: boolean; // operação secreta descoberta
@@ -144,7 +164,12 @@ export interface GameEvent {
   allied?: boolean; // entrou numa guerra em curso para honrar uma aliança
   provs?: number; // províncias que mudaram de dono
   rep?: number; // indenização total, % do PIB de quem paga
+  colony?: number; // colônia que mudou de metrópole pela paz
+  route?: AbolitionRoute;
+  phase?: HegemonyPhase; // sem ela, o evento é a posse do hegêmona
 }
+/** As três rotas da abolição (doc 9 B4) e a dos próprios escravizados. */
+export type AbolitionRoute = 'compensated' | 'gradual' | 'immediate' | 'revolt';
 
 /** Doutrina militar (doc 9 A5). A nuclear entra na Fase 6. */
 export type WarDoctrine = 'PROF' | 'LEVEE' | 'TOTAL';
@@ -161,9 +186,8 @@ export interface MilState {
   ws: number | null; // placar da pior guerra visto pelo país, −100 a 100; null = fora de guerra. Sai de World.war (syncWarState)
 }
 
-/** As duas primeiras nascem na 5b; as outras são das colônias (5c). */
 export type WarKind = 'conquest' | 'openPorts' | 'colonial' | 'independence' | 'coalition';
-export type PeaceDemand = 'white' | 'openPorts' | 'moderate' | 'changeRegime' | 'harsh' | 'annex';
+export type PeaceDemand = 'white' | 'openPorts' | 'moderate' | 'changeRegime' | 'harsh' | 'annex' | 'takeColony' | 'subjugate' | 'independence';
 export interface War {
   id: number;
   kind: WarKind;
@@ -179,6 +203,20 @@ export interface War {
 export interface Truce { a: number; b: number; until: number } // a < b
 export interface Reparation { from: number; to: number; annualUsd: number; until: number } // milhões de US$ por ano
 export interface WarState { nextId: number; active: War[]; truces: Truce[]; reparations: Reparation[] }
+
+/** Ciclo de Arrighi (doc 6): 0 sem hegêmona, 1 expansão material, 2 crise sinalizadora, 3 belle époque financeira, 4 crise terminal. */
+export type HegemonyPhase = 0 | 1 | 2 | 3 | 4;
+/** Hegemonia mundial (doc 6). docs/pesquisa/equacoes/hegemonia-doc6.md. */
+export interface HegemonyState {
+  id: number; // −1 = nenhum
+  phase: HegemonyPhase;
+  since: number; // tickIndex da posse
+  peak: number; // maior fatia da indústria mundial que ele já teve com um concorrente industrial, 0–1
+  weaponized: number; // desgaste por usar o poder para coagir, 0–1
+  overstretch: number; // compromissos acima da base econômica (Kennedy), 0–1
+  unequal: number[]; // países sob tratado desigual
+  triad: Record<number, [lp: number, lc: number, lf: number]>; // lideranças produtiva, comercial e financeira; só quem passa de 0,05
+}
 
 /** Vetor contínuo de 9 eixos (doc 2, Tabela B3.1), todos 0–1. */
 export interface Axes { pol: number; lib: number; leg: number; pers: number; mil: number; part: number; cler: number; olig: number; her: number }
@@ -286,7 +324,8 @@ export interface Econ {
 /** Tesouro (A1 + B1). Valores em % do PIB por ano. */
 export interface Fiscal {
   revenue: Record<Tax, number>;
-  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number; plan: number; propaganda: number; campaign: number; reparations: number }; // war: a civil; campaign: contra outro Estado; reparations: + paga, − recebe
+  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number; plan: number; propaganda: number; campaign: number; reparations: number; empire: number }; // war: a civil; campaign: contra outro Estado; reparations: + paga, − recebe; empire: defesa e administração das colônias
+  colonialRev: number; // tributo recebido das colônias
   coupon: number; // juro médio da dívida existente
   rSov: number; // juro marginal (B1)
   lAdm: number; // legibilidade administrativa (A1)
@@ -318,8 +357,8 @@ export interface Country {
   name: string;
   archetype: Archetype;
   capital: number;
-  metropole: number; // -1 se não for colônia
-  colonyType: ColonyType | null;
+  metropole: number; // -1 se não for colônia nem protetorado
+  colonyType: ColonyType | null; // null num protetorado; a de povoamento o guarda depois de livre
   pop: number; // milhões
   gdpPerCap: number; // US$ PPC 2021
   cest: number;
@@ -346,6 +385,8 @@ export interface Country {
   policy: Policy;
   pol: Politics | null;
   mil: MilState;
+  col: ColonyState | null;
+  freeing: boolean; // abolição gradual em curso (ventre livre)
 }
 
 export interface Global {
@@ -356,7 +397,8 @@ export interface Global {
   normDecolonization: number;
   globalMetallicRatio: number;
   globalWaveRev: number;
-  borderVersion: number; // soma 1 quando uma província troca de dono (systems/geo.ts)
+  borderVersion: number; // soma 1 quando uma província troca de dono ou uma fronteira entra no comércio (systems/geo.ts)
+  abolitionPressure: number; // pressão abolicionista, 0–1 (doc 9 B4)
 }
 
 export interface World {
@@ -365,6 +407,7 @@ export interface World {
   provinces: Province[];
   dip: DiplomacyState;
   war: WarState;
+  hegemony: HegemonyState;
 }
 
 export interface GameState {

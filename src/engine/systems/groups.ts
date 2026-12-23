@@ -1,10 +1,10 @@
 // Grupos de interesse (doc 2 §2 + doc 9 B3). Números de design: docs/pesquisa/equacoes/grupos.md.
 import { signals } from '../economy/adapter.ts';
-import { available, type Ctx } from '../unlock.ts';
+import { ABOLITION, available, slavesOf, type Ctx } from '../unlock.ts';
 import type { Country, GroupId, Tax } from '../types.ts';
 import { affinity } from './ideology.ts';
 import { ruling, skillMods } from './skills.ts';
-import { inCivilWar, dCens, rationed, treasury } from './state.ts';
+import { inCivilWar, dCens, netEmpire, rationed, treasury } from './state.ts';
 
 export const GROUPS: GroupId[] = ['FA', 'GC', 'SIN', 'EA', 'BUR', 'IR', 'IE', 'GER'];
 /** Grupos que existem no país: sem minorias não há GER. */
@@ -54,7 +54,7 @@ export type TermKey =
   | 'coalition' | 'base' | 'army' | 'default' | 'service' | 'arrears' | 'protection' | 'centralBank' | 'privilege' | 'guilds'
   | 'subsidy' | 'excise' | 'wage' | 'land' | 'revenue' | 'cadastre' | 'tithe' | 'clergy' | 'liberty'
   | 'centralization' | 'landCustom' | 'regional' | 'schools' | 'autonomy' | 'income' | 'unemployment'
-  | 'censorship' | 'corruption' | 'civilWar' | 'ideology' | 'skills';
+  | 'censorship' | 'corruption' | 'civilWar' | 'ideology' | 'skills' | 'empire' | 'slavery';
 
 /** Peso da ideologia no poder sobre a lealdade, por ponto de afinidade a mais ou a menos que a do conservadorismo de 1771 (design). */
 const K_IDEOLOGY = 0.025;
@@ -81,7 +81,7 @@ function interests(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
       ];
     }
     case 'GC':
-      return [base, ['protection', 0.15 * (m.protection / 100)], ['centralBank', c.centralBank ? 0.05 : 0], ['default', since < 10 ? -0.25 : 0], ['privilege', -0.15 * c.privest], ['income', -effectiveRate(s, c, 'income') / 40]];
+      return [base, ['protection', 0.15 * (m.protection / 100)], ['centralBank', c.centralBank ? 0.05 : 0], ['default', since < 10 ? -0.25 : 0], ['privilege', -0.15 * c.privest], ['income', -effectiveRate(s, c, 'income') / 40], ['empire', clip(0.03 * netEmpire(c), -0.06, 0.06)]];
     case 'SIN':
       return [base, ['guilds', 0.15 * c.gguild], ['subsidy', c.policy.subsidy ? 0.08 : 0], ['excise', -effectiveRate(s, c, 'excise') / 60], ['wage', c.wageRatio < 1 ? -0.15 : 0], ['unemployment', -0.4 * Math.max(0, m.unemployment / 100 - 0.06)]];
     case 'EA':
@@ -92,7 +92,7 @@ function interests(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
       return [base, ['tithe', effectiveRate(s, c, 'tithe') / 50], ['clergy', 0.1 * a.cler], ['privilege', 0.1 * c.privest], ['censorship', 0.06 * dCens(c)]];
     case 'IE':
       // Censura e corrupção contam a partir do costume do país: pelo nível, a IE nasceria sabotando em 3 de cada 4 soberanos
-      return [base, ['liberty', 0.2 * a.lib], ['privilege', -0.15 * c.privest], ['clergy', -0.1 * a.cler], ['censorship', -0.25 * dCens(c)], ['corruption', -0.15 * Math.max(0, c.fiscal.iq0 - c.fiscal.iq)]];
+      return [base, ['liberty', 0.2 * a.lib], ['privilege', -0.15 * c.privest], ['clergy', -0.1 * a.cler], ['censorship', -0.25 * dCens(c)], ['corruption', -0.15 * Math.max(0, c.fiscal.iq0 - c.fiscal.iq)], ['slavery', slavery(s, c)]];
     case 'GER': // A terra é medida contra o costume: pela alíquota em si, 39% dos Continentais nasceriam em revolta
       return [
         base,
@@ -105,6 +105,9 @@ function interests(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
       ];
   }
 }
+
+/** Manter a escravidão contra a pressão do mundo afasta os intelectuais (doc 9 B4; design). */
+const slavery = ({ world: w }: Ctx, c: Country) => (w.global.abolitionPressure >= ABOLITION && slavesOf(w, c).some((o) => !o.freeing) ? -0.08 * w.global.abolitionPressure : 0);
 
 /** Meta de lealdade. */
 export const target = (s: Ctx, c: Country, g: GroupId) => clip(terms(s, c, g).reduce((t, [, v]) => t + v, 0), 0.05, 0.95);

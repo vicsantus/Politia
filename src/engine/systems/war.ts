@@ -5,17 +5,18 @@ import { gdp } from '../economy/organic.ts';
 import { logEvent } from '../events.ts';
 import { normal, type Rng } from '../rng.ts';
 import type { Country, GameState, PeaceDemand, Reparation, Truce, War, WarFinance, WarKind, WarState, World } from '../types.ts';
-import { isDemocracy, type Unlock } from '../unlock.ts';
+import { coloniesOf, isDemocracy, type Unlock } from '../unlock.ts';
 import { TAXES } from '../content/levers.ts';
 import { ambitious, honorsAlliance, warCabinet } from './ai.ts';
-import { openCrisis } from './crises.ts';
+import { cedeColony, emancipate, provincesOf, subjugate, transferProvinces } from './territory.ts';
+import { grantDominion, onMetropoleShock, TRIBUTE_MAX } from './colonies.ts';
+import { crisisOf, openCrisis } from './crises.ts';
 import { addHostility, endPact, hostilityOf, ideoDistance, isRival, pactOf, sanctionOf, threat, unlock } from './diplomacy.ts';
 import { enemies, neighborsOf, topology } from './geo.ts';
 import { shock } from './groups.ts';
 import { removeExternalLeader } from './leaders.ts';
 import { psiShock } from './psi.ts';
-import { effortCap, inCivilWar, inWar, mobCap, mobGoal, syncWarState, treasury, warEffort } from './state.ts';
-import { provincesOf, transferProvinces } from './territory.ts';
+import { collect, effortCap, inCivilWar, inWar, mobCap, mobGoal, solventDebt, syncWarState, treasury, warEffort } from './state.ts';
 import { naval, type DipCtx } from './trade.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -67,12 +68,22 @@ export function combatPower(c: Country, full = false): number {
   return (0.9 + 0.35 * c.cest + 0.2 * tMil) * (1 + 2.2 * theta + 0.6 * c.uknow + 0.35 * c.era + 0.25 * canals) * E ** 0.35 * (K * G) ** 0.65 * morale;
 }
 
+/** Revolta de uma colônia: ela ataca, e luta em casa. */
+const isRevolt = (war: War) => war.kind === 'independence';
+/** Parte do seu poder que a metrópole manda além-mar: o resto guarda a casa. Depois de um colapso, menos (design; com o poder inteiro, nenhuma colônia vencia antes de 1830). */
+const EXPEDITION = 0.5, EXPEDITION_WEAK = 0.35;
+
+/** Força da colônia em casa contra a expedição da metrópole, com as tropas de hoje. A milícia ainda vai crescer. */
+export const revoltOdds = (s: DipCtx, c: Country, m: Country) =>
+  (combatPower(c) * terrain(s, c, m)) / (sent(c) * combatPower(m) * projection(s, m, c.id));
+const sent = (rebel: Country) => ((rebel.col?.shockUntil ?? -1) >= 0 ? EXPEDITION_WEAK : EXPEDITION);
+
 /** Poder de cada lado no palco. Quem luta em casa não paga distância e soma o terreno; a frente passa para a casa do atacante quando ele perde. */
 function sides(s: DipCtx, war: War): { att: number; def: number } {
-  const cs = s.world.countries, home = war.score < 0 ? war.attackers[0] : war.defenders[0], away = war.score < 0 ? war.defenders[0] : war.attackers[0];
+  const cs = s.world.countries, attHome = isRevolt(war) || war.score < 0, home = (attHome ? war.attackers : war.defenders)[0], away = (attHome ? war.defenders : war.attackers)[0];
   const total = (ids: number[]) => ids.reduce((t, id) => t + combatPower(cs[id]) * (id === home ? 1 : projection(s, cs[id], home)), 0);
-  const bonus = terrain(s, cs[home], cs[away]), att = total(war.attackers), def = total(war.defenders);
-  return war.score < 0 ? { att: att * bonus, def } : { att, def: def * bonus };
+  const bonus = terrain(s, cs[home], cs[away]), att = total(war.attackers), def = (isRevolt(war) ? sent(cs[home]) : 1) * total(war.defenders);
+  return attHome ? { att: att * bonus, def } : { att, def: def * bonus };
 }
 
 /** Quanto o atacante supera o alvo, com os dois mobilizados e parte dos aliados do alvo ao lado dele. */
@@ -84,8 +95,13 @@ export function odds(s: DipCtx, from: Country, to: Country): number {
 
 // ── Começo ────────────────────────────────────────────────────────
 
+/** Quem pode ter um império além do que nasceu com ele: um industrial, ou uma potência marítima de Estado forte (design). */
+const imperial = (c: Country) => c.era >= 1 || (c.archetype === 'maritimo' && c.cest >= 0.45 && c.uknow >= 0.45);
+/** Quem pode virar protetorado: reino sem indústria e sem voto. */
+const backward = (c: Country) => c.era === 0 && c.econ.theta < 0.05 && (c.archetype === 'agrario' || c.archetype === 'continental') && !isDemocracy(c);
+
 /** Regra do jogo para declarar guerra. A mesma para o motor, a IA e a tela. */
-export function canWar(s: DipCtx, from: Country, to: Country, kind: 'conquest' | 'openPorts', power?: Map<number, number>): Unlock {
+export function canWar(s: DipCtx, from: Country, to: Country, kind: 'conquest' | 'openPorts' | 'colonial', power?: Map<number, number>): Unlock {
   const w = s.world, a = from.id, b = to.id;
   if (a === b || !from.pol || !to.pol) return { ok: false, falta: ['dois países soberanos'] };
   const topo = topology(s.seed, w), together = w.war.active.some((x) => sideOf(x, a) && sideOf(x, a) === sideOf(x, b));
@@ -98,7 +114,10 @@ export function canWar(s: DipCtx, from: Country, to: Country, kind: 'conquest' |
     !topo.adj[a].has(b) && !(topo.coastal[a] && topo.coastal[b]) && 'fronteira comum, ou litoral nos dois países',
     inCivilWar(from) && 'paz interna',
     w.war.active.some((x) => x.attackers[0] === a) && 'nenhuma outra guerra declarada por você',
-    kind === 'openPorts' ? !to.econ.closedPorts && 'portos fechados no outro país' : !cause() && 'rivalidade, hostilidade ≥ 0,20, sanção ou ameaça ≥ 0,55',
+    kind === 'openPorts' ? !to.econ.closedPorts && 'portos fechados no outro país' : kind === 'conquest' && !cause() && 'rivalidade, hostilidade ≥ 0,20, sanção ou ameaça ≥ 0,55',
+    kind === 'colonial' && !imperial(from) && 'Era 1, ou Império Marítimo com capacidade estatal e conhecimento útil ≥ 0,45',
+    kind === 'colonial' && !backward(to) && 'reino agrário ou continental sem indústria nem democracia',
+    kind === 'colonial' && w.global.normDecolonization >= 0.5 && 'norma de descolonização abaixo de 0,50',
   ]);
 }
 
@@ -127,20 +146,31 @@ const callable = (w: World, war: War) => {
   return w.countries.filter((o) => o.pol && o.id !== foe && pactOf(w, o.id, friend, 'ally') && !pactOf(w, o.id, foe, 'ally') && !truceOf(w, o.id, foe) && !sideOf(war, o.id)).map((o) => o.id);
 };
 
-/** Começa a guerra, sem perguntar se pode (`canWar`). Os aliados do alvo são chamados: a IA responde já, e o jogador, por uma crise. */
-export function startWar(s: GameState, from: number, to: number, kind: WarKind, r: Rng): War {
+/** Começa a guerra, sem perguntar se pode (`canWar`). Os aliados do alvo são chamados: a IA responde já, e o jogador, por uma crise. A revolta de uma colônia é assunto interno e não chama ninguém. `league`: quem ataca junto numa coalizão. */
+export function startWar(s: GameState, from: number, to: number, kind: WarKind, r: Rng, league: number[] = []): War {
   const w = s.world, a = w.countries[from], b = w.countries[to];
-  const war: War = { id: w.war.nextId++, kind, started: s.tickIndex, attackers: [from], defenders: [to], score: 0, occupied: [], casualties: {}, theater: [to], called: [] };
-  endPact(s, a, b, 'fta');
+  const war: War = { id: w.war.nextId++, kind, started: s.tickIndex, attackers: [from, ...league], defenders: [to], score: 0, occupied: [], casualties: {}, theater: [to], called: [] };
+  for (const id of war.attackers) endPact(s, w.countries[id], b, 'fta');
+  if (isRevolt(war)) a.mil.conscription = true; // a milícia é o povo em armas
   addHostility(w, from, to, 0.3);
   addHostility(w, to, from, 0.4);
   w.war.active.push(war);
   syncWarState(w);
   logEvent(s, { t: s.tickIndex, c: from, other: to, kind: 'war', warKind: kind });
-  war.called = callable(w, war);
+  war.called = isRevolt(war) ? [] : callable(w, war);
   answerCalls(s, war, r);
   for (const c of [a, b]) if (c.id !== s.playerId) warCabinet(s, c);
   return war;
+}
+
+/** Um rival da metrópole entra ao lado dos rebeldes. */
+export function joinRevolt(s: GameState, war: War, id: number) {
+  const w = s.world, foe = war.defenders[0];
+  war.attackers.push(id);
+  endPact(s, w.countries[id], w.countries[foe], 'fta');
+  addHostility(w, foe, id, 0.3);
+  syncWarState(w);
+  logEvent(s, { t: s.tickIndex, c: id, other: foe, kind: 'war', warKind: war.kind, allied: true });
 }
 
 /** Quem não é o jogador responde na hora: na declaração, ou depois que o jogador deixou o país que devia a resposta. */
@@ -159,9 +189,14 @@ export function setFinance(c: Country, mode: WarFinance) {
 
 // ── Paz ───────────────────────────────────────────────────────────
 
-/** Do menor ao maior preço. A ordem vai para o save (gatilho de `peaceOffer`): demanda nova só no fim. */
-export const DEMANDS: PeaceDemand[] = ['white', 'openPorts', 'moderate', 'changeRegime', 'harsh', 'annex'];
-export const COST: Record<PeaceDemand, number> = { white: 0, openPorts: 20, moderate: 30, changeRegime: 55, harsh: 65, annex: 75 };
+/** A ordem vai para o save (gatilho de `peaceOffer`): demanda nova só no fim. O preço está em COST. */
+export const DEMANDS: PeaceDemand[] = ['white', 'openPorts', 'moderate', 'changeRegime', 'harsh', 'annex', 'takeColony', 'subjugate', 'independence'];
+export const COST: Record<PeaceDemand, number> = { white: 0, openPorts: 20, moderate: 30, changeRegime: 55, harsh: 65, annex: 75, takeColony: 40, subjugate: 50, independence: 35 };
+const DEAREST = [...DEMANDS].sort((a, b) => COST[b] - COST[a]);
+/** O que se pede para acabar uma revolta, por lado: compromisso, submissão da colônia ou independência. */
+const REVOLT_TERMS: Record<Side, PeaceDemand[]> = { attackers: ['white', 'independence'], defenders: ['white', 'moderate'] };
+/** Demandas que cabem nesta guerra. */
+export const termsOf = (war: War, side: Side) => (isRevolt(war) ? REVOLT_TERMS[side] : DEMANDS.filter((d) => d !== 'independence' && (d !== 'subjugate' || (war.kind === 'colonial' && side === 'attackers'))));
 /** Placar que obriga a aceitar tudo. */
 const SURRENDER = 85;
 /** Meses de trégua depois da paz, e a janela em que a derrota ameaça o governante. */
@@ -177,7 +212,7 @@ const DIGEST = 0.25, DIGEST_ALL = 0.8;
 export function cession(s: DipCtx, war: War, side: Side, demand: PeaceDemand): number[] {
   const w = s.world, loser = w.countries[war[otherSide(side)][0]], all = provincesOf(w, loser.id), n = all.length;
   if (demand === 'annex') return all;
-  if (demand !== 'harsh' && demand !== 'moderate') return [];
+  if ((demand !== 'harsh' && demand !== 'moderate') || isRevolt(war)) return [];
   const want = demand === 'harsh' ? Math.max(1, Math.floor(n / 2)) : clip(Math.ceil(0.15 * n), 1, 3), max = Math.min(w.global.normTerritorialIntegrity >= 0.75 ? 1 : n, n - 1, want);
   return conquest(s, war[side], loser, ahead(war) === side ? war.occupied : [], max, DIGEST * w.countries[war[side][0]].pop);
 }
@@ -188,8 +223,15 @@ export function cession(s: DipCtx, war: War, side: Side, demand: PeaceDemand): n
  */
 export function reparation(w: World, war: War, side: Side, demand: PeaceDemand): { pct: number; years: number } {
   const lead = clip(scoreOf(war, side) / 100), loser = w.countries[war[otherSide(side)][0]];
-  const [pct, years] = demand === 'moderate' ? [4 + 6 * lead, 3] : demand === 'changeRegime' ? [6, 3] : demand === 'harsh' ? [12 + 10 * lead, lead >= SURRENDER / 100 ? 2 : 4] : [0, 0];
+  const [pct, years] = isRevolt(war) ? [0, 0] : demand === 'moderate' ? [4 + 6 * lead, 3] : demand === 'changeRegime' ? [6, 3] : demand === 'harsh' ? [12 + 10 * lead, lead >= SURRENDER / 100 ? 2 : 4] : [0, 0];
   return { pct: Math.min(pct, years * treasury(loser) * (0.05 + 0.4 * loser.phiCred)), years };
+}
+
+/** A colônia que uma paz tira do perdedor: a mais próxima do vencedor. */
+function prize(s: DipCtx, winner: Country, loser: Country): Country | undefined {
+  const topo = topology(s.seed, s.world);
+  if (!topo.coastal[winner.id]) return;
+  return coloniesOf(s.world, loser.id).filter((o) => !inWar(o)).sort((x, y) => topo.dist[winner.id][x.id] - topo.dist[winner.id][y.id])[0];
 }
 
 /** O que falta para o outro lado aceitar a paz que `side` propõe. A mesma conta para a IA, o jogador e a tela. */
@@ -197,21 +239,24 @@ export function acceptsPeace(s: DipCtx, war: War, side: Side, demand: PeaceDeman
   const w = s.world, loser = w.countries[war[otherSide(side)][0]], n = provincesOf(w, loser.id).length, view = scoreOf(war, side), me = w.countries[war[side][0]];
   const weary = 35 * loser.mil.ww + (monthsOf(s, war) >= 48 ? 15 : 0), need = Math.max(-100, Math.ceil(COST[demand] - weary));
   return unlock([
+    !termsOf(war, side).includes(demand) && 'outro tipo de guerra',
     view < SURRENDER && view + weary < COST[demand] && `placar de guerra ≥ ${Math.min(SURRENDER, need)}`,
     demand === 'openPorts' && !loser.econ.closedPorts && 'portos fechados no outro país',
     demand === 'annex' && w.global.normTerritorialIntegrity >= 0.75 && 'norma de integridade territorial abaixo de 0,75',
     demand === 'annex' && n > 4 && !(n <= 7 && view >= 92) && 'país com até 4 províncias, ou até 7 com placar ≥ 92',
     demand === 'annex' && loser.pop > DIGEST_ALL * me.pop && 'país com até 80% do povo do vencedor',
-    demand === 'moderate' && n < 2 && 'país com 2 províncias ou mais',
+    demand === 'moderate' && !isRevolt(war) && n < 2 && 'país com 2 províncias ou mais',
     demand === 'harsh' && n < 2 && 'país com 2 províncias ou mais',
+    demand === 'takeColony' && !prize(s, me, loser) && 'colônia do outro país, e litoral no seu',
   ]);
 }
 
-/** A paz que a IA pede: a mais cara que o outro lado aceita, até a do governante dela. Nos portos basta abri-los, e o governante só cai se for de outra ideologia. */
+/** A paz que a IA pede: a mais cara que o outro lado aceita, até a do governante dela. Nos portos basta abri-los, na guerra colonial, o protetorado, e o governante só cai se for de outra ideologia. */
 export function bestDemand(s: DipCtx, war: War, side: Side): PeaceDemand | null {
   const w = s.world, me = w.countries[war[side][0]], foe = w.countries[war[otherSide(side)][0]], ok = (d: PeaceDemand) => acceptsPeace(s, war, side, d).ok;
   if (side === 'attackers' && war.kind === 'openPorts' && ok('openPorts')) return 'openPorts';
-  return [...DEMANDS].reverse().find((d) => ok(d) && (d !== 'changeRegime' || ideoDistance(me, foe) >= 0.2) && (COST[d] < COST.harsh || ambitious(me))) ?? null;
+  if (ok('subjugate')) return 'subjugate';
+  return DEAREST.find((d) => ok(d) && (d !== 'changeRegime' || ideoDistance(me, foe) >= 0.2) && (COST[d] < COST.harsh || ambitious(me))) ?? null;
 }
 
 /**
@@ -258,8 +303,14 @@ export function signPeace(s: GameState, war: War, side: Side, demand: PeaceDeman
     w.war.truces.push({ a: Math.min(a, b), b: Math.max(a, b), until: t + TRUCE });
   }
   syncWarState(w);
+  if (isRevolt(war)) return endRevolt(s, war, demand, r);
   if (provs.length) transferProvinces(s, loser.id, winner.id, provs);
-  if (loser.alive) {
+  const colony = demand === 'takeColony' ? prize(s, winner, loser) : undefined;
+  if (colony) cedeColony(w, loser, winner, colony);
+  if (demand === 'subjugate') subjugate(s, winner, loser);
+  // A liga que quebrou um império solta quem ele tinha subjugado
+  if (war.kind === 'coalition' && side === 'attackers' && losers.length && loser.pol) for (const o of coloniesOf(w, loser.id).filter((o) => !o.colonyType).slice(0, 2)) emancipate(s, o, r, true);
+  if (loser.pol) {
     if (pct) {
       const due: Reparation = { from: loser.id, to: winner.id, annualUsd: ((pct / 100) * gdp(loser)) / years, until: t + 12 * years };
       w.war.reparations.push(due);
@@ -272,21 +323,37 @@ export function signPeace(s: GameState, war: War, side: Side, demand: PeaceDeman
   for (const c of losers) if (c.pol) (c.mil.defeatUntil = t + DEFEAT), psiShock(c, 0.1), shock(c, { FA: -0.1 });
   if (losers.length) for (const id of war[side]) psiShock(w.countries[id], -0.08), shock(w.countries[id], { FA: 0.08 });
   // Na anexação total o feed já diz que o país acabou
-  logEvent(s, { t, c: winner.id, other: loser.id, kind: 'peace', ...(provs.length && { provs: provs.length }), ...(pct && loser.alive && { rep: Math.round(pct) }) }, loser.alive);
+  logEvent(s, { t, c: winner.id, other: loser.id, kind: 'peace', ...(provs.length && { provs: provs.length }), ...(pct && loser.alive && { rep: Math.round(pct) }), ...(colony && { colony: colony.id }) }, !!loser.pol);
+}
+
+/** Fim da revolta de uma colônia: livre, submetida ou num compromisso. Em todo caso a milícia vai para casa, e ninguém honra a dívida que não cabe no Tesouro. */
+function endRevolt(s: GameState, war: War, demand: PeaceDemand, r: Rng) {
+  const w = s.world, c = w.countries[war.attackers[0]], m = w.countries[war.defenders[0]], k = c.col!, t = s.tickIndex;
+  c.mil.conscription = false;
+  collect(s, c);
+  c.debtPct = solventDebt(c);
+  if (demand === 'independence') {
+    emancipate(s, c, r, false);
+    m.mil.defeatUntil = t + DEFEAT;
+    psiShock(m, 0.05), shock(m, { FA: -0.1 });
+  } else if (demand === 'moderate') Object.assign(k, { indep: 0.25, agitate: 0, taxRate: Math.min(TRIBUTE_MAX, k.taxRate + 0.5) });
+  else if (c.colonyType === 'povoamento' && !k.dominion) grantDominion(s, c);
+  else k.indep = 0.35;
+  if (demand !== 'independence') logEvent(s, { t, c: m.id, other: c.id, kind: 'peace' });
 }
 
 /** Põe na mesa do jogador a paz que `side` impõe. Ele não a vê com outro card aberto, nem nos 6 meses depois de recusar uma: aí a guerra continua. */
 function offer(s: GameState, war: War, side: Side, demand: PeaceDemand, r: Rng) {
-  const w = s.world, me = w.countries[s.playerId], p = me.pol!, win = war[side][0] === me.id;
-  if (p.crisis || (p.cooldown.peaceOffer ?? -1) > s.tickIndex) return;
-  openCrisis(s, me, 'peaceOffer', { war: war.id, other: war[win ? otherSide(side) : side][0], demand: DEMANDS.indexOf(demand), win: +win, provs: cession(s, war, side, demand).length, rep: reparation(w, war, side, demand).pct }, r);
+  const w = s.world, me = w.countries[s.playerId], win = war[side][0] === me.id;
+  if (crisisOf(me) || ((me.pol ?? me.col!).cooldown.peaceOffer ?? -1) > s.tickIndex) return;
+  openCrisis(s, me, 'peaceOffer', { war: war.id, other: war[win ? otherSide(side) : side][0], demand: DEMANDS.indexOf(demand), win: +win, revolt: +isRevolt(war), provs: cession(s, war, side, demand).length, rep: reparation(w, war, side, demand).pct }, r);
 }
 
 /** O país não aguenta mais: o líder aceita a melhor oferta do inimigo, e o aliado sai com trégua. Se o inimigo é o jogador, é ele quem decide. */
 export function sueForPeace(s: GameState, c: Country, r: Rng) {
   const w = s.world;
   for (const war of warsOf(w, c.id)) {
-    if (!w.war.active.includes(war)) continue;
+    if (!w.war.active.includes(war) || !sideOf(war, c.id)) continue; // a paz anterior pode ter acabado com esta guerra, ou com a soberania dele
     const side = sideOf(war, c.id)!, foes = otherSide(side);
     if (war[side][0] === c.id) {
       const demand = scoreOf(war, side) >= 0 ? 'white' : bestDemand(s, war, foes) ?? 'white';
@@ -319,7 +386,7 @@ function bury(w: World, c: Country, dead: number) {
 
 /** Doutrina (doc 9 A5): não volta atrás. */
 function drill(c: Country) {
-  const m = c.mil, nat = c.pol!.ideo.share.nationalism;
+  const m = c.mil, nat = c.pol?.ideo.share.nationalism ?? 0;
   if (m.doctrine === 'PROF' && (m.conscription || nat >= 0.15 || (c.cest >= 0.35 && m.ws !== null && m.ws <= -25))) m.doctrine = 'LEVEE';
   // shortcut: o doc pede a era Perez 3, e o motor para na 2; subir a trava quando a Fase 6 trouxer aço e eletricidade
   else if (m.doctrine === 'LEVEE' && c.era >= 2 && c.econ.theta >= 0.3 && c.cest >= 0.55) m.doctrine = 'TOTAL';
@@ -342,12 +409,13 @@ export function monthWars(s: GameState, r: Rng) {
     war.score = clip(war.score + PACE * Math.tanh(Math.log(Math.max(1e-6, R))) + 0.8 * (D.mil.ww - A.mil.ww) + LUCK * normal(r), -100, 100);
     // O palco segue a frente; parada na fronteira, os dois lados sofrem
     const border = topology(s.seed, w).adj[A.id].has(D.id);
-    war.theater = war.score < -10 ? [A.id] : war.score > 10 || !border ? [D.id] : [A.id, D.id];
+    war.theater = isRevolt(war) ? [A.id] : war.score < -10 ? [A.id] : war.score > 10 || !border ? [D.id] : [A.id, D.id];
     // O mapa acompanha o placar: 50 pontos = metade das províncias do líder que perde
     const loser = war.score > 0 ? D : A, winners = war[ahead(war)], held = war.occupied.filter((i) => w.provinces[i].owner === loser.id);
-    war.occupied = conquest(s, winners, loser, held, Math.floor((Math.abs(war.score) / 100) * provincesOf(w, loser.id).length));
+    war.occupied = isRevolt(war) && loser === D ? [] : conquest(s, winners, loser, held, Math.floor((Math.abs(war.score) / 100) * provincesOf(w, loser.id).length));
+    if (war.occupied.includes(loser.capital)) onMetropoleShock(s, loser);
   }
-  for (const c of cs) if (c.pol) monthForces(s, c, dead.get(c.id) ?? 0);
+  for (const c of cs) if (c.pol || inWar(c)) monthForces(s, c, dead.get(c.id) ?? 0);
   syncWarState(w);
   for (const war of [...w.war.active]) if (w.war.active.includes(war)) negotiate(s, war, r);
   syncWarState(w);
@@ -386,9 +454,10 @@ function negotiate(s: GameState, war: War, r: Rng) {
   const me = w.countries[s.playerId], mine = top === me || low === me;
   answerCalls(s, war, r);
   // O card do chamado espera o jogador resolver o que já tem aberto
-  if (war.called.includes(s.playerId) && !me.pol!.crisis) openCrisis(s, me, 'callToArms', { war: war.id, other: war.defenders[0], enemy: war.attackers[0] }, r);
-  // Guerra também acaba quando acaba o dinheiro: com 30% da receita em juros, um dos dois governos procura a paz
-  const broke = months >= 12 && [top, low].some((c) => signals(c).fiscalStress >= 30);
+  if (war.called.includes(s.playerId) && !crisisOf(me)) openCrisis(s, me, 'callToArms', { war: war.id, other: war.defenders[0], enemy: war.attackers[0] }, r);
+  // Guerra também acaba quando acaba o dinheiro: com 30% da receita em juros, um dos dois governos procura a paz. A colônia em revolta passa disso em
+  // meses, e segue lutando com os títulos que ninguém vai honrar
+  const broke = months >= 12 && [top, low].some((c) => c.pol && signals(c).fiscalStress >= 30);
   const tired = broke || (months >= 18 && view >= 25 && low.mil.ww >= 0.5) || (months >= 24 && top.mil.ww >= 0.55 && low.mil.ww >= 0.55) || months >= 72;
   if (view < 75 && !tired) return;
   const demand = bestDemand(s, war, side) ?? 'white';
