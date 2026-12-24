@@ -28,7 +28,7 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
 6. **Decretos.** Promulga um decreto só se o pré-requisito estiver cumprido e:
    - consolidar a dívida, se o serviço passar de 30% da receita;
    - banco central, com dívida consolidada e $B_{\text{fin}} > 0{,}40$, com chance de 0,7% por ano na Era 0 e 2% da Era 1 em diante (design: calibra o indicador de bancos centrais do D1);
-   - cadastro: sobe $I_{\text{cad}}$ até 0,3% do PIB se $K_{\text{cad}} < 0{,}40$ e houver superávit. Com a terra no teto de 5% sem cadastro, sobe até 0,6% mesmo com déficit: é a reforma que destrava o imposto sobre a terra (A1). Com arrendamento fiscal, serviço < 35% e déficit < 1% do PIB, sobe até 0,4%.
+   - cadastro: sobe $I_{\text{cad}}$ até 0,3% do PIB se $K_{\text{cad}} < 0{,}40$ e houver superávit. Com a terra no teto de 5% sem cadastro, sobe até 0,6% mesmo com déficit: é a reforma que destrava o imposto sobre a terra (A1). Com arrendamento fiscal, serviço < 35% e déficit < 1% do PIB, sobe até 0,4%, e o alvo passa a $K_{\text{cad}}$ = 0,42: parando em 0,40, a perda anual deixava alguns países logo abaixo da trava do decreto.
    - Só tributa nobreza e clero e só abole guildas nos casos das regras 8 e 13.
 7. **Crises.** Entre as opções destravadas, escolhe a de menor custo de lealdade para o grupo de maior peso da coalizão dominante (B3.1). O custo inclui o choque do decreto que a opção promulga. Desempata pelo `rng`.
    - Tentação autoritária, cascata, guerra civil e estagnação do plano seguem a regra 13.
@@ -55,7 +55,7 @@ PLANO5 §6.2: os docs descrevem como o sistema reage, não como a IA decide. Est
    - não corta imposto quando o caixa do Tesouro enche. Testado: o D1 de 1870 caía para 57–63%.
 
 11. **Instituições (4a, `instituicoes-4a.md`).** Em janeiro, depois da regra 10:
-   - abole o arrendamento fiscal com serviço < 40% da receita e com cadastro > 0,40 ou terra até 5%. A chance por ano é de 30% num governo reformista ou com a capacidade do Estado abaixo de 0,33, de 18% na Era 1 ou com Leg ≥ 0,45, e de 8% nos demais. Abaixo de 0,25 de capacidade o decreto trava, e com arrendatários ela cai: por isso a pressa no limite, que também dispensa a condição do cadastro. Negocia o veto quem é reformista, está no limite, já está na Era 1 ou tem cadastro > 0,40 e serviço < 32%;
+   - abole o arrendamento fiscal com serviço < 40% da receita e com cadastro > 0,40 ou terra até 5%. A chance por ano é de 30% num governo reformista ou com a capacidade do Estado abaixo de 0,33, de 18% na Era 1 ou com Leg ≥ 0,45, e de 8% nos demais. Com arrendatários a capacidade definha: por isso a pressa no limite. Ela não dispensa a condição do cadastro: sem ele, abolir corta a terra para 5%, e a crise da Coroa passava de 1,55 por soberano nos primeiros 50 anos. Negocia o veto quem é reformista, está no limite, já está na Era 1 ou tem cadastro > 0,40 e serviço < 32%;
    - cria o serviço civil com chance de 5% por ano (8% num governo reformista), com serviço < 30% e Era 1 ou Leg ≥ 0,45;
    - abole a servidão com EA ≥ 0,30 se a indústria está perto, na Era 1, com Lib ≥ 0,35 ou, nos demais, com chance de 1,5% por ano (12% num governo reformista, que negocia o veto);
    - promulga o pacote anticorrupção com chance de 3% por ano na armadilha da corrupção;

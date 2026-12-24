@@ -1,0 +1,44 @@
+name: D1 noturno
+
+# O D1 completo dos dois cenários. O push (ci.yml) para em 1871 e usa as sementes 1000 a 1049.
+# As sementes são fixas: esta rotina só fica vermelha quando o motor muda.
+on:
+  schedule:
+    - cron: '0 5 * * *' # 2h em Brasília
+  workflow_dispatch:
+    inputs:
+      from:
+        description: Primeira das 100 sementes
+        type: number
+        default: 2000
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-d1
+  cancel-in-progress: false
+
+jobs:
+  d1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: 1771
+            years: 254
+          - scenario: 1950
+            years: 75
+    name: D1 ${{ matrix.scenario }}
+    env:
+      FROM: ${{ inputs.from || '2000' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run sim -- --scenario ${{ matrix.scenario }} --seeds 100 --years ${{ matrix.years }} --d1 --replay 5 --verbose --from "$FROM"

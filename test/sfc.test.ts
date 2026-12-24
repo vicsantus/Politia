@@ -49,11 +49,13 @@ describe('contas', () => {
     for (const seed of [41, 42, 43]) {
       const s = newGame1771(seed), sov = s.world.countries.filter((c) => c.pol);
       let crises: GameEvent[] = [], decrees: GameEvent[] = [], fleets: GameEvent[] = []; // `decrees`: o que o Estado gasta antes do fechamento, com as operações secretas; `fleets`: as expedições coloniais, depois dele
+      const armed = new Set<number>(); // quem entrou em guerra no mês
       const moved = new Set<number>(); // quem ganhou, perdeu ou dividiu território no mês: as contas mudam de dono
       eventHook.on = (e) => {
         if (e.kind === 'crisis') crises.push(e);
         if (e.kind === 'decree' || e.kind === 'covert' || e.kind === 'abolition') decrees.push(e);
         if (e.kind === 'colonized') fleets.push(e);
+        if (e.kind === 'war') armed.add(e.c).add(e.other!);
         if (e.kind === 'annexed' || e.kind === 'secession' || (e.kind === 'peace' && e.provs)) moved.add(e.c).add(e.other!);
         if (e.kind === 'protectorate') moved.add(e.other!);
         if (e.kind === 'independence') moved.add(e.c);
@@ -79,6 +81,7 @@ describe('contas', () => {
         decrees = [];
         fleets = [];
         moved.clear();
+        armed.clear();
         step(s, []);
         sov.forEach((c, i) => {
           if (!c.pol || moved.has(c.id)) return; // o protetorado tem calote automático, fora desta conta
@@ -108,8 +111,8 @@ describe('contas', () => {
           const now = ((c.debtPct - f.cash) * Y) / 100;
           // Três casos em que o estado não guarda o que o trimestre pagou: calote no mês do fechamento, que refaz as contas
           // do ano, e decreto que muda o PIB mercantil entre o fechamento do Tesouro e o da demanda,
-          // e guerra que muda de financiamento no mesmo mês. E quem emite: a inflação que ninguém esperava corrói a dívida (6b)
-          if (quarter && (halved(c) || live(c) || b.live || b.pay !== c.mil.finance || b.merc !== c.econ.merc + c.econ.comp)) return void skipped++;
+          // e guerra que muda de financiamento no mesmo mês, ou que começa nele e muda duas vezes. E quem emite: a inflação que ninguém esperava corrói a dívida (6b)
+          if (quarter && (halved(c) || live(c) || b.live || armed.has(c.id) || b.pay !== c.mil.finance || b.merc !== c.econ.merc + c.econ.comp)) return void skipped++;
           checked++;
           // Só quem fechou o Tesouro no teto exato devolve a sobra ao setor privado
           const closed = ((f.cash - c.debtPct + spent) * Y) / (potentialGdp(c) * (1 + b.gap));

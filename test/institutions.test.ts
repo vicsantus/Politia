@@ -21,6 +21,7 @@ import { crimeTarget, eviTarget, quarterCities, trustTarget, yearSociety } from 
 import { defaultDebt, emptyMil, inTrap, iqTarget, leak, quarterFiscal, revenueOf, treasury, yearFiscal } from '../src/engine/systems/state.ts';
 import { step } from '../src/engine/tick.ts';
 import { SCHEMA_VERSION, type Country, type CrisisId, type DecreeId, type GameState } from '../src/engine/types.ts';
+import { available } from '../src/engine/unlock.ts';
 import { keepPeace, stripInstitutions } from './helpers.ts';
 
 afterEach(() => (eventHook.on = undefined));
@@ -228,6 +229,22 @@ describe('decretos', () => {
     expect(seen).toEqual(['abolishTaxFarming']); // também o dos outros países, para a ferramenta conferir as contas
     expect(s.events).toEqual([]); // mas o feed só mostra os do jogador
     expect(decree(s, c, 'abolishTaxFarming')).toBe(false);
+  });
+
+  it('o cadastro abole o arrendamento onde a capacidade não chega, e quem o paga sempre chega lá', () => {
+    const { s, c } = pick((c) => c.fiscal.taxFarming), can = (cest: number, kcad: number) => available(s, Object.assign(c, { cest, kcad }), 'abolishTaxFarming');
+    expect([can(0.22, 0.41).ok, can(0.22, 0.36).ok, can(0.26, 0.3).ok]).toEqual([true, false, true]);
+    expect(can(0.22, 0.2).falta).toEqual(['capacidade estatal > 0,25 ou cadastro > 0,40']);
+    // Pior caso: capacidade no piso, burocracia sabotando, quase ninguém lê e o dinheiro some no caminho
+    c.policy.rates.cadastre = 1;
+    c.kcad = 0.15;
+    let years = 0;
+    for (; !can(0.2, c.kcad).ok && years < 50; years++) {
+      c.pol!.groups.BUR.loy = 0.1, c.demo.literacy = 0.05, c.fiscal.iq = 0.05, c.fiscal.iq0 = 0.9;
+      yearFiscal(c);
+    }
+    expect(years).toBeGreaterThan(5);
+    expect(years).toBeLessThanOrEqual(20);
   });
 
   it('serviço civil e Big Bang sobem a meta da integridade; o pacote dura 120 meses', () => {

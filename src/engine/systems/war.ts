@@ -11,7 +11,7 @@ import { TAXES } from '../content/levers.ts';
 import { ambitious, honorsAlliance, warCabinet } from './ai.ts';
 import { armsBoost, escalate } from './blocs.ts';
 import { cedeColony, emancipate, provincesOf, subjugate, transferProvinces } from './territory.ts';
-import { grantDominion, onMetropoleShock, TRIBUTE_MAX } from './colonies.ts';
+import { grantDominion, onMetropoleShock, release, TRIBUTE_MAX } from './colonies.ts';
 import { crisisOf, openCrisis } from './crises.ts';
 import { addHostility, endPact, hostilityOf, ideoDistance, isRival, pactOf, sanctionOf, threat, unlock } from './diplomacy.ts';
 import { enemies, neighborsOf, topology } from './geo.ts';
@@ -320,8 +320,8 @@ export function signPeace(s: GameState, war: War, side: Side, demand: PeaceDeman
   const colony = demand === 'takeColony' ? prize(s, winner, loser) : undefined;
   if (colony) cedeColony(w, loser, winner, colony);
   if (demand === 'subjugate') subjugate(s, winner, loser);
-  // A liga que quebrou um império solta quem ele tinha subjugado
-  if (war.kind === 'coalition' && side === 'attackers' && losers.length && loser.pol) for (const o of coloniesOf(w, loser.id).filter((o) => !o.colonyType).slice(0, 2)) emancipate(s, o, r, true);
+  // A liga que quebrou um império solta quem ele tinha subjugado, e a revolta de quem já lutava acaba junto
+  if (war.kind === 'coalition' && side === 'attackers' && losers.length && loser.pol) for (const o of coloniesOf(w, loser.id).filter((o) => !o.colonyType).slice(0, 2)) release(s, o, r);
   if (loser.pol) {
     if (pct) {
       const due: Reparation = { from: loser.id, to: winner.id, annualUsd: ((pct / 100) * gdp(loser)) / years, until: t + 12 * years };

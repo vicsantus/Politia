@@ -717,6 +717,7 @@ describe('guerra do jogador', () => {
     send({ kind: 'war', action: 'peace', warId: id, demand: 'harsh' });
     expect(events.some((e) => e.kind === 'peace' && e.ok === false)).toBe(true);
     expect(w.war.active.length).toBe(1);
+    w.war.active[0].score = 0; // o placar andou no mês da recusa, e a paz branca pede 0 ou mais
     send({ kind: 'war', action: 'peace', warId: id, demand: 'white' });
     expect(w.war.active.length).toBe(0);
     send({ kind: 'war', action: 'peace', warId: id, demand: 'white' }); // a guerra já acabou: nada acontece

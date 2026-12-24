@@ -375,6 +375,16 @@ describe('guerra de independência', () => {
     expect(m.pol!.leader.name === leader || !s.events.some((e) => e.kind === 'externalRemoval' && e.c === m.id)).toBe(true);
     sane(run(s, 12));
   });
+
+  it('a coalizão que quebra o império solta também o protetorado que já lutava, e a guerra dele acaba junto', () => {
+    const s = world(1000, 12), [m, t] = pair(s), w = s.world, foe = w.countries.find((o) => o.pol && o !== m && o !== t)!;
+    subjugate(s, m, t);
+    const revolt = startWar(s, t.id, m.id, 'independence', mulberry32(1)), war = startWar(s, foe.id, m.id, 'coalition', mulberry32(1));
+    signPeace(s, war, 'attackers', 'moderate', mulberry32(1));
+    expect([t.metropole, !!t.pol, w.war.active.includes(revolt), t.mil.ws]).toEqual([-1, true, false, null]);
+    expect(w.war.truces.some((x) => x.a === Math.min(t.id, m.id) && x.b === Math.max(t.id, m.id))).toBe(true);
+    sane(run(s, 24));
+  });
 });
 
 describe('independência', () => {

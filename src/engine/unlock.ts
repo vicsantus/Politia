@@ -217,8 +217,9 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       break;
     case 'abolishTaxFarming':
       need(f, c.fiscal.taxFarming, 'arrendamento fiscal em vigor');
-      need(f, c.cest > 0.25, 'capacidade estatal > 0,25');
-      need(f, c.kcad > 0.25, 'cadastro > 0,25');
+      // Com arrendatários a capacidade para perto de 0,24: quem conhece a terra pode cobrá-la sem esperar por ela
+      if (c.cest <= 0.25) need(f, c.kcad > NO_CADASTRE, 'capacidade estatal > 0,25 ou cadastro > 0,40');
+      else need(f, c.kcad > 0.25, 'cadastro > 0,25');
       break;
     case 'civilService':
       need(f, !c.fiscal.civilService, 'ainda não criado');

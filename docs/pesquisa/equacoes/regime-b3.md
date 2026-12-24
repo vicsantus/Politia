@@ -154,3 +154,5 @@ Quem chega ao poder traz uma ideologia (`ideologias-a4.md`). Os traços do gover
 | Democracias derrubadas por autogolpe | 1 | 1 | 3 | 0 | 0 | 1 |
 
 O mínimo de 1789 é 25% das rodadas. O lote de 200 anos fica no limite, com 5 de 20 rodadas: qualquer mudança que alivie o Tesouro precisa medir isso de novo.
+
+**Medido de novo em 24/12/2026**, com o fim do arrendamento preso (`fiscal-a1.md`), que alivia o Tesouro: 32% das rodadas de 50 anos têm uma 1789 (204 sementes, 73000+ e 74000+), contra 40% antes (102 sementes, 69000+). A folga sobre o mínimo é de 7 pontos.

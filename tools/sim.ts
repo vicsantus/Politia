@@ -5,7 +5,8 @@
 // hegemonia. Com --d1 e 20 sementes ou mais, falha também se a área colonial ficar na faixa em menos de 60% das rodadas de um marco.
 // Uso: node tools/sim.ts --seeds 20 --years 50 [--from 1000] [--scenario 1950] [--d1] [--replay 5] [--verbose]. Com --years 143, o bloco diplomacy5a mede
 // os bancos centrais em 1900 e 1913. Com --scenario 1950, o bloco start1950 mede o primeiro ano, as guerras entre as superpotências e o crescimento por modelo,
-// e a simulação falha se uma crise abrir ou o PIB de alguém pular mais de 8% antes de 1951.
+// e a simulação falha se uma crise abrir ou o PIB de alguém pular mais de 8% antes de 1951, ou se, com 20 sementes e 23 anos ou mais, a mediana de crescimento
+// dos desenvolvimentistas sair de 5,5 a 8,5% ao ano.
 import { takeDue, type Command } from '../src/engine/commands.ts';
 import { D1_BANDS, indicators, outOfBand, passes, type Indicator } from '../src/engine/d1.ts';
 import { isAdapt } from '../src/engine/content/eras.ts';
@@ -437,6 +438,9 @@ const eras6a = {
   pioneers: Object.fromEntries(Object.entries(era6.first).map(([k, ys]) => [k, `${Math.min(...ys)} / ${middle(ys)} / ${Math.max(...ys)} em ${ys.length} de ${seeds}`])),
   conference: middle(era6.conference), laws: share(era6.laws, seeds * 100),
 };
+// Doc 9 C3.1: o desenvolvimentista cresce de 5,5 a 8,5% por pessoa ao ano entre 1950 e 1973. Sem dados, a mediana é undefined e reprova
+const asian = middle(born.growth.asiatico ?? []);
+if (modern && seeds >= 20 && years >= 23 && !(asian >= 5.5 && asian <= 8.5)) failed = true;
 const start1950 = { crisesBefore1951: born.crises, worstJumpPct: fmt(born.jumps), superpowerWars: +(born.duels / seeds).toFixed(3), growth1950to73: Object.fromEntries(Object.entries(born.growth).map(([k, xs]) => [k, fmt(xs)])) };
 const medians = (o: Record<string, number[]>) => Object.fromEntries(Object.entries(o).map(([k, xs]) => [k, middle(xs)]));
 const money6b = { inflation: medians(cash.pi), psi: medians(cash.psi), debt: medians(cash.debt) };

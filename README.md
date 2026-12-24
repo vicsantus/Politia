@@ -38,4 +38,5 @@ npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politic
 - Motor: `src/engine/` (TypeScript puro, sem DOM, determinístico por semente).
 - Worker: `src/worker/` (ritmo em tempo real, saves no IndexedDB).
 - UI: `src/ui/` (React, mapa SVG).
+- CI: cada push roda os testes e simulações curtas. Toda noite, `.github/workflows/nightly.yml` roda o D1 completo dos dois cenários, com 100 sementes até 2025; dá para disparar à mão na aba Actions, com outra primeira semente.
 - Pesquisa: `docs/pesquisa/`. Comece por `docs/pesquisa/equacoes/README.md`, o índice das equações por assunto e fase. Os originais ficam em `docs/game-politica/`, fora do Git.

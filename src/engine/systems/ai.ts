@@ -241,7 +241,7 @@ export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), pow
   const landCapped = rates.land >= rateCap(c, 'land', LEVER.land.max);
   // Quem ainda arrenda os impostos precisa do cadastro para cobrá-los direto
   const farmed = c.fiscal.taxFarming && svc < 0.35 && deficit < 1;
-  const mapped = modern23 ? 0.6 : 0.4; // o imposto sobre valor agregado pede cadastro de 0,50
+  const mapped = modern23 ? 0.6 : farmed ? 0.42 : 0.4; // o imposto sobre valor agregado pede cadastro de 0,50; abolir o arrendamento, mais de 0,40, com folga para o que se perde por ano
   if (c.kcad < mapped && (deficit < 0 || landCapped || farmed || modern23) && rates.cadastre < (landCapped || modern23 ? 0.6 : farmed ? 0.4 : 0.3)) move('cadastre', 1);
   else if ((c.kcad >= mapped || (deficit > 2 && !landCapped && !modern23)) && rates.cadastre > 0) move('cadastre', -1);
   // 8. Indústria: só aposta quem já tem metade do retorno exigido. Os canais são o primeiro gasto a cair no aperto
@@ -267,9 +267,9 @@ export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), pow
   // 11. Instituições (4a): reforma com o Tesouro folgado, abertura com o país calmo, e censura quando Ψ sobe num regime fechado.
   // Nunca revoga a autonomia. O arrendamento sai aos poucos, e só quando o cadastro sustenta o imposto da terra
   const now = ruling(c), modern = MODERN.includes(now), settled = c.era >= 1 || c.axes.leg >= 0.45;
-  // Com arrendatários a capacidade estatal definha, e abaixo de 0,25 não há mais quem cobre no lugar deles: perto disso, age logo
+  // Com arrendatários a capacidade estatal definha: perto de 0,25 age logo, assim que o cadastro sustenta a terra
   const closing = c.cest < 0.33;
-  if (available(s, c, 'abolishTaxFarming').ok && svc < 0.4 && (c.kcad > 0.4 || rates.land <= 5 || closing) && r.next() < P_FARMING[modern || closing ? 0 : settled ? 1 : 2])
+  if (available(s, c, 'abolishTaxFarming').ok && svc < 0.4 && (c.kcad > 0.4 || rates.land <= 5) && r.next() < P_FARMING[modern || closing ? 0 : settled ? 1 : 2])
     decree(s, c, 'abolishTaxFarming', modern || closing || c.era >= 1 || (c.kcad > 0.4 && svc < 0.32));
   if (available(s, c, 'civilService').ok && svc < 0.3 && settled && r.next() < (modern ? 0.08 : 0.05)) decree(s, c, 'civilService');
   if (available(s, c, 'abolishSerfdom').ok && g.EA.loy >= SABOTAGE && (near || c.era >= 1 || c.axes.lib >= 0.35 || r.next() < (modern ? 0.12 : 0.015))) decree(s, c, 'abolishSerfdom', modern);

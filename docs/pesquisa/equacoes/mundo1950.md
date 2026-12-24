@@ -22,6 +22,7 @@ Dentro de cada faixa, um só sorteio de renda puxa cidades, leitura, vida e capa
 | Colônias tardias | 84 a 104 províncias somadas | Área colonial de 18% a 55% em 1950. Com 12 cada, 46% dos mundos ficavam abaixo |
 | Recém-independentes | 1 ou 2 com 250 a 400 milhões; os demais, 5 a 120 | PIB, leitura e fecundidade do mundo na faixa |
 | Democracias além das ocidentais | 1 a 3, entre semiperiferia e desenvolvimentistas | Sem elas, 19% dos mundos ficavam abaixo do piso |
+| Partida do desenvolvimentista | $\theta$ de 0,05 a 0,16, com a técnica da Era 2 instalada de 0,75 a 0,98 | Com $\theta$ de 0,08 a 0,24, os mais ricos batiam cedo no teto de 0,55, e o crescimento de 1950 a 1973 ficava em 4,8% ao ano, abaixo dos 5,5% da C3.1 |
 | Transição demográfica já contratada | meta de filhos $2\cdot\text{clip}((TFR-3{,}5)/3)$ abaixo do dado | A fecundidade de 1990 a 2025 ficava em 4 |
 | Pirâmide etária | a de uma geração antes: +0,8 filho, −11 anos de vida | Com a de equilíbrio, os ricos teriam os idosos de 2020 |
 | Cicatriz da guerra | −10% de 25 a 44 anos nos ocidentais, satélites e superpotência socialista | Anexo 2 |

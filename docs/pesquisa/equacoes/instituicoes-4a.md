@@ -130,7 +130,7 @@ A confiança rende mais onde as instituições são fracas, como em Knack e Keef
 
 | Decreto | Prazo | Trava | Efeito |
 |---|---|---|---|
-| Abolir o arrendamento fiscal | 12 m | em vigor, $C_{\text{est}} > 0{,}25$, $K_{\text{cad}} > 0{,}25$ | $Arr = 0$; dívida +2 p.p. |
+| Abolir o arrendamento fiscal | 12 m | em vigor, e $C_{\text{est}} > 0{,}25$ com $K_{\text{cad}} > 0{,}25$, ou $K_{\text{cad}} > 0{,}40$ | $Arr = 0$; dívida +2 p.p. |
 | Serviço civil por mérito | 24 m | $C_{\text{est}} > 0{,}35$, $Lit > 0{,}20$ | $SC = 1$ |
 | Pacote anticorrupção (Big Bang) | 12 m | $IQ < 0{,}5$, $C_{\text{est}} > 0{,}3$ | $BB = 1$ por 120 meses; dívida +2 p.p. |
 | Abolir a servidão | 12 m | em vigor, $C_{\text{est}} > 0{,}25$ | fim da servidão; $Priv_{\text{est}}$ −0,20 |
@@ -159,6 +159,8 @@ Os choques de lealdade estão em `grupos.md`, e as três crises novas, em `crise
 | Servidão em 1771 / 1870 | — | 62% / 20% |
 | Serviço civil em 1771 / 1870 | — | 9% / 28% |
 
-**A IA abole o arrendamento cedo demais.** Quase toda a queda ocorre em 1772. Espaçar a abolição (4%, 8% ou 15% de chance por ano) levava a crise da Coroa acima de 1,55 na maioria dos lotes de 50 anos. A regra fica, e o ritmo vai para a IA da 4c (`docs/specs/adiado.md`).
+**A IA abole o arrendamento cedo demais.** Quase toda a queda ocorre em 1772. Espaçar a abolição (4%, 8% ou 15% de chance por ano) levava a crise da Coroa acima de 1,55 na maioria dos lotes de 50 anos. A regra fica, e o ritmo vai para a IA da 4c.
+
+**Depois da trava pelo cadastro (24/12/2026, `fiscal-a1.md`).** Em 204 sementes de 50 anos (73000+ e 74000+), a crise da Coroa fica em 1,16 e 1,07 por soberano, e a 1789 ocorre em 32% das rodadas.
 
 Dois limites conhecidos: em 1850, o indicador `tax` do D1 sai da faixa em 18 a 25% das rodadas (16% antes da 4a), e a 1789 chegou a 4 por rodada em um lote de 100 anos.

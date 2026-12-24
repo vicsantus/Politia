@@ -47,7 +47,7 @@ O desgaste $W$ sobe 0,08 por sanção ou operação secreta descoberta e 0,10 po
 
 **Sobre-extensão (Kennedy):** anda 15% ao ano rumo a $\text{clip}\big(1{,}6(\text{compromissos}/\text{receita} - 0{,}35) + 0{,}20\,\mathbb{I}(\ge 7\ \text{dependências})\big)$. Compromissos são exército, guerra, juros e império. A partir de 0,60, a produtividade perde 0,2% por ano, e Ψ sobe 0,015.
 
-**Guerra colonial não junta a liga:** o doc fala em expansão militar, e a liga lê só a conquista de outro soberano. Se a liga vence, até 2 protetorados do vencido se libertam. O jogador nunca entra numa liga sem escolher.
+**Guerra colonial não junta a liga:** o doc fala em expansão militar, e a liga lê só a conquista de outro soberano. Se a liga vence, até 2 protetorados do vencido se libertam. O que já lutava pela independência a ganha pela paz da própria revolta, com trégua. O jogador nunca entra numa liga sem escolher.
 
 **Retração gerida:** com sobre-extensão ≥ 0,45, exército −1 p.p., fim dos tratados desiguais, sobre-extensão × 0,65, desgaste × 0,70, Φ +0,04 e FA −0,08.
 

@@ -31,7 +31,6 @@ A 4a trouxe integridade, valores por coorte, coesão, confiança, crime, censura
 | Item | Vai para | Situação |
 |---|---|---|
 | As 4 fases e 2 ramificações do doc 8. O modo `PLAN` se alcança jogando desde a 6a, com a Era 4 e o Comunismo Leninista no poder | Fase 8 | NÃO implementado |
-| Arrendamento fiscal preso em quem nasce com capacidade do Estado ≤ 0,25: sem ela o decreto não destrava, e com arrendatários ela não sobe. São 12 a 16% dos soberanos em 1870 | quando a capacidade for revista | NÃO implementado |
 
 A 4c trouxe ideologias, habilidades, IA ideológica e o modo `PLAN`: `docs/pesquisa/equacoes/ideologias-a4.md` e `docs/specs/skills.md`.
 
