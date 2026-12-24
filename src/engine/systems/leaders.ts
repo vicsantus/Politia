@@ -2,7 +2,7 @@
 import { logEvent } from '../events.ts';
 import { makeName } from '../gen/names.ts';
 import { normal, range, type Rng } from '../rng.ts';
-import type { Country, EventKind, GameState, Leader } from '../types.ts';
+import type { Archetype, Country, EventKind, GameState, Leader } from '../types.ts';
 import { isDemocracy, votes } from '../unlock.ts';
 import { onMetropoleShock } from './colonies.ts';
 import { openCrisis } from './crises.ts';
@@ -71,11 +71,13 @@ export const pCriseSuc = (heir: 0 | 1 | 2, elective: boolean, olig: number, tDyn
 const pDispute = (c: Country) =>
   (c.pol!.groomed ? 0.25 : 1) * pCriseSuc(c.pol!.leader.heir, c.regime === 'Monarquia Eletiva', c.axes.olig, c.pol!.leader.tDyn);
 
+/** Onde a formação ocidental é a de casa. */
+const WEST: Archetype[] = ['maritimo', 'cidade', 'superCapital', 'ocidental'];
 /** Traços A6 que a 4b lê. Também usado na migração v9→v10. */
 export function traits(r: Rng, c: Country, fromCoup: boolean): Pick<Leader, 'tMil' | 'tWest' | 'tChar' | 'tPers' | 'tDyn' | 'gain'> {
   return {
     tMil: fromCoup ? range(r, 0.65, 1) : clip(0.6 * c.axes.mil + range(r, 0, 0.4)),
-    tWest: clip((c.archetype === 'maritimo' || c.archetype === 'cidade' ? 0.35 : 0.12) + 0.35 * c.demo.literacy + 0.25 * normal(r)),
+    tWest: clip((WEST.includes(c.archetype) ? 0.35 : 0.12) + 0.35 * c.demo.literacy + 0.25 * normal(r)),
     tChar: clip(0.45 * normal(r), -1, 1),
     tPers: clip(0.45 * c.axes.pers + 0.22 + 0.32 * affPol(c) + 0.25 * normal(r)),
     tDyn: hereditary(c) ? (fromCoup ? range(r, 0.2, 0.5) : range(r, 0.65, 1)) : c.regime === 'Monarquia Eletiva' ? range(r, 0.35, 0.65) : 0.5,

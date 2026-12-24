@@ -81,7 +81,7 @@ export function BlocPanel({ view, onOrder, onSelect }: Props) {
         <>
           <h3>FMI</h3>
           {c.mon.program >= 0 && <p className="due">Empréstimo com metas até {tickDate(c.mon.program)}. Enquanto dura, não há outro.</p>}
-          <Decrees ids={[c.mon.fund ? 'leaveFund' : 'joinFund']} view={view} onOrder={onOrder} />
+          <Decrees ids={c.mon.fund ? ['askFund', 'leaveFund'] : ['joinFund']} view={view} onOrder={onOrder} />
         </>
       )}
     </section>

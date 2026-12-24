@@ -14,7 +14,7 @@ import { swapLeader } from '../systems/leaders.ts';
 import { psiShock } from '../systems/psi.ts';
 import { localRng, pConst } from '../systems/regime.ts';
 import { affPol } from '../systems/society.ts';
-import { defaultDebt, inWar, startCivilWar } from '../systems/state.ts';
+import { defaultDebt, inWar, restructureDebt, startCivilWar } from '../systems/state.ts';
 import { emancipate } from '../systems/territory.ts';
 import { canWar, DEMANDS, joinWar, refuseCall, setFinance, signPeace, startWar, sueForPeace } from '../systems/war.ts';
 import { available, type Ctx } from '../unlock.ts';
@@ -187,6 +187,8 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
       { axes: { leg: 0.15 }, psi: -0.2, loy: { EA: -0.1, IR: -0.1, GC: 0.1, IE: 0.1 } },
       { loy: { IE: -0.1 }, relief: -0.1, act: (_, c) => (c.fiscal.coupon += 0.01) },
       { loy: { SIN: -0.15, GC: 0.05 }, psi: 0.05, relief: 0.4, ok: (_, c) => canBorrow(c), act: (s, c) => standBy(s, c) }, // C1: FMI
+      // Doc 5, arquétipo 2. Na crise o alívio é na hora, e uma renegociação que já corria não desconta duas vezes
+      { loy: { GC: -0.1 }, relief: 0.35, ok: (s, c) => available(s, c, 'restructure').ok, act: (s, c) => ((c.policy.pending = c.policy.pending.filter((p) => p.id !== 'restructure')), restructureDebt(s, c)) },
     ],
   },
   // A6: morte do monarca e sorteio de P(CriseSuc) (image204); golpe × 3 por 12 meses
@@ -733,7 +735,7 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
         act: (s, c, { other, luck }) => {
           const foe = s.world.countries[other];
           if (luck < 0.7) return void (ease(s, 0.2), psiShock(c, -0.06), foe.pol && shock(foe, { FA: -0.08 }));
-          if (luck < 0.985) return void (ease(s, -0.1), psiShock(c, 0.1), foe.pol && psiShock(foe, 0.1)); // ninguém cede
+          if (luck < 0.99) return void (ease(s, -0.1), psiShock(c, 0.1), foe.pol && psiShock(foe, 0.1)); // ninguém cede
           if (foe.pol && !inWar(c) && !inWar(foe)) startWar(s, c.id, foe.id, 'conquest', localRng(s, c));
         },
       },

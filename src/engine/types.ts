@@ -15,7 +15,12 @@
 // v16: inflação, câmbio, Bretton Woods, impostos modernos, gasto social e regulação do trabalho (Fase 6b)
 export const SCHEMA_VERSION = 18;
 
-export type Archetype = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
+/** Cenário de partida: a campanha de 1771 e o mundo de 1950. */
+export type Scenario = '1771' | '1950';
+export type Archetype1771 = 'maritimo' | 'continental' | 'agrario' | 'cidade' | 'colonia' | 'fronteira';
+/** Tabela C4.1 (doc 9). A colônia tardia é a `colonia` de sempre. */
+export type Archetype1950 = 'superCapital' | 'superPlano' | 'ocidental' | 'satelite' | 'semiperiferia' | 'asiatico' | 'oligarquia' | 'recente';
+export type Archetype = Archetype1771 | Archetype1950;
 export type ColonyType = 'povoamento' | 'plantation' | 'extrativa' | 'entreposto';
 /** Metal (MET, BIM, GOLD), a da metrópole, escambo, papel-moeda (FIAT), Bretton Woods (BW) e flutuante com meta de inflação (FLOAT). */
 export type Currency = 'MET' | 'BIM' | 'GOLD' | 'METROPOLE' | 'ESCAMBO' | 'FIAT' | 'BW' | 'FLOAT';
@@ -62,7 +67,7 @@ export type DecreeId = AdaptId | 'consolidateDebt' | 'centralBank' | 'abolishGui
   | 'conscription' | 'endConscription'
   | 'abolitionCompensated' | 'abolitionGradual' | 'abolitionImmediate'
   | 'issueFiat' | 'joinBretton' | 'floatCurrency' | 'bankIndependence' | 'endIndependence'
-  | 'nuclearProgram' | 'dismantle' | 'joinFund' | 'leaveFund'
+  | 'nuclearProgram' | 'dismantle' | 'joinFund' | 'leaveFund' | 'askFund' | 'restructure'
   | 'oilFund' | 'spendFund' | 'oilEmbargo' | 'voteDistrict' | 'voteTwoRound' | 'voteProportional' | 'snapElection';
 
 /** 8 grupos de interesse (doc 2 §2, doc 9 B3). O GER (regiões) pesa 0 sem minorias. */
@@ -405,6 +410,7 @@ export interface Fiscal {
   lAdm: number; // legibilidade administrativa (A1)
   consolidated: boolean;
   lastDefault: number; // ano do último calote; -1 = nunca
+  rationUntil?: number; // ano até o qual a renegociação da dívida raciona o crédito; ausente = livre
   legalRatio: number; // razão prata/ouro legal (BIM)
   revHist: number[]; // receita do Tesouro (% do PIB) nos 3 últimos janeiros, do mais antigo ao atual
   ratesHist: Record<Tax, number>[]; // alíquotas nos 3 últimos janeiros
@@ -424,7 +430,7 @@ export interface Policy {
   target: Record<LeverId, number>; // alíquotas iniciais: alvo da IA e referência da FA
 }
 
-/** Atributos de partida da Tabela B5.1 (doc 9). */
+/** Atributos de partida das Tabelas B5.1 e C4.1 (doc 9). */
 export interface Country {
   id: number; // índice em World.countries; nunca muda nem é reaproveitado
   alive: boolean; // false = Estado extinto: sem província, sem povo e sem política
@@ -509,9 +515,9 @@ export interface World {
 
 export interface GameState {
   schemaVersion: number;
-  scenario: '1771';
+  scenario: Scenario;
   seed: number;
-  tickIndex: number; // meses desde o início
+  tickIndex: number; // meses desde janeiro de 1771, nos dois cenários
   rng: number; // estado do mulberry32 do motor
   year: number;
   month: number; // 1–12

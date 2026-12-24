@@ -4,7 +4,9 @@ import { ADAPT, ADAPT_YEARS, isAdapt } from './content/eras.ts';
 import { metallic } from './economy/money.ts';
 import { THETA2 } from './economy/organic.ts';
 import { canEmbargo } from './economy/oil.ts';
+import { reserveGoal } from './economy/sfc.ts';
 import { ruling } from './systems/skills.ts';
+import { rationEnd, serviceShare, TALKS_AT } from './systems/state.ts';
 import type { Country, DecreeId, GameState, GroupId, LeverId, World } from './types.ts';
 
 export interface Unlock { ok: boolean; falta: string[] }
@@ -311,6 +313,17 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
     case 'leaveFund':
       need(f, c.mon.fund, 'ser membro do FMI');
       need(f, c.mon.program < 0, 'nenhum empréstimo em curso');
+      break;
+    case 'askFund':
+      need(f, c.mon.fund, 'ser membro do FMI');
+      need(f, c.mon.program < 0, 'nenhum empréstimo em curso');
+      need(f, c.sfc.res < 0.8 * reserveGoal(c) || serviceShare(c) > TALKS_AT, 'reservas abaixo de 80% da meta, ou juros acima de 25% da receita');
+      break;
+    case 'restructure':
+      need(f, s.world.global.conference >= 0, 'a conferência mundial');
+      need(f, serviceShare(c) > TALKS_AT, 'juros acima de 25% da receita');
+      need(f, c.mil.ws === null, 'paz');
+      need(f, s.year >= rationEnd(c), 'crédito sem racionamento');
       break;
     case 'conscription':
       need(f, !c.mil.conscription, 'ainda não decretada');

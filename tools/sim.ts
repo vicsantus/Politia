@@ -3,14 +3,16 @@
 // rodadas com 2 países industriais.
 // O bloco war5b mede guerras entre soberanos, fronteiras e a queda de governantes depois da derrota; o colonies5c, impérios, independências, abolição e
 // hegemonia. Com --d1 e 20 sementes ou mais, falha também se a área colonial ficar na faixa em menos de 60% das rodadas de um marco.
-// Uso: node tools/sim.ts --seeds 20 --years 50 [--from 1000] [--d1] [--replay 5] [--verbose]. Com --years 143, o bloco diplomacy5a mede os bancos
-// centrais em 1900 e 1913.
+// Uso: node tools/sim.ts --seeds 20 --years 50 [--from 1000] [--scenario 1950] [--d1] [--replay 5] [--verbose]. Com --years 143, o bloco diplomacy5a mede
+// os bancos centrais em 1900 e 1913. Com --scenario 1950, o bloco start1950 mede o primeiro ano, as guerras entre as superpotências e o crescimento por modelo,
+// e a simulação falha se uma crise abrir ou o PIB de alguém pular mais de 8% antes de 1951.
 import { takeDue, type Command } from '../src/engine/commands.ts';
 import { D1_BANDS, indicators, outOfBand, passes, type Indicator } from '../src/engine/d1.ts';
 import { isAdapt } from '../src/engine/content/eras.ts';
 import { gdp } from '../src/engine/economy/organic.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
+import { newGame1950 } from '../src/engine/gen/world1950.ts';
 import { IDEOLOGIES } from '../src/engine/content/skills.ts';
 import { GROUPS } from '../src/engine/systems/groups.ts';
 import { rowOf } from '../src/engine/systems/leaders.ts';
@@ -35,13 +37,14 @@ const years = arg('years', 50);
 const from = arg('from', 1000); // 1ª semente
 const replay = arg('replay', seeds); // replay de determinismo só nas primeiras N sementes
 const d1 = flag('d1');
+const modern = arg('scenario', 1771) === 1950, startYear = modern ? 1950 : 1771, newGame = modern ? newGame1950 : newGame1771;
 const MARKS = Object.keys(D1_BANDS).map(Number);
 
 function run(seed: number, onYear?: (s: GameState) => void, onMonth?: (s: GameState) => void) {
-  const s = newGame1771(seed);
+  const s = newGame(seed), end = startYear + years;
   const queue: Command[] = [];
   onYear?.(s);
-  for (let m = 0; m < years * 12; m++) {
+  while (s.year < end) {
     step(s, takeDue(queue, s.tickIndex));
     onMonth?.(s);
     if (s.month === 1) onYear?.(s);
@@ -82,6 +85,9 @@ const col = { runs: [] as ReturnType<typeof zero>[], routes: {} as Record<string
 const COL_YEARS = [1771, 1800, 1820, 1850, 1870, 1900];
 const CONST = 'Monarquia Constitucional', last = new Map<number, { regime: string; since: number }>();
 let counting = false;
+// Cenário 1950 (7): crises abertas e maior salto de PIB por pessoa antes de 1951, mundos com guerra direta entre as superpotências até 1990 e crescimento de 1950 a 1973
+const born = { crises: {} as Record<string, number>, jumps: [] as number[], duels: 0, growth: {} as Record<string, number[]> };
+let poles: number[] = [], duels = 0;
 eventHook.on = (e, s) => {
   if (!counting) return;
   const inc = (o: Record<string, number>, k: string, v = 1) => (o[k] = (o[k] ?? 0) + v);
@@ -93,6 +99,7 @@ eventHook.on = (e, s) => {
     ind.era2[ind.era2.length - 1].push(s.year);
     if (e.first) inc(ind.pioneers, s.world.countries[e.c].archetype);
   } else if (e.kind === 'crisis') {
+    if (modern && s.year === startYear && e.crisis !== 'vacuum') inc(born.crises, e.crisis!); // a morte de um governante não tem hora
     inc(pol.crises, e.crisis!);
     if (s.world.countries[e.c].era >= 2) inc(fin.crises2, e.crisis!);
     inc(pol.options, `${e.crisis}#${e.option}`);
@@ -103,6 +110,7 @@ eventHook.on = (e, s) => {
       inst.warEnd.set(e.c, s.world.countries[e.c].soc.civilWarUntil);
     }
   } else if (e.kind === 'war') {
+    if (s.year < 1990 && poles.includes(e.c) && poles.includes(e.other!)) duels++;
     if (e.allied) war.honored++;
     else {
       inc(war.kinds, e.warKind!);
@@ -167,7 +175,12 @@ for (let k = 0; k < seeds; k++) {
   last.clear(), live.clear(), col.last.clear(), col.rebels.clear();
   col.runs.push(zero()), col.heg.push({ year: 0, phase: 0, phase2: 0 });
   const gini: number[] = [];
+  let y0: { kind: string; y: number }[] = [], jump = 0;
+  duels = 0;
   const a = run(seed, (s) => {
+    if (modern && s.year === startYear) (y0 = s.world.countries.map((c) => ({ kind: c.archetype, y: c.gdpPerCap }))), (poles = [...s.world.bloc.lead]);
+    if (modern && s.year === startYear + 1) jump = Math.max(...y0.map(({ y }, i) => (s.world.countries[i].alive ? Math.abs(100 * (s.world.countries[i].gdpPerCap / y - 1)) : 0)));
+    if (modern && s.year === 1973) y0.forEach(({ kind, y }, i) => s.world.countries[i].alive && (born.growth[kind] ??= []).push(100 * ((s.world.countries[i].gdpPerCap / y) ** (1 / 23) - 1)));
     const sov = s.world.countries.filter((c) => c.pol), traders = s.world.countries.filter(trading), Y = traders.map(gdp), total = Y.reduce((x, y) => x + y, 0);
     pol.sovereigns += sov.length / (years + 1); // em média no período: há países que nascem e que acabam
     if (s.year >= 1950 && MARKS.includes(s.year)) {
@@ -178,7 +191,7 @@ for (let k = 0; k < seeds; k++) {
       (cash.pi[c.currency] ??= []).push(+(100 * c.mon.pi).toFixed(1));
       if (c.era >= 3 && MARKS.includes(s.year)) (cash.psi[s.year] ??= []).push(+c.pol!.psi.v.toFixed(2)), (cash.debt[s.year] ??= []).push(Math.round(c.debtPct));
     }
-    if (s.year === 1771) gini.push(...s.world.countries.map((c) => c.demo.gini));
+    if (s.year === startYear) gini.push(...s.world.countries.map((c) => c.demo.gini));
     for (const k of ['ca', 'ext', 'remit'] as const) fin.world = Math.max(fin.world, Math.abs(traders.reduce((x, c, i) => x + c.sfc[k] * Y[i], 0) / total));
     if (s.year in CB_BANDS) (dip.banks[s.year] ??= []).push((100 * sov.filter((c) => c.centralBank).length) / sov.length);
     dip.badColonies += traders.filter((c) => c.col && ((!c.col.dominion && c.era > 0) || (c.colonyType && !(c.sfc.res > 0)))).length;
@@ -219,7 +232,7 @@ for (let k = 0; k < seeds; k++) {
       if (s.year === 1870) for (const m of IDEOLOGIES) if (sov.some((c) => ideoStatus(c, m) === 'active')) inc(ideo.reach, m);
     }
     if (MARKS.includes(s.year)) for (const c of s.world.countries) if (c.pol) (pol.psi[s.year] ??= []).push(c.pol.psi.v);
-    if (s.year === 1771)
+    if (s.year === startYear)
       for (const c of s.world.countries) {
         if (c.pol) {
           last.set(c.id, { regime: c.regime, since: c.pol.leader.since });
@@ -261,6 +274,7 @@ for (let k = 0; k < seeds; k++) {
     }
   });
   const msPerTick = (performance.now() - t) / (years * 12);
+  if (modern) born.jumps.push(jump), (born.duels += +(duels > 0));
   counting = false;
   const sov = a.world.countries.filter((c) => c.pol);
   dip.pactsAtEnd.push(a.world.dip.pacts.length), dip.remitters.push(a.world.countries.filter((c) => c.sfc.remit > 0.1).length), (dip.closed += sov.filter((c) => c.econ.closedPorts).length);
@@ -284,11 +298,13 @@ for (let k = 0; k < seeds; k++) {
 }
 
 const fmt = (xs: number[]) => {
+  if (!xs.length) return '-';
   const s = [...xs].sort((a, b) => a - b);
   const q = (p: number) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
   return `${q(0).toFixed(1)} / ${q(0.5).toFixed(1)} / ${q(1).toFixed(1)}`;
 };
 if (fin.world > 1e-12 || dip.badColonies || inst.noRevenue || reg.mismatch || reg.kings) failed = true;
+if (modern && (Object.keys(born.crises).length || born.jumps.some((x) => x > 8) || (seeds >= 20 && born.duels / seeds > 0.05))) failed = true;
 const report = Object.entries(marks).map(([year, m]) => {
   const rate = m.pass / m.runs;
   // Com `colonial` sempre fora, a regra dos 2 indicadores ainda passaria: a área colonial tem trava própria
@@ -333,7 +349,7 @@ const industry = {
   ludditePerIndustrial: +((pol.crises.luddite ?? 0) / Math.max(1, ind.industrial)).toFixed(2),
 };
 // As guerras da 5b já derrubaram isto de 80% para 53% sem ninguém ver
-if (d1 && years >= 100 && industry.runsWithSecond < 0.6) failed = true;
+if (d1 && !modern && years >= 100 && industry.runsWithSecond < 0.6) failed = true;
 const society = {
   regionalPerDivided50y: +(((pol.crises.regional ?? 0) / Math.max(1, soc.divided)) * (50 / years)).toFixed(2),
   bornBelow030: soc.bornLow,
@@ -421,6 +437,7 @@ const eras6a = {
   pioneers: Object.fromEntries(Object.entries(era6.first).map(([k, ys]) => [k, `${Math.min(...ys)} / ${middle(ys)} / ${Math.max(...ys)} em ${ys.length} de ${seeds}`])),
   conference: middle(era6.conference), laws: share(era6.laws, seeds * 100),
 };
+const start1950 = { crisesBefore1951: born.crises, worstJumpPct: fmt(born.jumps), superpowerWars: +(born.duels / seeds).toFixed(3), growth1950to73: Object.fromEntries(Object.entries(born.growth).map(([k, xs]) => [k, fmt(xs)])) };
 const medians = (o: Record<string, number[]>) => Object.fromEntries(Object.entries(o).map(([k, xs]) => [k, middle(xs)]));
 const money6b = { inflation: medians(cash.pi), psi: medians(cash.psi), debt: medians(cash.debt) };
 const modern6d = { oilRentTop: medians(late.rent), governs: Object.fromEntries(Object.entries(late.rules).map(([y, o]) => [y, share(o, Object.values(o).reduce((a, b) => a + b, 0))])), models: Object.fromEntries(Object.entries(late.models).map(([y, o]) => [y, share(o, Object.values(o).reduce((a, b) => a + b, 0))])) };
@@ -429,5 +446,5 @@ const ideology4c = {
   runsActive1870: share(ideo.reach, seeds),
   marks: Object.fromEntries(Object.entries(ideo.marks).map(([y, m]) => [y, { plans: m.plans, activePct: share(m.active, m.n), emergentPct: share(m.emergent, m.n), rulingPct: share(m.ruling, m.n) }])),
 };
-console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, politics: flag('verbose') ? politics : undefined, regime4b: flag('verbose') ? regime4b : undefined, eras6a: flag('verbose') && years > 100 ? eras6a : undefined, money6b: flag('verbose') && years > 130 ? money6b : undefined, modern6d: flag('verbose') && years > 175 ? modern6d : undefined, ideology4c: flag('verbose') ? ideology4c : undefined, diplomacy5a: flag('verbose') ? diplomacy5a : undefined, war5b: flag('verbose') ? war5b : undefined, colonies5c: flag('verbose') ? colonies5c : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
+console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, start1950: modern ? start1950 : undefined, politics: flag('verbose') ? politics : undefined, regime4b: flag('verbose') ? regime4b : undefined, eras6a: flag('verbose') && years > 100 ? eras6a : undefined, money6b: flag('verbose') && (modern || years > 130) ? money6b : undefined, modern6d: flag('verbose') && (modern || years > 175) ? modern6d : undefined, ideology4c: flag('verbose') ? ideology4c : undefined, diplomacy5a: flag('verbose') ? diplomacy5a : undefined, war5b: flag('verbose') ? war5b : undefined, colonies5c: flag('verbose') ? colonies5c : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
 process.exit(failed ? 1 : 0);

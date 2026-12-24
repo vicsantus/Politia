@@ -24,7 +24,7 @@ Cada bloco dá: guarda-chuva nuclear, ajuda, e a ideologia do líder no lugar da
 
 $$T^* = 0{,}1 + 0{,}6\,Racha + 0{,}04\min(4;\ guerras\ civis) + 0{,}03\,\overline{Exercito} + 0{,}1\,[ogivas\ nos\ dois] + 0{,}12\,[em\ guerra], \qquad T \mathrel{+}= 0{,}2\,(T^* - T) + 0{,}07\,\varepsilon$$
 
-- $T \ge 0{,}62$: 35% por ano de **beira do abismo**. Recuar baixa 0,30; tratado, 0,40, com arsenais 30% menores; o bloqueio funciona em 70% dos casos, não resolve em 28,5% e vira guerra em 1,5%.
+- $T \ge 0{,}62$: 35% por ano de **beira do abismo**. Recuar baixa 0,30; tratado, 0,40, com arsenais 30% menores; o bloqueio funciona em 70% dos casos, não resolve em 29% e vira guerra em 1%.
 - Os líderes somam $1 + 4T$ pontos do PIB ao alvo do exército.
 - **Fim:** um líder com 5 anos seguidos de crescimento abaixo de 0,5% (ou 3, com Ψ acima de 0,6), com menos de 4,2% do poder mundial, ou extinto. Também quando o racha cai abaixo de 0,12 com $T < 0{,}2$. O bloco que cai leva Ψ aos satélites e reabre a onda revolucionária.
 

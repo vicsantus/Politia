@@ -77,6 +77,7 @@ Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas:
     - Líder com folga ajuda até o teto de 1,2% do PIB, primeiro os seus e os mais pobres. Arma colônias rebeladas contra o outro lado.
     - Começa um programa nuclear se lidera, se é grande potência ou se teme quem tem ogivas. Ataca muito menos quem está protegido.
     - Entra no FMI com 25% por ano e pede o empréstimo em 65% das crises (20% com populistas e leninistas).
+    - Numa crise fiscal em que não foi ao FMI, renegocia a dívida em 55% das vezes (15% com populistas e leninistas); o resto escolhe como antes (7, `mundo1950.md`).
     - Propõe ao jogador o pacto que assinaria se ele pedisse.
 
 26. **Petróleo, modelos e voto** (6d, `moderna-6d.md`).

@@ -128,9 +128,9 @@ function socialGoals(g: GameState['world']['global'], c: Country): Partial<Recor
   };
 }
 
-/** O orçamento de quem já tem Estado para isso: primeiro a meta de gasto, depois o imposto que a paga. Aceita um déficit pequeno, menor quanto maior a dívida. */
-function modernBudget(s: GameState, c: Country, svc: number, race: number) {
-  const g = s.world.global, rates = c.policy.rates, goals = socialGoals(g, c), tight = svc > 0.3 || rationed(s, c) || c.debtPct > 110;
+/** O orçamento de quem já tem Estado para isso: primeiro a meta de gasto, depois o imposto que a paga. Aceita um déficit pequeno, menor quanto maior a dívida. `birth`: o gerador monta o orçamento do zero, e a dívida da guerra não trava o gasto. */
+export function modernBudget(s: GameState, c: Country, svc: number, race: number, birth = false) {
+  const g = s.world.global, rates = c.policy.rates, goals = socialGoals(g, c), tight = !birth && (svc > 0.3 || rationed(s, c) || c.debtPct > 110);
   const toward = (k: LeverId, goal: number, most: number) => {
     const d = Math.min(most, Math.max(-most, goal - rates[k]));
     if (Math.abs(d) >= LEVER[k].step / 2 && !(tight && d > 0)) setLever(s, c, k, rates[k] + d);
@@ -194,6 +194,8 @@ function moneyYear(s: GameState, c: Country, r: Rng) {
 const P_REFORM = 0.012;
 /** Chance anual de aderir a Bretton Woods e ao FMI quando pode, e de pedir o empréstimo numa crise: em geral, e com populistas ou leninistas no poder (design). */
 const P_BRETTON = 0.35, P_JOIN = 0.25, P_FUND = [0.65, 0.2];
+/** Opções do FMI e da renegociação nas crises, e a chance de renegociar em vez de dar o calote: em geral, e com populistas ou leninistas no poder (design). */
+const FUND_OPTION = { suddenStop: 3, crownFiscal: 4 }, SETTLE = 5, P_SETTLE = [0.55, 0.15];
 
 /** Regras 1–6 e 8–18, em janeiro, depois da economia. As 19 a 21 estão em empireYear. */
 export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), power = cinc(s.world)) {
@@ -465,7 +467,8 @@ export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng, trigger
   if (id === 'bondVigilantes') return isDemocracy(c) || c.debtPct > 110 ? 0 : optionOk(s, c, id, 1) && c.phiCred >= 0.5 ? 1 : 2;
   if (id === 'imperialFatigue') return s.world.hegemony.overstretch >= 0.7 || signals(c).fiscalStress > 30 ? 0 : OPEN.includes(ruling(c)) ? 1 : HAWKS.includes(ruling(c)) ? 2 : 0;
   if (id === 'coalitionWarning') return r.next() < (HAWKS.includes(ruling(c)) ? 0.6 : 0.3) ? 1 : 0;
-  if ((id === 'suddenStop' || id === 'crownFiscal') && canBorrow(c) && r.next() < P_FUND[+(ruling(c) === 'populism' || ruling(c) === 'leninism')]) return CRISES[id].options.length - 1;
+  if ((id === 'suddenStop' || id === 'crownFiscal') && canBorrow(c) && r.next() < P_FUND[+(ruling(c) === 'populism' || ruling(c) === 'leninism')]) return FUND_OPTION[id];
+  if (id === 'crownFiscal' && optionOk(s, c, id, SETTLE) && r.next() < P_SETTLE[+(ruling(c) === 'populism' || ruling(c) === 'leninism')]) return SETTLE;
   if (id === 'brink') return r.next() < 0.35 ? 0 : HAWKS.includes(ruling(c)) || r.next() < 0.55 ? 1 : 2;
   if (id === 'contestedElection') return c.pol!.leader.tPers > 0.62 && r.next() < 0.5 ? 2 : r.next() < 0.75 ? 0 : 1;
   if (id === 'diversionaryWar') return HAWKS.includes(ruling(c)) && r.next() < 0.3 ? 0 : r.next() < 0.5 ? 1 : 2;
@@ -513,7 +516,7 @@ export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng, trigger
   let best: number[] = [], top = -Infinity;
   CRISES[id].options.forEach((o, k) => {
     if (!optionOk(s, c, id, k)) return;
-    if (id === 'crownFiscal' && svc > 0.55 && (o.relief ?? 0) < 0) return; // sem espiral de antecipações
+    if (id === 'crownFiscal' && ((svc > 0.55 && (o.relief ?? 0) < 0) || k === SETTLE)) return; // sem espiral de antecipações; a renegociação já teve a vez dela
     if (id === 'regional' && svc >= 0.35 && k === 2) return; // Tesouro apertado não abre mão do imposto da terra
     const score = id === 'regional' ? 0 : +((optionLoy(id, k)[g] ?? 0) + (id === 'crownFiscal' ? (o.relief ?? 0) : 0)).toFixed(9);
     if (score > top) (top = score), (best = [k]);

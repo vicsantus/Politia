@@ -4,7 +4,7 @@ import { CALM, CARTEL, demand, thirst } from '../economy/oil.ts';
 import { applyTfp, gdp } from '../economy/organic.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
-import type { Country, GameState } from '../types.ts';
+import type { Country, GameState, World } from '../types.ts';
 import { crisisOf, openCrisis } from './crises.ts';
 import { addHostility } from './diplomacy.ts';
 import { weaponize } from './hegemony.ts';
@@ -22,23 +22,33 @@ const shelter = (c: Country) => (c.econ.saving ? 0.4 : 1);
 /** Preço acima do qual já há um choque em curso, a alta de um corte (doc 5: o preço dobra), e as chances por ano (design). */
 const JUMP = 1, P_CUT = { base: 0.012, war: 0.3, cartel: 0.05 };
 
-/** Janeiro, antes do ano fiscal: preço, renda, maldição, Doença Holandesa e fundo. */
-export function yearOil(s: GameState, r: Rng) {
-  const w = s.world, g = w.global, burn = demand(g);
-  if (burn <= 0) return;
-  g.oil += 0.3 * (1 - g.oil);
-  const supply = new Map<number, number>();
+/** Renda, fundo e receita do petróleo no ano, com o preço de hoje. Devolve quanto cada país tem de jazida, e o mundo. */
+export function pumpOil(w: World): { supply: Map<number, number>; all: number } {
+  const g = w.global, burn = demand(g), supply = new Map<number, number>();
   let all = 0;
   for (const p of w.provinces) if (p.oil > 0) supply.set(p.owner, (supply.get(p.owner) ?? 0) + p.oil), (all += p.oil);
   const world = w.countries.reduce((t, c) => t + (c.alive ? gdp(c) : 0), 0);
   for (const c of w.countries) {
     if (!c.alive) continue;
-    const e = c.econ, share = (supply.get(c.id) ?? 0) / Math.max(1e-9, all), was = e.rent;
+    const e = c.econ, share = (supply.get(c.id) ?? 0) / Math.max(1e-9, all);
     // Um país pequeno não tem braços nem portos para tirar tudo: o teto é do volume, e o preço vale por cima dele
     e.rent = Math.min(RENT_MAX, g.oil * VOLUME * (1 - Math.exp(-(100 * WORLD_RENT * burn * share * world) / gdp(c) / VOLUME)));
     const take = c.pol ? STATE * e.rent : 0;
     e.fund = Math.max(0, e.fund + (e.saving ? SAVED * take : -SPEND_DOWN * e.fund));
     c.fiscal.oilRev = take * (e.saving ? 1 - SAVED : 1) + (e.saving ? DRAW : SPEND_DOWN) * e.fund;
+  }
+  return { supply, all };
+}
+
+/** Janeiro, antes do ano fiscal: preço, renda, maldição, Doença Holandesa e fundo. */
+export function yearOil(s: GameState, r: Rng) {
+  const w = s.world, g = w.global;
+  if (demand(g) <= 0) return;
+  g.oil += 0.3 * (1 - g.oil);
+  const before = w.countries.map((c) => c.econ.rent), { supply, all } = pumpOil(w);
+  for (const c of w.countries) {
+    if (!c.alive) continue;
+    const e = c.econ, was = before[c.id];
     if (e.rent < 1) continue;
     // Doc 4: ∂g/∂R = −14,34 + 15,40 IQ, em p.p. ao ano por unidade de R. A exportação é parte da renda
     applyTfp(c, ((shelter(c) * 0.5 * e.rent) / 100) * ((-14.34 + 15.4 * c.fiscal.iq) / 100));

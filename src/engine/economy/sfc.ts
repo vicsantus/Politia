@@ -93,6 +93,18 @@ export function initSfc(s: Ctx, c: Country) {
   f.norm = demand(s, c, 0).D;
 }
 
+/**
+ * Deixa o comércio correr `quarters` trimestres sem mover mais nada, até as reservas e as dívidas externas pararem, e põe na demanda normal o que sobrou de
+ * fluxo. `hold` repõe a cada volta o que o gerador quer fixo. Para um mundo que nasce com o metal mal repartido (1950): sem isso, exportadores pobres nasceriam
+ * à beira da parada súbita, e o dinheiro do hegêmona viraria um surto nos parceiros dele logo no primeiro ano.
+ */
+export function settleTrade(s: GameState, quarters: number, hold: () => void) {
+  const all = s.world.countries.filter(trading);
+  for (let i = 0; i < quarters; i++) hold(), trade(s, all);
+  hold();
+  for (const c of all) (c.sfc.prev = [c.sfc.res, c.sfc.res]), (c.sfc.norm = demand(s, c, 0).D);
+}
+
 /** Variação do crédito por ano. Na planificação o banco só acompanha a meta. */
 function creditFlow(s: Ctx, c: Country): number {
   const f = c.sfc, b = c.econ.bFin, drift = 0.1 * (creditGoal(c) - f.credit);
@@ -142,7 +154,9 @@ function trade(s: GameState, all: Country[]): Gravity {
     const pull = 0.25 * (e.theta - mean) + (0.2 * (e.harvest - 1) * e.yAgr) / potentialGdp(c) + 0.15 * tariff - 0.6 * f.gap + 0.35 * (f.access - 1) - (live(c) ? 0.3 * (c.mon.reer - 1) : 0);
     // Hume: metal demais encarece o país, e de menos barateia. Abaixo da meta é em log, até o comércio virar: linear, as
     // cidades-estado sem indústria ficavam em zero para sempre
-    const goal = reserveGoal(c), prices = f.res > goal ? 0.3 * (f.res - goal) : 4 * Math.log(Math.max(0.02, f.res / goal));
+    // Enquanto Bretton Woods dura, o mundo quer a moeda da âncora, e não o ouro dela: o que sobra lá sai aos poucos (EUA, 1950 a 1971)
+    const held = c.id === s.world.global.anchor && s.world.global.bretton >= 0;
+    const goal = reserveGoal(c), prices = f.res > goal ? (held ? 0.03 : 0.3) * (f.res - goal) : 4 * Math.log(Math.max(0.02, f.res / goal));
     return 100 * volume(c) * (gold(c) ? 1.18 : 1) * pull - prices + 0.06 * f.ext;
   });
   // A sobra do mundo sai de todos na proporção do volume de comércio

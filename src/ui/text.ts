@@ -16,6 +16,14 @@ export const ARCH: Record<Archetype, string> = {
   cidade: 'Cidade-Estado Comercial',
   colonia: 'Colônia',
   fronteira: 'Fronteira sem Estado',
+  superCapital: 'Superpotência Capitalista',
+  superPlano: 'Superpotência Socialista',
+  ocidental: 'Potência Industrial Ocidental',
+  satelite: 'Satélite Planificado',
+  semiperiferia: 'Semiperiferia Industrial',
+  asiatico: 'Desenvolvimentista Emergente',
+  oligarquia: 'Oligarquia Exportadora',
+  recente: 'Estado Recém-Independente',
 };
 export const COLONY: Record<ColonyType, string> = {
   povoamento: 'Povoamento',
@@ -212,8 +220,9 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, name: 
       'Convocar os estamentos (+Legislativo, Ψ −0,20)',
       'Antecipações e venda de ofícios (juro +1 p.p.)',
       'Pedir ao FMI (parte da dívida passa a 4% ao ano; acabam os subsídios, e a rua protesta)',
+      'Renegociar com os credores (dívida −20% a −45%, credibilidade −0,12, crédito cortado pela metade por 3 anos)',
     ],
-    locked: { 0: 'calote há menos de 10 anos', 1: 'não há privilégio a tributar', 4: 'exige ser membro do FMI, sem empréstimo em curso' },
+    locked: { 0: 'calote há menos de 10 anos', 1: 'não há privilégio a tributar', 4: 'exige ser membro do FMI, sem empréstimo em curso', 5: 'exige a conferência mundial, paz e crédito sem racionamento' },
   },
   vacuum: {
     name: 'Vácuo sucessório',
@@ -613,6 +622,18 @@ export const FINANCE: Record<WarFinance, { label: string; effect: string }> = {
 };
 export const WAR_KIND: Record<WarKind, string> = { conquest: 'guerra de conquista', openPorts: 'guerra pela abertura dos portos', colonial: 'guerra colonial', independence: 'guerra de independência', coalition: 'guerra de coalizão' };
 
+/** As crises que falam a língua do Antigo Regime, ditas como no século XX. */
+const LATER: Partial<Record<CrisisId, { name?: string; options: Record<number, string> }>> = {
+  crownFiscal: { name: 'Crise fiscal', options: { 1: 'Tributar os privilegiados (privilégio −0,40)', 2: 'Convocar o parlamento (+Legislativo, Ψ −0,20)', 3: 'Antecipar receitas e vender concessões (juro +1 p.p.)' } },
+  fiscalRevolt: { options: { 2: 'Negociar com as elites (+Legislativo, +elite agrária, +privilégio)' } },
+  vacuum: { options: { 0: 'Reconhecer o nome da elite agrária (janela cai para 6 meses)', 1: 'Governo provisório do conselho (+burocracia, +Legislativo)', 2: 'Escolha entre as grandes famílias (+oligarquia, −hereditariedade)' } },
+};
+/** Textos de uma crise, com as palavras da época em que ela abriu. */
+export function crisisText(id: CrisisId, t: number) {
+  const base = CRISIS[id], later = t >= (1900 - 1771) * 12 ? LATER[id] : undefined;
+  return later ? { ...base, name: later.name ?? base.name, options: base.options.map((o, k) => later.options[k] ?? o) } : base;
+}
+
 /** Data de um tick (tick 0 = jan. 1771). */
 export const tickDate = (t: number) => fmtDate(1771 + Math.floor(t / 12), (t % 12) + 1);
 
@@ -641,7 +662,7 @@ export function eventText(e: GameEvent, country: string, other = 'outro país'):
     case 'assassination': return `${country}: ${e.old} é assassinado; assume ${e.leader}.`;
     case 'rotation': return `${country}: ${e.leader} sucede ${e.old}.`;
     case 'crisis': {
-      const c = CRISIS[e.crisis!];
+      const c = crisisText(e.crisis!, e.t);
       return `${country}: ${c.name}${e.option === undefined ? ' — aguarda decisão' : ` — ${c.options[e.option]}`}.`;
     }
     case 'revolution': return `${country}: revolução! ${e.leader} lidera a nova república.`;
@@ -876,8 +897,10 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   snapElection: 'O país vota em 2 meses. Bom quando o emprego e a renda vão bem.',
   nuclearProgram: 'Custa 1% do PIB por ano e leva 5 anos até as primeiras ogivas. Depois, 0,3% ao ano. Quem tem 20 ogivas quase nunca é atacado. Irrita as potências do outro lado.',
   dismantle: 'As ogivas são destruídas, e o programa para. A tensão do mundo cai um pouco. Dá para recomeçar do zero.',
-  joinFund: 'A cota custa 0,5 p.p. do PIB. Numa parada súbita ou numa crise fiscal, você pode pedir um empréstimo barato, em troca de cortar subsídios.',
-  leaveFund: 'O país deixa de poder pedir ajuda numa crise.',
+  joinFund: 'A cota custa 0,5 p.p. do PIB. Com reservas baixas, juros pesados ou numa crise, você pode pedir um empréstimo barato, em troca de cortar subsídios.',
+  leaveFund: 'O país deixa de poder pedir ajuda ao fundo.',
+  askFund: 'Reservas +5 p.p. do PIB, até a meta, e parte da dívida passa a 4% ao ano. Acabam os subsídios, as transferências caem 1 p.p., Ψ sobe 0,05, e por 3 anos não há outro empréstimo.',
+  restructure: 'Os credores perdoam de 20% a 40% da dívida, mais quanto mais os juros pesam (5 p.p. a mais com um programa do FMI em curso), e o juro médio cai 15%. A credibilidade cai 0,12, e por 3 anos só metade do déficit encontra quem empreste.',
   endIndependence: 'Você volta a escolher o juro básico, e o banco volta a cobrir parte do déficit com emissão. A credibilidade cai depressa.',
   abolishTaxFarming: 'O Tesouro cobra direto: o vazamento da terra e da excise cai 12 p.p., e a integridade e a capacidade do Estado sobem aos poucos. Com cadastro até 0,40, o imposto da terra cai para 5%.',
   civilService: 'Cargos por concurso: capacidade do Estado e integridade sobem ao longo de décadas.',

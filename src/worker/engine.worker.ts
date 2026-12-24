@@ -4,6 +4,7 @@ import { dropStale, issue, takeDue, type Command } from '../engine/commands.ts';
 import { CRISES } from '../engine/content/crises.ts';
 import { generateGeography } from '../engine/gen/geography.ts';
 import { newGame1771 } from '../engine/gen/world1771.ts';
+import { newGame1950 } from '../engine/gen/world1950.ts';
 import { deserialize, serialize } from '../engine/save.ts';
 import { crisisOf, resolveCrisis } from '../engine/systems/crises.ts';
 import { chooseCountry } from '../engine/systems/territory.ts';
@@ -56,7 +57,7 @@ const pending = () => !!state?.handover || !!crisisOf(state?.world.countries[sta
 const ruled = () => !!state?.world.countries[state.playerId]?.pol;
 function postWorld(s: GameState) {
   sentBorders = s.world.global.borderVersion;
-  post({ type: 'world', seed: s.seed, playerId: s.playerId, geometry: generateGeography(s.seed).geometry, world: s.world });
+  post({ type: 'world', seed: s.seed, scenario: s.scenario, playerId: s.playerId, geometry: generateGeography(s.seed).geometry, world: s.world });
 }
 /** Depois de uma resposta do jogador: retoma se o jogo rodava e nada mais espera por ele. */
 function resume() {
@@ -104,7 +105,7 @@ async function handle(m: ToWorker) {
     case 'newGame':
       running = wasRunning = false;
       queue = [];
-      state = newGame1771(m.seed);
+      state = (m.scenario === '1950' ? newGame1950 : newGame1771)(m.seed);
       postWorld(state);
       break;
     case 'choose':

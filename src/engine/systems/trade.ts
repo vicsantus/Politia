@@ -111,9 +111,11 @@ export function gravity(s: DipCtx): Gravity {
       B[j] = t > 0 ? goal[j] / t : 0;
     }
   }
-  const X = T.map((_, i) => Float64Array.from({ length: m }, (_, j) => raw[i * m + j] * A[i] * B[j]));
+  // Laços simples: com Float64Array.from e uma função por célula, estas duas tabelas eram 6% do tick
+  const table = (cell: (i: number, row: Float64Array) => void) => T.map((_, i) => { const row = new Float64Array(m); cell(i, row); return row; });
+  const X = table((i, row) => { for (let j = 0; j < m; j++) row[j] = raw[i * m + j] * A[i] * B[j]; });
   const pair = (i: number, j: number) => X[i][j] + X[j][i];
-  const dep = T.map((_, i) => Float64Array.from({ length: m }, (_, j) => pair(i, j) / Y[i]));
+  const dep = table((i, row) => { for (let j = 0; j < m; j++) row[j] = pair(i, j) / Y[i]; });
   const hhi = Float64Array.from({ length: m }, (_, i) => {
     let t = 0, sq = 0;
     for (let j = 0; j < m; j++) (t += pair(i, j)), (sq += pair(i, j) ** 2);

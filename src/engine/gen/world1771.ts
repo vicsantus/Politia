@@ -18,7 +18,8 @@ import { initCulture, initPeoples, initSociety, tfrFor } from '../systems/societ
 import { emptyMil, empireAccounts, initFiscal } from '../systems/state.ts';
 import { emptyWar } from '../systems/war.ts';
 import { isColony, sovereign, type Ctx } from '../unlock.ts';
-import { SCHEMA_VERSION, type Archetype, type Axes, type ColonyType, type Country, type Demo, type GameState, type Province, type World } from '../types.ts';
+import { SCHEMA_VERSION, type Archetype1771 as Archetype, type Axes, type ColonyType, type Country, type Demo, type GameState, type Province, type World } from '../types.ts';
+import { allocate, fitQuotas, seeder } from './allocate.ts';
 import { generateGeography } from './geography.ts';
 import { makeName } from './names.ts';
 
@@ -118,28 +119,12 @@ function colonyFit(p: Province, t: ColonyType): number {
 export function generateWorld1771(seed: number): World {
   const { geometry, provinces } = generateGeography(seed);
   const r = mulberry32((seed ^ 0x9e3779b9) >>> 0);
-  const { centroids, neighbors } = geometry;
-  const dist = (a: number, b: number) => Math.hypot(centroids[a][0] - centroids[b][0], centroids[a][1] - centroids[b][1]);
+  const { centroids } = geometry, { seeds, placeSeed } = seeder(r, centroids);
   const land = provinces.map((p, i) => (p.land ? i : -1)).filter((i) => i >= 0);
-  const continentCount = Math.max(...land.map((i) => provinces[i].continent)) + 1;
 
   // Passo 3: quantas entidades de cada arquétipo
   const counts = sampleCounts(r);
   const entities: { archetype: Archetype; seed: number; quota: number; colonyType: ColonyType | null; metropole: number }[] = [];
-  const seeds: number[] = [];
-  const minDist = (i: number) => seeds.reduce((m, s) => Math.min(m, dist(i, s)), Infinity);
-  /** Escolhe a sede mais longe das já escolhidas (amostragem do ponto mais distante), com desempate aleatório. */
-  function placeSeed(cands: number[], fit: (i: number) => number = () => 0): number {
-    let best = -1, bestScore = -Infinity;
-    for (const i of cands) {
-      if (seeds.includes(i)) continue;
-      const d = seeds.length ? Math.min(minDist(i), 240) : 0;
-      const s = d + 60 * fit(i) + 10 * r.next();
-      if (s > bestScore) [best, bestScore] = [i, s];
-    }
-    seeds.push(best);
-    return best;
-  }
 
   // Soberanos no continente-núcleo (0); Impérios Marítimos e Cidades-Estado no litoral
   const core = land.filter((i) => provinces[i].continent === 0);
@@ -173,54 +158,14 @@ export function generateWorld1771(seed: number): World {
     entities.push({ archetype: 'fronteira', seed: s, quota: int(r, ...B51.fronteira.prov), colonyType: null, metropole: -1 });
   }
 
-  // Escala as metas para caber na terra de cada continente (fator limitado a 0,6–1,6)
-  for (let c = 0; c < continentCount; c++) {
-    const ents = entities.filter((e) => provinces[e.seed].continent === c);
-    const total = ents.reduce((s, e) => s + e.quota, 0);
-    const f = Math.max(0.6, Math.min(1.6, land.filter((i) => provinces[i].continent === c).length / total));
-    for (const e of ents) e.quota = Math.max(1, Math.round(e.quota * f));
-  }
+  fitQuotas(provinces, entities);
   for (const e of entities) if (e.archetype === 'cidade') e.quota = Math.min(e.quota, 3);
-
-  // Crescimento multi-fonte (Dijkstra): montanha custa mais; cada entidade para na sua meta
-  const owner = new Array<number>(provinces.length).fill(-1);
-  const size = new Array<number>(entities.length).fill(0);
-  const frontier: [number, number, number][] = entities.map((e, id) => [0, e.seed, id]);
-  while (frontier.length) {
-    let m = 0;
-    for (let k = 1; k < frontier.length; k++) if (frontier[k][0] < frontier[m][0]) m = k;
-    const [cost, cell, id] = frontier[m];
-    frontier[m] = frontier[frontier.length - 1];
-    frontier.pop();
-    if (owner[cell] >= 0 || size[id] >= entities[id].quota) continue;
-    owner[cell] = id;
-    size[id]++;
-    for (const nb of neighbors[cell])
-      if (provinces[nb].land && owner[nb] < 0) frontier.push([cost + dist(cell, nb) * (1 + 3 * provinces[nb].elevation ** 2), nb, id]);
-  }
-  // Terra que sobrou vai para o vizinho mais "frouxo" (fronteira > colônia > ... > cidade).
-  // 1ª rodada respeita o teto de 3 províncias da Cidade-Estado; a 2ª só pega o que ficou cercado por ela.
-  for (const capCity of [true, false])
-    for (let changed = true; changed; ) {
-      changed = false;
-      for (const i of land) {
-        if (owner[i] >= 0) continue;
-        let best = -1;
-        for (const nb of neighbors[i]) {
-          const o = owner[nb];
-          if (o < 0 || (capCity && entities[o].archetype === 'cidade' && size[o] >= 3)) continue;
-          if (best < 0 || ABSORB.indexOf(entities[o].archetype) < ABSORB.indexOf(entities[best].archetype)) best = o;
-        }
-        if (best >= 0) (owner[i] = best), size[best]++, (changed = true);
-      }
-    }
-  // Pedaço de terra sem sede nenhuma: vai para a colônia ou fronteira mais próxima
-  for (const i of land)
-    if (owner[i] < 0) {
-      const cands = entities.map((e, id) => ({ e, id })).filter(({ e }) => e.archetype === 'colonia' || e.archetype === 'fronteira');
-      owner[i] = cands.reduce((b, c) => (dist(i, c.e.seed) < dist(i, b.e.seed) ? c : b)).id;
-    }
-  land.forEach((i) => (provinces[i].owner = owner[i]));
+  // Terra que sobra vai para o vizinho mais "frouxo" (colônia > fronteira > ... > cidade); a Cidade-Estado só passa de 3 províncias com o que ficou cercado por ela
+  const owner = allocate(provinces, geometry, entities, {
+    rank: (e) => ABSORB.indexOf(e.archetype),
+    cap: (e) => (e.archetype === 'cidade' ? 3 : Infinity),
+    heir: (e) => e.archetype === 'colonia' || e.archetype === 'fronteira',
+  });
 
   // Atributos dos países (B5.1, A3.1, B3.1)
   const used = new Set<string>();
@@ -320,7 +265,7 @@ export function generateWorld1771(seed: number): World {
 
   // Passos 7–9: economia pré-industrial (B1), finanças públicas (A1, A2) e classes sob a IPF (A3)
   for (const c of countries) {
-    const b = B1_START[c.archetype];
+    const b = B1_START[c.archetype as Archetype];
     const bFin = range(r, ...b.bFin);
     initEconomy(c, provinces, provinces[c.capital].coastal, range(r, ...b.comp), range(r, ...b.merc), c.centralBank ? Math.max(0.5, bFin) : bFin);
     initFiscal({ year: 1771, world }, c, r);
@@ -346,7 +291,7 @@ export function addSociety(world: World, centroids: [number, number][], seed: nu
   initPeoples(world.provinces, centroids, seed);
   for (const c of world.countries) {
     const growth = 0.015 * Math.log(wageBase(c) / (0.85 + c.demo.literacy)) + 0.002;
-    c.demo.tfr = tfrFor(A31[demoKey(c.archetype, c.colonyType)].tfr, c.demo.e0, growth);
+    c.demo.tfr = tfrFor(A31[demoKey(c.archetype as Archetype, c.colonyType)].tfr, c.demo.e0, growth);
     initSociety(c, world.provinces);
   }
 }

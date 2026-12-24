@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { explain, EXPLAINED, SERIES, VALUE, type Explained, type Series } from '../engine/explain.ts';
 import { censored, isSeen, seen, seenPol } from '../engine/observed.ts';
-import type { Country, World } from '../engine/types.ts';
+import type { Country, Scenario, World } from '../engine/types.ts';
 import type { Clock, PlayerData } from '../worker/protocol.ts';
 import { band, DRIVER, INDICATOR, signed, tickDate } from './text.ts';
 
 /** O que as abas do jogador leem. */
-export interface PlayerView { seed: number; world: World; clock: Clock; c: Country; data: PlayerData }
+export interface PlayerView { seed: number; scenario: Scenario; world: World; clock: Clock; c: Country; data: PlayerData }
 
 const W = 96, H = 24, PAD = 4;
 

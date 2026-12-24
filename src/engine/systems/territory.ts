@@ -272,7 +272,7 @@ export function createState(s: GameState, parentId: number, provs: number[], r: 
   Object.assign(child, {
     id,
     name: makeName(r, new Set(w.countries.map((c) => c.name))),
-    archetype: newArchetype(child, parent, provs.length, coast(w, child)),
+    archetype: s.scenario === '1950' ? 'recente' : newArchetype(child, parent, provs.length, coast(w, child)),
     centralBank: false,
     currency: child.currency === 'GOLD' ? 'MET' : child.currency === 'BW' || child.currency === 'FLOAT' ? 'FIAT' : child.currency,
     mon: { ...child.mon, cred: 0.2, independent: false, stance: 0, tight: [0, 0] }, // a confiança na moeda fica com o banco antigo
@@ -287,6 +287,7 @@ export function createState(s: GameState, parentId: number, provs: number[], r: 
     Object.assign(sfc, { lolr: false, stress: 0 });
     Object.assign(econ, { closedPorts: false, companyLoss: 0 });
     Object.assign(fiscal, { consolidated: false, lastDefault: -1, bigBangUntil: -1 });
+    delete fiscal.rationUntil;
     rebaseGhost(w, child);
     yearRegions(child, P);
     // Metade das novas nações chama um príncipe; a outra proclama a república. As duas prometem voz a quem se levantou
@@ -362,7 +363,7 @@ export function checkSecession(s: GameState, r: Rng) {
 // ── Impérios (doc 9 B4) ───────────────────────────────────────────
 
 /** Tipo de colônia que a sede da fronteira comporta (B4): clima e mortalidade dos colonos, depois cultura de escala, minas ou doença. */
-function colonyTypeOf(p: Province): ColonyType {
+export function colonyTypeOf(p: Province): ColonyType {
   if (p.biome === 0 && p.settlerMortality <= 25) return 'povoamento';
   if (p.biome > 0 && p.plantation >= 0.5) return 'plantation';
   return p.metals >= 0.4 || p.settlerMortality >= 70 ? 'extrativa' : 'entreposto';
@@ -431,7 +432,7 @@ export function emancipate(s: GameState, c: Country, r: Rng, peaceful: boolean) 
   keepGap(s, c, () => {
     c.metropole = -1;
     c.col = null;
-    if (c.archetype === 'colonia') c.archetype = topo.coastal[c.id] && (settler || (c.colonyType === 'entreposto' && c.gdpPerCap >= 2200)) ? 'maritimo' : topo.provs[c.id] >= 14 ? 'continental' : 'agrario';
+    if (c.archetype === 'colonia') c.archetype = s.scenario === '1950' ? 'recente' : topo.coastal[c.id] && (settler || (c.colonyType === 'entreposto' && c.gdpPerCap >= 2200)) ? 'maritimo' : topo.provs[c.id] >= 14 ? 'continental' : 'agrario';
     if (!settler) c.colonyType = null; // a terra aberta e a atração de imigrantes ficam com quem era de povoamento
     c.currency = w.global.conference >= 0 ? (w.global.bretton >= 0 ? 'BW' : 'FIAT') : c.archetype === 'maritimo' ? 'BIM' : 'MET'; // depois da conferência ninguém cunha prata
     c.mil = { ...emptyMil(), doctrine: c.mil.doctrine, mob: c.mil.mob, ww: c.mil.ww, warDmg: c.mil.warDmg };
@@ -446,6 +447,7 @@ export function emancipate(s: GameState, c: Country, r: Rng, peaceful: boolean) 
     c.cest = Math.max(c.cest, 0.22);
     c.phiCred = Math.max(c.phiCred, 0.25);
     c.fiscal.lastDefault = -1;
+    delete c.fiscal.rationUntil;
     c.regime = regimeLabel(c);
     fitRates(s, c);
     c.policy.rates.censorship = customCensorship(c);

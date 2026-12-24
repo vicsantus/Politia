@@ -1,6 +1,6 @@
 // Alavancas e decretos das Eras 0 a 2 (doc 9 A1, B1, B2, B3, A3; Anexo 1; doc 3). Números de design:
 // docs/pesquisa/equacoes/fiscal-a1.md e sociedade-3b.md.
-import type { AdaptId, Archetype, DecreeId, GroupId, LeverId, ModernSpend, ModernTax, Rule, Tax } from '../types.ts';
+import type { AdaptId, Archetype, Archetype1771, DecreeId, GroupId, LeverId, ModernSpend, ModernTax, Rule, Tax } from '../types.ts';
 import { ADAPT, ADAPTS } from './eras.ts';
 
 /** Impostos das Eras 3 e 4 (doc 1). */
@@ -94,6 +94,8 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
   dismantle: { label: 'Desarmar o arsenal nuclear', delay: 6 },
   joinFund: { label: 'Aderir ao FMI', delay: 6 },
   leaveFund: { label: 'Sair do FMI', delay: 0 },
+  askFund: { label: 'Pedir empréstimo ao FMI', delay: 0 },
+  restructure: { label: 'Renegociar a dívida com os credores', delay: 12 },
   oilFund: { label: 'Criar um fundo soberano do petróleo', delay: 12 },
   spendFund: { label: 'Gastar o fundo soberano', delay: 0 },
   oilEmbargo: { label: 'Embargo do petróleo', delay: 0 },
@@ -107,11 +109,13 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
 /** Decretos que mudam o próprio regime. */
 export const REGIME_DECREES: DecreeId[] = ['grantConstitution', 'expandSuffrage', 'formalizeSuccession', 'groomSuccessor', 'purgeCircle'];
 /** Decretos que, no fim do prazo, só valem se os pré-requisitos ainda existirem. */
-export const LAPSING: DecreeId[] = [...REGIME_DECREES, ...ADAPTS, 'centralPlanning', 'marketReform', 'closePorts', 'abolitionCompensated', 'abolitionGradual'];
+export const LAPSING: DecreeId[] = [...REGIME_DECREES, ...ADAPTS, 'centralPlanning', 'marketReform', 'closePorts', 'abolitionCompensated', 'abolitionGradual', 'askFund', 'restructure'];
 /** Regras do voto e o calendário, na aba Política. */
 export const ELECTION_DECREES: DecreeId[] = ['snapElection', 'voteDistrict', 'voteTwoRound', 'voteProportional'];
 /** O que se faz com a renda do petróleo, na aba Tesouro. */
 export const OIL_DECREES: DecreeId[] = ['oilFund', 'spendFund', 'oilEmbargo'];
+/** FMI, no painel de blocos. */
+export const FUND_DECREES: DecreeId[] = ['joinFund', 'askFund', 'leaveFund'];
 /** Decretos da aba Mundo. */
 export const WORLD_DECREES: DecreeId[] = ['closePorts', 'openPorts'];
 /** Decretos da aba Indústria: as adaptações das eras. */
@@ -173,6 +177,8 @@ export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, numb
   dismantle: { FA: -0.2, IE: 0.1 },
   joinFund: { GC: 0.06, SIN: -0.03 },
   leaveFund: { GC: -0.08, SIN: 0.05 },
+  askFund: { SIN: -0.15, GC: 0.05 },
+  restructure: { GC: -0.1 },
   oilFund: { SIN: -0.08, BUR: 0.05, IE: 0.05 },
   spendFund: { SIN: 0.12, GC: -0.05 },
   oilEmbargo: { FA: 0.05, GC: -0.05 },
@@ -183,7 +189,7 @@ export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, numb
 };
 
 /** Alíquotas de partida (p.p.) por arquétipo: o gerador escala os impostos até a receita-alvo. Também é o alvo da IA mínima. */
-export const DEFAULT_RATES: Record<Archetype, Record<'land' | 'tithe' | 'customs' | 'excise' | 'income', number>> = {
+export const DEFAULT_RATES: Record<Archetype1771, Record<'land' | 'tithe' | 'customs' | 'excise' | 'income', number>> = {
   maritimo: { land: 4, tithe: 5, customs: 20, excise: 8, income: 0 },
   cidade: { land: 2, tithe: 4, customs: 15, excise: 10, income: 0 },
   continental: { land: 8, tithe: 8, customs: 12, excise: 5, income: 0 },
@@ -192,7 +198,7 @@ export const DEFAULT_RATES: Record<Archetype, Record<'land' | 'tithe' | 'customs
   fronteira: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0 },
 };
 
-/** Receita-alvo (% do PIB) e faixa do exército (% do PIB) no gerador. Âncora: D1.1, avançados 1771 = 8–12% [6–15%]. */
+/** Receita-alvo (% do PIB) e faixa do exército (% do PIB) no gerador. Âncora: D1.1, avançados 1771 = 8–12% [6–15%]; em 1950, C3.1 e a corrida do C1. */
 export const FISCAL_START: Record<Archetype, { revenue: [number, number]; army: [number, number] }> = {
   maritimo: { revenue: [10, 13], army: [2, 5] },
   cidade: { revenue: [10, 14], army: [1, 3] },
@@ -200,4 +206,12 @@ export const FISCAL_START: Record<Archetype, { revenue: [number, number]; army: 
   agrario: { revenue: [5, 8], army: [1, 4] },
   colonia: { revenue: [3, 5], army: [0.5, 2] },
   fronteira: { revenue: [0, 0], army: [0, 0] },
+  superCapital: { revenue: [22, 28], army: [3, 4] },
+  superPlano: { revenue: [45, 60], army: [5, 7] },
+  ocidental: { revenue: [22, 32], army: [2.5, 4.5] },
+  satelite: { revenue: [45, 60], army: [3, 4.5] },
+  semiperiferia: { revenue: [12, 22], army: [1.5, 2.5] },
+  asiatico: { revenue: [12, 22], army: [2, 4] },
+  oligarquia: { revenue: [8, 16], army: [1.5, 3] },
+  recente: { revenue: [5, 12], army: [1, 2] },
 };

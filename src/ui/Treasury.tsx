@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import type { CommandBody } from '../engine/commands.ts';
-import { DECREE, EMPIRE_DECREES, FISCAL_LEVERS, ELECTION_DECREES, INDUSTRY_DECREES, MODERN_SPENDS, MODERN_TAXES, OIL_DECREES, POLITICAL_DECREES, RULES, SPENDS, TAXES, WAR_DECREES, WORLD_DECREES } from '../engine/content/levers.ts';
+import { DECREE, EMPIRE_DECREES, FISCAL_LEVERS, FUND_DECREES, ELECTION_DECREES, INDUSTRY_DECREES, MODERN_SPENDS, MODERN_TAXES, OIL_DECREES, POLITICAL_DECREES, RULES, SPENDS, TAXES, WAR_DECREES, WORLD_DECREES } from '../engine/content/levers.ts';
 import { oilShare } from '../engine/economy/oil.ts';
 import { live, NEUTRAL, ownRate, TARGET } from '../engine/economy/money.ts';
 import { interest, pressure } from '../engine/economy/sfc.ts';
 import { bankLimits, SUDDEN_STOP } from '../engine/systems/crises.ts';
-import { CASH_MAX, forecast, RATION_YEARS, rationed, saving, spending, stateSurplus, treasury, warTax } from '../engine/systems/state.ts';
+import { CASH_MAX, forecast, rationed, rationEnd, saving, spending, stateSurplus, treasury, warTax } from '../engine/systems/state.ts';
 import type { Country, DecreeId, LeverId, ModernSpend, ModernTax } from '../engine/types.ts';
 import { canOrder, COLONIAL_LEVERS } from '../engine/unlock.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
@@ -13,9 +13,9 @@ import { Decrees, Levers, queued } from './Orders.tsx';
 import { CURRENCY, fmt, n2, signed } from './text.ts';
 
 const pct = (v: number) => `${fmt(v, 1)}%`;
-const MONEY_DECREES: DecreeId[] = ['consolidateDebt', 'centralBank', 'lolr', 'adoptGold', 'leaveGold', 'issueFiat', 'joinBretton', 'floatCurrency', 'bankIndependence', 'endIndependence'];
+const MONEY_DECREES: DecreeId[] = ['consolidateDebt', 'centralBank', 'lolr', 'adoptGold', 'leaveGold', 'issueFiat', 'joinBretton', 'floatCurrency', 'bankIndependence', 'endIndependence', 'restructure'];
 const TAX_DECREES: DecreeId[] = ['taxPrivileged', 'abolishTaxFarming'];
-const DECREES = (Object.keys(DECREE) as DecreeId[]).filter((id) => ![...MONEY_DECREES, ...TAX_DECREES, ...POLITICAL_DECREES, ...WORLD_DECREES, ...WAR_DECREES, ...EMPIRE_DECREES, ...INDUSTRY_DECREES, ...ELECTION_DECREES, ...OIL_DECREES, 'joinFund', 'leaveFund'].includes(id));
+const DECREES = (Object.keys(DECREE) as DecreeId[]).filter((id) => ![...MONEY_DECREES, ...TAX_DECREES, ...POLITICAL_DECREES, ...WORLD_DECREES, ...WAR_DECREES, ...EMPIRE_DECREES, ...INDUSTRY_DECREES, ...ELECTION_DECREES, ...OIL_DECREES, ...FUND_DECREES].includes(id));
 const TAX_ROW: Record<ModernTax, string> = { payroll: 'Encargos na folha', corp: 'Lucro das empresas', lvt: 'Valor da terra', wealth: 'Grandes fortunas', vat: 'IVA' };
 const SPEND_ROW: Record<ModernSpend, string> = { health: 'Saúde', transfers: 'Aposentadorias e transferências', jobless: 'Seguro-desemprego', admin: 'Serviços públicos', subsidies: 'Subsídio à indústria', energy: 'Subsídio à energia', audit: 'Fiscalização digital' };
 type Row = [string, (c: Country) => number, ('total' | 'rare')?];
@@ -162,14 +162,14 @@ function Budget({ view }: { view: PlayerView }) {
       <p className="muted">
         {balance < 0
           ? rationed(ctx, c)
-            ? `Crédito racionado até ${c.fiscal.lastDefault + RATION_YEARS}: metade do déficit vira dívida e a outra metade são soldos atrasados, que irritam o exército.`
+            ? `Crédito racionado até ${rationEnd(c)}: metade do déficit vira dívida e a outra metade são soldos atrasados, que irritam o exército.`
             : `${c.sfc.cash > 0 ? `O déficit gasta primeiro o caixa, de ${pct(c.sfc.cash)} do PIB. Depois vira` : 'O déficit vira'} dívida nova, a ${pct(100 * shown.fiscal.rSov)} ao ano.`
           : c.debtPct > 0
             ? 'O superávit abate a dívida.'
             : `Sem dívida a abater, a sobra enche o caixa: ${pct(c.sfc.cash)} do PIB, até ${CASH_MAX}% no fechamento do trimestre. Acima disso, volta aos contribuintes.`}
       </p>
       <p className="muted">
-        Os juros levam {fmt(service)}% da receita. {c.pol ? `A crise fiscal da Coroa abre acima de 60%, ou de 45% com credibilidade abaixo de 0,40 (hoje ${n2(c.phiCred)}).` : 'Acima de 60%, a colônia dá calote. O tributo da metrópole é cobrado à parte e não passa por este Tesouro.'}
+        Os juros levam {fmt(service)}% da receita. {c.pol ? `A crise fiscal abre acima de 60%, ou de 45% com credibilidade abaixo de 0,40 (hoje ${n2(c.phiCred)}).` : 'Acima de 60%, a colônia dá calote. O tributo da metrópole é cobrado à parte e não passa por este Tesouro.'}
       </p>
       <Indicator k="debt" view={view} />
     </section>

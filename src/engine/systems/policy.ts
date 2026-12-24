@@ -8,7 +8,7 @@ import { activatePlan, deactivatePlan } from '../economy/plan.ts';
 import { logEvent } from '../events.ts';
 import { available, canOrder, isDemocracy, rateCap, sovereign } from '../unlock.ts';
 import type { AdaptId, Country, DecreeId, GameState, GroupId, LeverId, VetoBy } from '../types.ts';
-import { PROGRAM } from './blocs.ts';
+import { PROGRAM, standBy } from './blocs.ts';
 import { abolish } from './colonies.ts';
 import { onClosePorts } from './diplomacy.ts';
 import { FA_CRIT, GROUPS, shock } from './groups.ts';
@@ -18,7 +18,7 @@ import { icn, localRng, pConst, syncRegime } from './regime.ts';
 import { cutSupply } from './energy.ts';
 import { skillMods } from './skills.ts';
 import { affPol } from './society.ts';
-import { adjustDebt, inAnyWar, inWar, warEffort } from './state.ts';
+import { adjustDebt, inAnyWar, inWar, restructureDebt, warEffort } from './state.ts';
 
 const clip = (v: number) => Math.min(1, Math.max(0, v));
 /** Confiança e integridade perdidas por uma decisão, com o piso de 0,05 das duas. */
@@ -334,6 +334,13 @@ export function enactDue(s: GameState, c: Country) {
         break;
       case 'leaveFund':
         c.mon.fund = false;
+        break;
+      case 'askFund': // C1: o Stand-By sem esperar a crise
+        standBy(s, c);
+        psiShock(c, 0.05);
+        break;
+      case 'restructure':
+        restructureDebt(s, c);
         break;
       case 'conscription': // A5: o exército vira o povo em armas; doutrina e efetivo em war.ts e state.ts
         c.mil.conscription = true;

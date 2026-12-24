@@ -19,6 +19,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run sim -- --seeds 50 --years 100 --d1 --replay 5
+      - run: npm run sim -- --scenario 1950 --seeds 50 --years 75 --d1 --replay 5
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'

@@ -4,7 +4,7 @@ import { enemies } from '../engine/systems/geo.ts';
 import { groupsOf } from '../engine/systems/groups.ts';
 import { leaderTitle } from '../engine/systems/regime.ts';
 import { ruling } from '../engine/systems/skills.ts';
-import { RATION_YEARS, rationed, spending, treasury } from '../engine/systems/state.ts';
+import { rationed, rationEnd, spending, treasury } from '../engine/systems/state.ts';
 import type { GroupId, World } from '../engine/types.ts';
 import { isDemocracy } from '../engine/unlock.ts';
 import { ARCH, band, COLONY, CURRENCY, DOCTRINE, ERA, fmt, GROUP, HEIR, IDEOLOGY, INDICATOR, PHASE } from './text.ts';
@@ -35,7 +35,7 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
   if (!compact && rationed({ year, world }, c)) {
     // Metade do déficit não vira dívida: são soldos e fornecedores atrasados (state.ts), que pesam na FA
     const arrears = 0.5 * Math.max(0, spending(c) - treasury(c));
-    rows.push(['Crédito', `racionado até ${c.fiscal.lastDefault + RATION_YEARS}` + (arrears > 0 ? ` · atrasos de ${fmt(arrears, 1)}% do PIB` : '')]);
+    rows.push(['Crédito', `racionado até ${rationEnd(c)}` + (arrears > 0 ? ` · atrasos de ${fmt(arrears, 1)}% do PIB` : '')]);
   }
   if (c.metropole >= 0) {
     rows.push(['Metrópole', world.countries[c.metropole].name], ['Situação', c.colonyType ? `Colônia: ${COLONY[c.colonyType].toLowerCase()}` : 'Protetorado']);

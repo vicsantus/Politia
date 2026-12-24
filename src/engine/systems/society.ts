@@ -202,12 +202,37 @@ const SCHOOLING = 0.85;
 /** Meta da escola das meninas (doc 3 §1): a escola do país, aberta a elas por valores seculares, liberdades e pela norma do mundo. */
 const femTarget = (c: Country, M: number) => c.soc.lit[0] * clip(0.4 + 0.35 * secMean(c) + 0.25 * c.axes.lib + 0.3 * M);
 
+// Metas do ano. `k` é a constante que o país traz do dia em que nasceu
+/** Salário que muda filhos e anos de vida. */
+const living = (c: Country) => (c.era >= 3 ? Math.min(WAGE_CAP, wageBase(c)) : wageBase(c));
+const lifeGoal = (c: Country, g: Global, k: number) => { const M = modernity(g); return k * living(c) ** 0.25 * (1 + 0.25 * c.uknow) + MEDICINE * (M * access(c)) + CLINICS * (c.policy.rates.health - socialNorm(g).health) * M - 8 * c.demo.urban - 3 * Math.max(0, c.soc.crime - c.soc.crime0); };
+const kidsGoal = (c: Country, g: Global, k: number) => { const d = c.demo, S = c.soc, reached = modernity(g) * access(c); return k * living(c) ** 0.2 * Math.min(LONG_LIFE, d.e0) ** -0.3 - 1.5 * d.literacy - 2 * d.urban - CONTRACEPTION * reached ** 3 - GIRLS * Math.max(0, S.fem - 0.5) - (S.lowTfr >= 5 ? 0.15 : 0) - 0.4 * Math.max(0, S.housing - 0.6); };
+const schoolGoal = (c: Country, g: Global, k: number) => k + 0.3 * c.demo.urban + (0.35 * efficiency(c) * (1 + skillMods(c).school) * c.fiscal.spending.schools * c.cest) / 0.5 + SCHOOLING * modernity(g) ** 1.5 * (0.4 + c.cest);
+
+/**
+ * Prende o país às metas de hoje, para quem nasce já no mundo moderno (1950): a TFR, a vida e a escola que ele tem são as que ele quer. Depois do orçamento e
+ * da cultura, que as metas leem. `kids` é a escola das crianças; a dos adultos é a alfabetização do país. `ahead`: quanto a meta já está à frente do dado,
+ * porque a mortalidade caía mais rápido do que a estatística mostra.
+ */
+export function anchorSociety(c: Country, g: Global, kids: number, ahead = { e0: 0, tfr: 0 }) {
+  const S = c.soc, d = c.demo;
+  /** `goal` é uma reta em k. */
+  const solve = (goal: (k: number) => number, want: number) => (want - goal(0)) / (goal(1) - goal(0));
+  S.lit[0] = kids;
+  S.fem = femTarget(c, modernity(g));
+  S.urb0 = d.urban;
+  S.kE0 = solve((k) => lifeGoal(c, g, k), d.e0 + ahead.e0);
+  S.kTfr = solve((k) => kidsGoal(c, g, k), d.tfr + ahead.tfr);
+  // Sem piso, a escola paga de um país rico daria um `school0` de −1,3, e cortar a verba derrubaria a alfabetização de uma vez
+  S.school0 = Math.max(0, kids - schoolGoal(c, g, 0));
+}
+
 /** Janeiro, depois da safra: fecundidade, mortalidade, coortes, escola e cultura. A fome mata por cima, em todas as idades. */
 export function yearSociety(c: Country, provinces: Province[], famine: number, g: Global) {
-  const d = c.demo, S = c.soc, w = c.era >= 3 ? Math.min(WAGE_CAP, wageBase(c)) : wageBase(c), before = c.pop, M = modernity(g), reached = M * access(c);
+  const d = c.demo, S = c.soc, before = c.pop, M = modernity(g);
   S.fem += 0.03 * (femTarget(c, M) - S.fem);
-  d.e0 += ADJUST * (clip(S.kE0 * w ** 0.25 * (1 + 0.25 * c.uknow) + MEDICINE * reached + CLINICS * (c.policy.rates.health - socialNorm(g).health) * M - 8 * d.urban - 3 * Math.max(0, S.crime - S.crime0), 20, 85) - d.e0);
-  d.tfr += ADJUST * (few(S.kTfr * w ** 0.2 * Math.min(LONG_LIFE, d.e0) ** -0.3 - 1.5 * d.literacy - 2 * d.urban - CONTRACEPTION * reached ** 3 - GIRLS * Math.max(0, S.fem - 0.5) - (S.lowTfr >= 5 ? 0.15 : 0) - 0.4 * Math.max(0, S.housing - 0.6)) - d.tfr);
+  d.e0 += ADJUST * (clip(lifeGoal(c, g, S.kE0), 20, 85) - d.e0);
+  d.tfr += ADJUST * (few(kidsGoal(c, g, S.kTfr)) - d.tfr);
   // Só quem faz 15 anos traz a escola de hoje; as outras coortes levam a instrução e os valores consigo
   const grow = (a: number[]) =>
     a.map((v, k) => {
@@ -218,7 +243,7 @@ export function yearSociety(c: Country, provinces: Province[], famine: number, g
   const lit = grow(S.lit);
   S.sec = grow(S.sec);
   S.evi = grow(S.evi);
-  lit[0] += 0.06 * (clip(S.school0 + 0.3 * d.urban + (0.35 * efficiency(c) * (1 + skillMods(c).school) * c.fiscal.spending.schools * c.cest) / 0.5 + SCHOOLING * M ** 1.5 * (0.4 + c.cest)) - lit[0]);
+  lit[0] += 0.06 * (clip(schoolGoal(c, g, S.school0)) - lit[0]);
   S.lit = lit;
   S.ages = ageYear(S.ages, d.tfr, d.e0).map((p) => p * (1 - famine));
   c.pop = sum(S.ages);

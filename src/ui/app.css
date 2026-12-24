@@ -85,7 +85,8 @@ input { min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid
 .card dt { color: var(--text-2); }
 .card dd { margin: 0; }
 meter { width: 6em; vertical-align: middle; }
-.scenario { display: grid; gap: 2px; padding: 10px; border: 2px solid var(--accent); border-radius: 8px; margin: 8px 0; }
+.scenario { display: grid; gap: 2px; width: 100%; padding: 10px; border-width: 2px; margin: 8px 0; text-align: left; }
+.scenario[aria-pressed='true'] { background: var(--surface-2); color: inherit; border-color: var(--accent); }
 .seed { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: end; }
 .seed label { display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
 .continue { display: grid; gap: 6px; margin-top: 8px; }

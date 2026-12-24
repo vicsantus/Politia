@@ -5,7 +5,7 @@ import { planSpending, planSurplus } from '../economy/plan.ts';
 import { DEFAULT_RATES, FISCAL_START, LEVER, MODERN_SPENDS, TAXES } from '../content/levers.ts';
 import { range, type Rng } from '../rng.ts';
 import { available, CEDULAR, coloniesOf, LAND_CAP, NO_CADASTRE, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
-import type { Country, LeverId, MilState, ModernSpend, Policy, Tax, World } from '../types.ts';
+import type { Archetype1771, Country, LeverId, MilState, ModernSpend, Policy, Tax, World } from '../types.ts';
 import { skillMods } from './skills.ts';
 
 const CHI: Record<Tax, number> = { land: 0.55, tithe: 0.3, customs: 0.25, excise: 0.35, income: 0.65, payroll: 0.4, corp: 0.5, lvt: 0.2, wealth: 0.85, vat: 0.45 };
@@ -228,7 +228,25 @@ export function defaultDebt(s: Ctx, c: Country) {
  * A outra metade são atrasos (soldos, fornecedores), derivados: 0,5 × déficit. Sem campo novo no estado.
  * shortcut: dependências e fronteiras seguem com o calote automático da 2a, sem racionamento.
  */
-export const rationed = (s: Ctx, c: Country) => sovereign(c) && c.fiscal.lastDefault >= 0 && s.year - c.fiscal.lastDefault < RATION_YEARS;
+export const rationed = (s: Ctx, c: Country) => sovereign(c) && s.year < rationEnd(c);
+/** Ano em que o crédito volta inteiro, depois de um calote ou de uma renegociação; −1 = nunca faltou. */
+export const rationEnd = ({ fiscal: f }: Country) => Math.max(f.lastDefault >= 0 ? f.lastDefault + RATION_YEARS : -1, f.rationUntil ?? -1);
+
+/** Serviço da dívida sobre a receita, 0–1. */
+export const serviceShare = (c: Country) => { const T = treasury(c), D = c.fiscal.spending.debt; return T > 0 ? clip(D / T) : +(D > 0); };
+/** Juros sobre a receita a partir dos quais os credores aceitam conversar (doc 1: alerta em 15 a 20%; design). */
+export const TALKS_AT = 0.25;
+/** Desconto que os credores aceitam: maior quanto pior a conta, e com o FMI na mesa (doc 5, arquétipo 2: "moderado"; números de design). */
+export const haircut = (c: Country) => 0.2 + 0.2 * clip((serviceShare(c) - TALKS_AT) / 0.35) + (c.mon.program >= 0 ? 0.05 : 0);
+/** Troca da dívida combinada com os credores: alivia menos que o calote, custa menos credibilidade, e o crédito volta em 3 anos, e não em 10. */
+export function restructureDebt(s: Ctx, c: Country) {
+  c.debtPct *= 1 - haircut(c);
+  c.fiscal.coupon = Math.max(0.015, 0.85 * c.fiscal.coupon); // prazo mais longo, juro menor
+  c.phiCred = clip(c.phiCred - 0.12);
+  c.soc.trustGen = clip(c.soc.trustGen - 0.02, 0.05, 0.95);
+  c.fiscal.rationUntil = s.year + 3;
+  collect(s, c);
+}
 
 /** Juro a menos do hegêmona, até a crise terminal (doc 6: prêmio de conveniência; design). O gerador ainda não tem hegemonia. */
 const bondPrivilege = ({ hegemony: h }: World, c: Country) => (h?.id === c.id && h.phase < 4 ? 0.008 * (h.triad[c.id]?.[2] ?? 0) : 0);
@@ -370,30 +388,33 @@ export function initInstitutions(c: Country, migrated = false) {
   f.iq = f.iq0 = iqTarget(c);
 }
 
+/** Tesouro vazio, sem receita nem gasto além da corte. */
+export const emptyFiscal = (c: Country, court: number): Country['fiscal'] => ({
+  revenue: Object.fromEntries(TAXES.map((k) => [k, 0])) as Record<Tax, number>,
+  spending: { court, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0, propaganda: 0, campaign: 0, reparations: 0, empire: 0, nukes: 0, ...noSpend() },
+  colonialRev: 0,
+  oilRev: 0,
+  coupon: 0.025 + 0.05 * (1 - c.phiCred), // GB Φ 0,8 → 3,5% (âncora 3,3%); França Φ 0,2 → 6,5% (âncora 6,8%)
+  rSov: 0,
+  lAdm: lAdm(c),
+  consolidated: c.centralBank,
+  lastDefault: -1,
+  legalRatio: 15.5, // BIM: cunhagem livre a 15,5:1 (A2)
+  revHist: [],
+  ratesHist: [],
+  iq: 0, iq0: 0, taxFarming: false, civilService: false, bigBangUntil: -1, // initInstitutions
+});
+
 /**
  * Tesouro de partida: alíquotas do arquétipo escaladas até a receita-alvo (maior se a dívida pesar),
  * exército no que sobra, dentro da faixa do arquétipo. Não nasce em bancarrota (Anexo 2).
  */
 export function initFiscal(s: Ctx, c: Country, r: Rng) {
   const start = FISCAL_START[c.archetype];
-  c.fiscal = {
-    revenue: Object.fromEntries(TAXES.map((k) => [k, 0])) as Record<Tax, number>,
-    // Chefias (fronteira) não têm Tesouro: sem corte, sem déficit
-    spending: { court: c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0, propaganda: 0, campaign: 0, reparations: 0, empire: 0, nukes: 0, ...noSpend() },
-    colonialRev: 0,
-    oilRev: 0,
-    coupon: 0.025 + 0.05 * (1 - c.phiCred), // GB Φ 0,8 → 3,5% (âncora 3,3%); França Φ 0,2 → 6,5% (âncora 6,8%)
-    rSov: 0,
-    lAdm: lAdm(c),
-    consolidated: c.centralBank,
-    lastDefault: -1,
-    legalRatio: 15.5, // BIM: cunhagem livre a 15,5:1 (A2)
-    revHist: [],
-    ratesHist: [],
-    iq: 0, iq0: 0, taxFarming: false, civilService: false, bigBangUntil: -1, // initInstitutions
-  };
+  // Chefias (fronteira) não têm Tesouro: sem corte, sem déficit
+  c.fiscal = emptyFiscal(c, c.archetype === 'fronteira' ? 0 : c.archetype === 'cidade' ? 1 : 1.5);
   const rates = c.policy.rates;
-  Object.assign(rates, DEFAULT_RATES[c.archetype]);
+  Object.assign(rates, DEFAULT_RATES[c.archetype as Archetype1771]);
   initInstitutions(c); // antes da 1ª arrecadação: o vazamento lê a integridade e o arrendamento
   // Tributo travado nasce em 0: sem alíquota fantasma na meta dos grupos nem salto de receita quando destravar.
   // shortcut: saves migrados da v3 mantêm as alíquotas antigas; groups.ts lê só a alíquota efetiva

@@ -9,13 +9,14 @@ npm install
 npm run dev        # http://localhost:5173/Politia/
 npm test           # Vitest
 npm run sim -- --seeds 5 --years 100  # simulação sem UI (--d1 valida as faixas históricas, --verbose detalha)
+npm run sim -- --scenario 1950 --seeds 5 --years 75 --d1  # o mesmo, a partir de 1950
 npm run build && npm run preview      # build de produção com service worker
 npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politica/ local)
 ```
 
 ## Como jogar
 
-1. Escolha a semente e um país, e aperte ▶ (ou espaço). As teclas `1` a `4` mudam a velocidade.
+1. Escolha o cenário (**1771 — Campanha Completa** ou **1950 — Guerra Fria**), a semente e um país, e aperte ▶ (ou espaço). As teclas `1` a `4` mudam a velocidade.
 2. Na aba **Tesouro**, use −/+ e os decretos. Impostos e gastos valem no próximo trimestre, e a coluna "Previsto" mostra o efeito antes.
 3. Toque num indicador ou num grupo para ver o porquê: as causas dos últimos 12 meses ou o que forma a lealdade.
 4. Na aba **Indústria**, veja se as máquinas já compensam e o que segura a decolagem. Canais, patentes e indústria nascente ficam no Tesouro. Da Era 3 em diante, cada era tem uma bolha e três leis possíveis: a carta promulga uma na hora, e as outras ficam aqui, para daqui a 5 anos. Dá para trocar e revogar.
@@ -28,8 +29,9 @@ npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politic
 11. Em **Mundo → Ordem**, ajuste o tributo das colônias, dê Domínio ou independência, decida como abolir a escravidão e veja quem lidera o mundo. Toque numa fronteira sem Estado para colonizá-la, ou num reino sem indústria para exigir o protetorado.
 12. Você também pode começar como **colônia**. No lugar da Política há a aba **Independência**: organize boicotes, peça o Domínio ou declare a independência, que quase sempre se decide na guerra. Livre, o mesmo país ganha o painel completo.
 13. Da Era 3 em diante o jogo muda de escala. O **Tesouro** ganha impostos, gasto social, juro básico e leis do trabalho; em **Mundo → Ordem** surgem blocos, ajuda externa e FMI; em **Mundo → Guerras**, o programa nuclear; na **Indústria**, o modelo econômico que as suas leis formam; na **Política**, a data e a regra das eleições. Nada fecha caminho: toda escolha pode ser desfeita, a um preço. Os marcos do seu país ficam em **País → Legado**.
-14. Uma crise pausa o jogo até você escolher uma opção.
-15. No celular, arraste a linha no topo do painel: para cima ele cobre o mapa, para baixo sobra só a linha. Um toque nela abre ou fecha.
+14. Se os juros passarem de 25% da receita, você não precisa esperar a crise: renegocie com os credores em **Tesouro → Moeda** ou peça ao FMI em **Mundo → Ordem**. As duas saídas custam menos que o calote.
+15. Uma crise pausa o jogo até você escolher uma opção.
+16. No celular, arraste a linha no topo do painel: para cima ele cobre o mapa, para baixo sobra só a linha. Um toque nela abre ou fecha.
 
 ## Código
 

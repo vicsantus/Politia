@@ -61,8 +61,6 @@ A 5c trouxe tributo, Domínio, colonização, protetorados, independências, as 
 
 | Item | Vai para | Situação |
 |---|---|---|
-| Calote com reestruturação negociada: trocar a dívida com os credores em vez de cortar pela metade à força. Estava no plano da 6c e ficou de fora | a decidir | NÃO implementado |
-| Pedir o empréstimo do FMI por decreto. Hoje ele só aparece como saída da parada súbita e da crise fiscal. Estava no plano da 6c | a decidir | PARCIAL |
 | Sobra do caixa do Tesouro entrando na demanda, da Era 3 em diante (`shortcut:` em `state.ts`). Estava no plano da 6b | a decidir | NÃO implementado |
 | Cadeiras por distrito, desproporção, partidos que se movem por regra e cadeia do decreto à execução (doc 2) | quando houver parlamento com cadeiras | NÃO implementado |
 | Imposto comum que encolhe com a renda do petróleo, 0,20 a 0,30 p.p. por ponto (doc 4). Hoje a IA baixa imposto só porque o orçamento fecha | quando houver um caso em que isso mude a decisão | NÃO implementado |
@@ -72,6 +70,14 @@ A 5c trouxe tributo, Domínio, colonização, protetorados, independências, as 
 
 A 6d trouxe petróleo, modelos do C3, eleições, 11 crises, policrise e legado: `docs/pesquisa/equacoes/moderna-6d.md`.
 
+## O que a Fase 7 deixou
+
+O cenário de 1950 entrou inteiro: `docs/pesquisa/equacoes/mundo1950.md`. Nada dele ficou para depois.
+
+| Item | Vai para | Situação |
+|---|---|---|
+| A IA renegociar a dívida ou pedir ao FMI antes da crise. Hoje só o jogador se adianta | quando a IA precisar disso | NÃO implementado |
+
 ## Isenções do D1
 
-Nenhuma, desde a 6b. A regra é no máximo 2 indicadores fora entre os 10, em todos os marcos (`src/engine/d1.ts`). A área colonial tem trava própria no simulador: com ela sempre fora, a regra dos 2 ainda passaria.
+Nenhuma, desde a 6b, nos dois cenários. A regra é no máximo 2 indicadores fora entre os 10, em todos os marcos (`src/engine/d1.ts`); o 1950 responde pelos de 1950 em diante. A área colonial tem trava própria no simulador: com ela sempre fora, a regra dos 2 ainda passaria.

@@ -12,7 +12,7 @@ import { addHostility, cinc, hostilityOf, ideoDistance, pactOf, threat, unlock }
 import { enemies } from './geo.ts';
 import { shock } from './groups.ts';
 import { psiShock } from './psi.ts';
-import { adjustDebt, inAnyWar, inCivilWar, inWar, rationed, startCivilWar } from './state.ts';
+import { adjustDebt, collect, inAnyWar, inCivilWar, inWar, rationed, startCivilWar } from './state.ts';
 import type { DipCtx } from './trade.ts';
 import { sideOf, signPeace, warsOf } from './war.ts';
 
@@ -285,6 +285,7 @@ export function standBy(s: GameState, c: Country) {
   c.policy.subsidy = false;
   c.mon.cred = clip(c.mon.cred + 0.1);
   c.mon.program = s.tickIndex + FUND.months;
+  collect(s, c);
 }
 
 // ── O que o jogador manda ─────────────────────────────────────────

@@ -31,12 +31,12 @@ export function forgetHegemony(w: World, id: number) {
 }
 
 /** Quanto cada liderança anda por ano rumo à de hoje: a produção puxa o comércio, e o comércio, as finanças, que sobrevivem décadas às duas (Wallerstein; design). */
-const PACE = { lp: 0.15, lc: 0.08, lf: 0.04 };
+const PACES = { lp: 0.15, lc: 0.08, lf: 0.04 };
 /** As três lideranças de um hegêmona (design), e a que basta para não cair. */
 const RISE = { lp: 0.45, lc: 0.35, lf: 0.35 }, FALL = 0.35;
 
-/** Janeiro, antes da difusão de ideologias: mede as três lideranças, a sucessão e a fase do ciclo. */
-export function yearHegemony(s: GameState, { X, idx }: Gravity) {
+/** Leva as três lideranças de cada soberano rumo às de hoje. Com o ritmo em 1, põe o mundo já no equilíbrio (1950). */
+export function measureTriads(s: DipCtx, { X, idx }: Gravity, PACE = PACES) {
   const w = s.world, h = w.hegemony, sov = w.countries.filter((c) => c.pol), topo = topology(s.seed, w);
   const industry = Math.max(1, sum(sov.map((c) => c.econ.yInd))), trade = Math.max(1, sum(X.map((row) => sum(row))));
   const money = (c: Country) => c.econ.bFin * gdp(c) * (c.centralBank ? 1.4 : 0.6) * (c.currency === 'GOLD' ? 1.35 : 0.9) * (0.7 + 0.6 * c.phiCred) * (1 + clip(-c.sfc.ext / 40, -0.25, 0.5));
@@ -49,6 +49,14 @@ export function yearHegemony(s: GameState, { X, idx }: Gravity) {
     if (Math.max(LP, LC, LF) >= 0.05) h.triad[c.id] = [+LP.toFixed(4), +LC.toFixed(4), +LF.toFixed(4)];
     else delete h.triad[c.id];
   }
+}
+/** Fatia de um país na indústria dos soberanos. */
+export const industryShare = (w: World, c: Country) => c.econ.yInd / Math.max(1, sum(w.countries.filter((o) => o.pol).map((o) => o.econ.yInd)));
+
+/** Janeiro, antes da difusão de ideologias: mede as três lideranças, a sucessão e a fase do ciclo. */
+export function yearHegemony(s: GameState, flows: Gravity) {
+  measureTriads(s, flows);
+  const w = s.world, h = w.hegemony, sov = w.countries.filter((c) => c.pol), share = (c: Country) => industryShare(w, c);
   const rank = (c: Country) => { const [a, b, d] = h.triad[c.id] ?? [0, 0, 0]; return 0.4 * a + 0.3 * b + 0.3 * d; };
   const ready = sov.filter((c) => { const [a, b, d] = h.triad[c.id] ?? [0, 0, 0]; return c.era >= 1 && !c.econ.closedPorts && a >= RISE.lp && b >= RISE.lc && d >= RISE.lf; }).sort((x, y) => rank(y) - rank(x))[0];
   const now = hegemon(w), t = s.tickIndex;

@@ -8,10 +8,9 @@ Nenhuma fórmula precisa mais ser lida em imagem. Os 9 docs já trazem o LaTeX n
 
 | Arquivo | Assunto | Fase | Fonte |
 |---|---|---|---|
-| `mundo1950-c.md` | O gerador de 1950 (C4). O resto do arquivo já está no motor | 7 | doc 9 |
 | `socialismo-doc8.md` | Quatro fases, plano, vales-trabalho, EROI, falhas do plano | 8 | doc 8 |
 
-Quatro resumos de fonte foram usados na Fase 6 e ainda têm sobras, listadas em `adiado.md`: `macro-doc1.md`, `choques-doc4.md`, `sociedade-doc3.md` e `politica-doc2.md`.
+Quatro resumos de fonte foram usados na Fase 6 e ainda têm sobras, listadas em `adiado.md`: `macro-doc1.md`, `choques-doc4.md`, `sociedade-doc3.md` e `politica-doc2.md`. O `mundo1950-c.md` é a fonte do cenário de 1950, já inteira no motor.
 
 Leia também `docs/specs/adiado.md`, que diz o que cada fase deixou para trás.
 
@@ -41,6 +40,7 @@ Leia também `docs/specs/adiado.md`, que diz o que cada fase deixou para trás.
 | `moeda-6b.md` | Inflação, juro, câmbio, Bretton Woods, impostos, gasto social e trabalho | 6b |
 | `blocos-6c.md` | Guerra Fria, armas nucleares, ajuda, guerras por procuração e FMI | 6c |
 | `moderna-6d.md` | Petróleo, modelos de desenvolvimento, eleições, sociedade moderna, crises novas e legado | 6d |
+| `mundo1950.md` | Gerador de 1950, FMI por decreto e calote negociado | 7 |
 
 ## Docs sem equação para passar
 

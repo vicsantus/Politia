@@ -13,6 +13,8 @@ import { WorldPanel } from './WorldPanel.tsx';
 export type Tab = 'pais' | 'tesouro' | 'industria' | 'sociedade' | 'politica' | 'mundo';
 const TABS: [Tab, string][] = [['pais', 'País'], ['tesouro', 'Tesouro'], ['industria', 'Indústria'], ['sociedade', 'Sociedade'], ['politica', 'Política'], ['mundo', 'Mundo']];
 
+/** Em 1950 o mundo já tem fábricas e já aboliu a escravidão: estes dois não há como conquistar. */
+const PAST: LegacyId[] = ['industry', 'abolition'];
 /** Marcos do país: os conquistados, com o ano, e como chegar aos outros. */
 function LegacyCard({ view }: { view: PlayerView }) {
   const { got } = view.data.legacy;
@@ -20,7 +22,7 @@ function LegacyCard({ view }: { view: PlayerView }) {
     <section className="card" aria-label="Legado">
       <h3>Legado</h3>
       <ul className="orders">
-        {(Object.keys(LEGACY) as LegacyId[]).map((id) => {
+        {(Object.keys(LEGACY) as LegacyId[]).filter((id) => view.scenario !== '1950' || !PAST.includes(id)).map((id) => {
           const won = got.find((x) => x.id === id);
           return (
             <li key={id}>

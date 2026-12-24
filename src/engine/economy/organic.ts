@@ -1,7 +1,7 @@
 // Economia orgânica da Era 0 (doc 9 B1). Equações e design: docs/pesquisa/equacoes/economia-era0.md.
 import { normal, range, type Rng } from '../rng.ts';
 import { skillMods } from '../systems/skills.ts';
-import type { Archetype, ColonyType, Country, Province } from '../types.ts';
+import type { Archetype1771, ColonyType, Country, Province } from '../types.ts';
 import { planOutput } from './plan.ts';
 
 export const ALPHA = 0.35;
@@ -11,7 +11,7 @@ const DELTA_H = 0.03;
 const BARE = 730; // cesta bare-bones, US$ PPC 2021/ano (A3)
 
 /** Partida por tipo (design): fração agrária do PIB, proto-indústria rural (fração do trabalho), K_merc/Y, comércio/PIB. */
-type Kind = Archetype | ColonyType;
+type Kind = Archetype1771 | ColonyType;
 const START: Record<Kind, { sAgr: number; proto: number; kY: number; open: number }> = {
   cidade: { sAgr: 0.2, proto: 0.1, kY: 1.2, open: 0.5 },
   maritimo: { sAgr: 0.45, proto: 0.12, kY: 0.8, open: 0.3 },
@@ -24,7 +24,7 @@ const START: Record<Kind, { sAgr: number; proto: number; kY: number; open: numbe
   colonia: { sAgr: 0.6, proto: 0.03, kY: 0.2, open: 0.3 },
   fronteira: { sAgr: 0.85, proto: 0.01, kY: 0, open: 0.03 },
 };
-export const kindOf = (c: Country): Kind => c.colonyType ?? c.archetype;
+const kindOf = (c: Country): Kind => c.colonyType ?? (c.archetype as Archetype1771);
 
 /** Antes da decolagem (B2): sem θ, o produto e o salário são os da Era 0. */
 export const NO_INDUSTRY = { theta: 0, aInd: 4500, yInd: 0, canals: 0, ga: 0, ga0: 0, patents: false, infant: false, hist: [], inst: 0, energy: 0, adapt: {}, adaptYear: [-1, -1, -1, -1], rent: 0, fund: 0, saving: false, thrift: 0 } satisfies Partial<Country['econ']>;
@@ -79,21 +79,24 @@ export function output(c: Country, coastal: boolean, gap?: number) {
   c.wageRatio = ((e.kappa * (1 - ALPHA) * trend * harvestPull(c)) / la / BARE) * (nascent(c) ? 0.95 : 1) * ((1 - 0.05 * e.enclosure) / (1 + 0.15 * e.enclosure));
 }
 
-/** Calibra produtividades para o estado nascer com o PIB/cap e o WR sorteados (B5.1). */
-export function initEconomy(c: Country, provinces: Province[], coastal: boolean, comp: number, merc: number, bFin: number) {
-  const s = START[kindOf(c)];
+/** Partida de quem já tem fábricas (1950): parcela do campo no PIB, trabalho no campo entre os de fora da fábrica, θ, produto por operário, K_merc/Y, comércio/PIB e terra cercada. */
+export interface Industrial { sAgr: number; agrLabor: number; theta: number; aInd: number; kY: number; open: number; enclosure: number }
+/** Calibra produtividades para o estado nascer com o PIB/cap e o WR sorteados (B5.1). Sem `at`, a partida é a da Era 0. */
+export function initEconomy(c: Country, provinces: Province[], coastal: boolean, comp: number, merc: number, bFin: number, at?: Industrial) {
+  const s = at ?? START[kindOf(c)], theta = at?.theta ?? 0, enclosure = at?.enclosure ?? 0;
   const Y = c.gdpPerCap * c.pop;
   const x = provinces.reduce((sum, p) => (p.owner === c.id ? sum + p.arable + 0.2 : sum), 0);
-  const agrLabor = Math.min(0.97, Math.max(0.1, 1 - c.demo.urban - s.proto));
-  const la = c.pop * agrLabor;
+  const agrLabor = at?.agrLabor ?? Math.min(0.97, Math.max(0.1, 1 - c.demo.urban - START[kindOf(c)].proto));
+  const la = c.pop * agrLabor * (1 - theta);
   const hArt = (0.012 * c.gguild * (1 - 0.5 * c.gguild)) / DELTA_H; // estado estacionário
-  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure: 0, enclosing: 'free', companyLoss: 0, serfdom: false, closedPorts: false, plan: null, ...structuredClone(NO_INDUSTRY) };
+  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure, enclosing: 'free', companyLoss: 0, serfdom: false, closedPorts: false, plan: null, ...structuredClone(NO_INDUSTRY) };
   const yAgr = s.sAgr * Y;
   c.econ.kMerc = Math.min(s.kY * Y, (0.5 * (1 - s.sAgr) * Y) / rMerc(c, coastal));
-  const yMan = Y - yAgr - rMerc(c, coastal) * c.econ.kMerc;
-  c.econ.aAgr = yAgr / (x ** ALPHA * la ** (1 - ALPHA));
-  c.econ.aMan = yMan / ((1 + hArt) * (c.pop - la));
-  c.econ.kappa = (c.wageRatio * BARE) / ((1 - ALPHA) * yAgr / la);
+  const yMan = Y - yAgr - rMerc(c, coastal) * c.econ.kMerc - (at ? theta * c.pop * at.aInd : 0);
+  c.econ.aAgr = yAgr / (x ** ALPHA * la ** (1 - ALPHA)) / (1 + 0.15 * enclosure);
+  c.econ.aMan = yMan / ((1 + hArt) * (c.pop - c.pop * agrLabor) * (1 - theta));
+  if (at) Object.assign(c.econ, { theta, aInd: at.aInd });
+  c.econ.kappa = ((c.wageRatio * BARE) / ((1 - ALPHA) * yAgr / la)) * ((1 + 0.15 * enclosure) / (1 - 0.05 * enclosure));
   output(c, coastal);
 }
 
