@@ -93,7 +93,7 @@ Em todo fim, a milícia vai para casa e a dívida cai até os juros caberem em 4
 
 **Protetorado:** um reino agrário ou continental sem indústria nem democracia passa a dependência. Guarda povo, terra, contas externas, salário e mercado de trabalho próprios: por isso não vale o teto de povo das anexações, e a metrópole industrial não empobrece. Perde governo, diplomacia, leis em curso e tudo o que tinha prazo.
 
-- **Pela guerra colonial:** exige da metrópole a Era 1, ou Império Marítimo com $C_{est}$ e conhecimento ≥ 0,45. A paz custa 50 pontos de placar.
+- **Pela guerra colonial:** exige da metrópole a Era 1, ou Império Marítimo com $C_{est}$ e conhecimento ≥ 0,45. A paz custa 50 pontos de placar, e na hora dela o reino ainda precisa estar sem indústria nem democracia: quem se industrializou no meio da guerra escapa do protetorado, e o vencedor impõe outra paz.
 - **Sem guerra (Gallagher e Robinson):** com 2,2 vezes a força do alvo, e ele falido, em convulsão ou 5 vezes mais fraco. Aceita com chance de $0{,}3 + 0{,}1(\text{força} - 2{,}2) + 0{,}2\,\mathbb{I}(\text{falido}) - 0{,}2\,\mathbb{I}(\text{nacionalista})$, entre 0,15 e 0,70. Se resiste, há guerra.
 
 **Colônia tomada na paz:** 40 pontos de placar, a mais próxima do vencedor. Indep +0,12.

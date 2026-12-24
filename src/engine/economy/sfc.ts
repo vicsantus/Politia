@@ -18,6 +18,8 @@ const TREND = 0.06, LEARN = 1.5;
 const R_WORLD = 0.035;
 /** Ouro e prata novos: 1% ao ano. */
 const MINING = 1.0025;
+/** Metal que a colônia nunca entrega, como parte da meta (design): abaixo disso os preços dela já pararam de reagir. */
+const BACKED = 0.02;
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
@@ -165,8 +167,12 @@ function trade(s: GameState, all: Country[]): Gravity {
   const rep = all.map((c, i) => (100 * (netReparations(s.world, c.id) + netTribute(s.world, c.id))) / Y[i]);
   const ca = all.map((c, i) => raw[i] - excess * volume(c) - R_WORLD * c.sfc.ext + c.sfc.remit + rep[i]);
   // Parte do déficit coberta por empréstimo; o resto sai em metal, até onde houver
-  const loan = all.map((c) => (rationed(s, c) ? 0 : clip((0.2 + 0.6 * c.phiCred) * (1 - c.sfc.stress) * (1 - tightness(c)))));
-  const deficit = all.map((c, i) => Math.min(Math.max(0, -ca[i]), (4 * c.sfc.res) / (1 - loan[i])) * Y[i]);
+  // A moeda da dependência é a da metrópole: o que o metal dela não paga, o mundo empresta contando com a metrópole (design; âncora: Colonial Stock Act, 1900)
+  const loan = all.map((c, i) => {
+    const own = rationed(s, c) ? 0 : clip((0.2 + 0.6 * c.phiCred) * (1 - c.sfc.stress) * (1 - tightness(c)));
+    return c.col && ca[i] < 0 ? Math.max(own, 1 - (4 * Math.max(0, c.sfc.res - BACKED * reserveGoal(c))) / -ca[i]) : own;
+  });
+  const deficit = all.map((c, i) => Math.min(Math.max(0, -ca[i]), loan[i] < 1 ? (4 * c.sfc.res) / (1 - loan[i]) : Infinity) * Y[i]);
   const paid = sum(deficit), due = sum(ca.map((x, i) => Math.max(0, x) * Y[i]));
   const share = due > 0 ? paid / due : 0, lent = paid > 0 ? sum(deficit.map((d, i) => d * loan[i])) / paid : 0;
   all.forEach((c, i) => {

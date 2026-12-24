@@ -5,7 +5,7 @@ import { issue, takeDue, type Command, type CommandBody } from '../src/engine/co
 import { D1_BANDS, indicators, passes } from '../src/engine/d1.ts';
 import { ghostAcres, takeoff } from '../src/engine/economy/industry.ts';
 import { gdp } from '../src/engine/economy/organic.ts';
-import { quarterSfc } from '../src/engine/economy/sfc.ts';
+import { quarterSfc, reserveGoal } from '../src/engine/economy/sfc.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { explain } from '../src/engine/explain.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
@@ -21,7 +21,7 @@ import { yearIdeologies } from '../src/engine/systems/ideology.ts';
 import { decree, enactDue, setLever } from '../src/engine/systems/policy.ts';
 import { collect, domesticBudget, effortCap, inCivilWar, netEmpire, netTribute, peaceBudget, quarterFiscal, startCivilWar, syncWarState, treasury, tributeUsd } from '../src/engine/systems/state.ts';
 import { colonizeFrontier, emancipate, provincesOf, subjugate, transferProvinces } from '../src/engine/systems/territory.ts';
-import { gravity } from '../src/engine/systems/trade.ts';
+import { gravity, trading } from '../src/engine/systems/trade.ts';
 import { acceptsPeace, bestDemand, canWar, cession, COST, DEMANDS, monthWars, reparation, signPeace, startWar, termsOf } from '../src/engine/systems/war.ts';
 import { step } from '../src/engine/tick.ts';
 import { SCHEMA_VERSION, type Country, type GameEvent, type GameState } from '../src/engine/types.ts';
@@ -106,6 +106,19 @@ describe('estado e save v14', () => {
 const s2 = (s: GameState) => ({ year: s.year, world: s.world });
 
 describe('tributo e contas do império', () => {
+  it('com o metal do mundo escasso, a colônia pobre se endivida com a garantia da metrópole em vez de ficar sem metal', () => {
+    const s = world(1000, 3), poor = cols(s).filter((c) => c.colonyType), debt = new Map(poor.map((c) => [c.id, c.sfc.ext]));
+    // Como no século XX: o produto correu na frente do ouro, e todos o disputam
+    for (const c of s.world.countries.filter(trading)) c.sfc.res = 0.04 * reserveGoal(c);
+    for (let q = 0; q < 12; q++) {
+      for (const c of poor) c.sfc.access = 0.5, c.econ.harvest = 0.4;
+      quarterSfc(s);
+      for (const c of poor) expect(c.sfc.res, `${c.colonyType} ${q}`).toBeGreaterThan(0);
+      closed(s);
+    }
+    expect(poor.some((c) => c.sfc.ext > debt.get(c.id)! + 0.5)).toBe(true);
+  });
+
   it('o tributo sai do povo da colônia e não do Tesouro dela, e o mundo fecha', () => {
     const s = world(1000, 3), c = kind(s, 'plantation'), m = metro(s, c), was = c.debtPct;
     c.col!.taxRate = 4;
@@ -720,6 +733,15 @@ describe('colônia jogável', () => {
     openCrisis(s, t, 'riot', { psi: 0.6, mass: 0.5, elite: 0.5, state: 0.5 }, mulberry32(1));
     demandProtectorate(s, m, t, always(0));
     expect([t.metropole, crisisOf(t)!.id]).toEqual([-1, 'riot']);
+  });
+
+  it('quem se industrializa no meio da guerra colonial já não vira protetorado', () => {
+    const s = world(1000, 12), [m, t] = pair(s), war = startWar(s, m.id, t.id, 'colonial', mulberry32(1));
+    war.score = 100;
+    expect(bestDemand(s, war, 'attackers')).toBe('subjugate');
+    t.era = 1;
+    expect(acceptsPeace(s, war, 'attackers', 'subjugate').falta).toEqual(['reino agrário ou continental sem indústria nem democracia']);
+    expect(bestDemand(s, war, 'attackers')).not.toBe('subjugate');
   });
 
   it('resistir ao protetorado é guerra colonial', () => {

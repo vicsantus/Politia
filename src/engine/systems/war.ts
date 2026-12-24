@@ -258,6 +258,7 @@ export function acceptsPeace(s: DipCtx, war: War, side: Side, demand: PeaceDeman
     demand === 'annex' && loser.pop > DIGEST_ALL * me.pop && 'país com até 80% do povo do vencedor',
     demand === 'moderate' && !isRevolt(war) && n < 2 && 'país com 2 províncias ou mais',
     demand === 'harsh' && n < 2 && 'país com 2 províncias ou mais',
+    demand === 'subjugate' && !backward(loser) && 'reino agrário ou continental sem indústria nem democracia', // a guerra dura anos, e ele pode ter se industrializado nela
     demand === 'takeColony' && !prize(s, me, loser) && 'colônia do outro país, e litoral no seu',
   ]);
 }

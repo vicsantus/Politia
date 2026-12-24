@@ -90,7 +90,7 @@ $$P_i = \begin{cases} 0{,}3\,(R_i - R^*_i) & R_i > R^*_i \\ 4\,\ln\big(\max(0{,}
 3. **O mundo fecha em zero:** a soma mundial de $X_i Y_i$ é repartida entre todos na proporção do volume de comércio.
    Desde a 5a, o volume é $open_i\,access_i\,Y_i$ (`geopolitica-doc4.md`). $\bar\theta$ continua a média dos **soberanos**: contra a média ponderada dos parceiros, as crises bancárias saíam da faixa.
 4. $CA = X - 3{,}5\%\,F + Rem$ (âncora dos Consols). As remessas do mundo somam zero, e $NX = CA + 3{,}5\%\,F - Rem$.
-5. O déficit é coberto por empréstimo na fração $\phi = (0{,}2 + 0{,}6\,\Phi_{\text{cred}})(1 - S)(1 - \mathcal{A})$, e 0 sob racionamento. O resto sai em metal, até onde houver metal.
+5. O déficit é coberto por empréstimo na fração $\phi = (0{,}2 + 0{,}6\,\Phi_{\text{cred}})(1 - S)(1 - \mathcal{A})$, e 0 sob racionamento. O resto sai em metal, até onde houver metal. **Dependências (24/12/2026):** a moeda delas é a da metrópole, então $\phi$ sobe até $1 - 4\,(R - 0{,}02\,R^*)/(-CA)$, o bastante para o metal não cair abaixo de 2% da meta (design). O que falta vira dívida externa. Sem isso, com o ouro do mundo crescendo 1% ao ano e o produto bem mais, de 3 a 10% das campanhas tinham uma colônia sem metal nenhum em algum ano entre 1934 e 1976 (202 sementes). A dívida externa das colônias não passou de 9% do PIB em 12 mundos.
 6. Os superavitários recebem exatamente o que os deficitários pagam, na mesma proporção entre empréstimo e metal. Logo $\sum CA_i Y_i = 0$ e $\sum F_i Y_i = 0$ em todo trimestre.
 7. O metal do mundo cresce 1% ao ano (design: mineração).
 
