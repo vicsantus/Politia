@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { CommandBody } from '../engine/commands.ts';
 import { WORLD_DECREES } from '../engine/content/levers.ts';
 import { cinc } from '../engine/systems/diplomacy.ts';
@@ -14,11 +13,12 @@ import { Decrees, Levers } from './Orders.tsx';
 import { fmt, n2, PACT, signed, tickDate } from './text.ts';
 import { WarsPanel } from './WarsPanel.tsx';
 
-interface Props { view: PlayerView; events: GameEvent[]; onOrder: (body: CommandBody) => void; onSelect: (country: number) => void }
+export type WorldTab = 'ties' | 'wars' | 'empire' | 'events';
+interface Props { view: PlayerView; events: GameEvent[]; tab: WorldTab; onTab: (t: WorldTab) => void; onOrder: (body: CommandBody) => void; onSelect: (country: number) => void }
 
 /** Aba Mundo: relações e comércio do país, guerras, a ordem mundial (blocos, FMI, império e hegemonia) ou acontecimentos. A dependência não tem relações próprias. */
 export function WorldPanel(props: Props) {
-  const [tab, setTab] = useState<'ties' | 'wars' | 'empire' | 'events'>('ties'), { world, c } = props.view, wars = warsOf(world, c.id).length, now = tab === 'ties' && !c.pol ? 'wars' : tab;
+  const { tab, onTab: setTab } = props, { world, c } = props.view, wars = warsOf(world, c.id).length, now = tab === 'ties' && !c.pol ? 'wars' : tab;
   return (
     <>
       <nav className="subtabs" aria-label="Mundo">
@@ -35,7 +35,7 @@ export function WorldPanel(props: Props) {
           <EmpirePanel view={props.view} onOrder={props.onOrder} onSelect={props.onSelect} />
         </>
       )}
-      {now === 'events' && <EventFeed world={world} events={props.events} playerId={c.id} />}
+      {now === 'events' && <EventFeed world={world} events={props.events} playerId={c.id} onSelect={props.onSelect} />}
     </>
   );
 }

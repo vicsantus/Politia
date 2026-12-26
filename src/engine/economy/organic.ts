@@ -6,6 +6,13 @@ import { planOutput } from './plan.ts';
 
 export const ALPHA = 0.35;
 const G_AGR = 0.001;
+/**
+ * Agronomia (design): o governo que banca escola de verdade leva o conhecimento útil à lavoura, e a produtividade do campo sobe até isto a mais por ano, antes
+ * do vapor. É como o jogador aumenta o salário e chega à decolagem. Começa com 0,5% do PIB em escolas e rende por inteiro com 1,5%. Só com a alfabetização na
+ * conta, sem o gasto, o mundo inteiro enriquecia, e o D1 de 1900 caía de 91% para 57%.
+ */
+const G_SCHOOL = 0.025;
+export const agronomy = (c: Country) => (c.era < 2 ? G_SCHOOL * Math.min(1, Math.max(0, c.policy.rates.schools - 0.5)) * c.demo.literacy * c.uknow : 0);
 const G_MAN = 0.002;
 const DELTA_H = 0.03;
 const BARE = 730; // cesta bare-bones, US$ PPC 2021/ano (A3)
@@ -104,7 +111,7 @@ export function initEconomy(c: Country, provinces: Province[], coastal: boolean,
 export function quarterEconomy(c: Country, coastal: boolean) {
   const e = c.econ;
   const g = c.gguild;
-  e.aAgr *= 1 + G_AGR / 4;
+  e.aAgr *= 1 + (G_AGR + agronomy(c)) / 4;
   e.aMan *= 1 + (G_MAN * (1 - 0.65 * g)) / 4;
   e.hArt += (0.012 * g * (1 - 0.5 * g) - DELTA_H * e.hArt) / 4;
   e.kMerc += (0.25 * e.yMerc - 0.02 * e.kMerc) / 4;

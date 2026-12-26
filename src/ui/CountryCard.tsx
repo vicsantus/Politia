@@ -4,9 +4,10 @@ import { enemies } from '../engine/systems/geo.ts';
 import { groupsOf } from '../engine/systems/groups.ts';
 import { leaderTitle } from '../engine/systems/regime.ts';
 import { ruling } from '../engine/systems/skills.ts';
-import { rationed, rationEnd, spending, treasury } from '../engine/systems/state.ts';
+import { lAdm, rationed, rationEnd, spending, treasury } from '../engine/systems/state.ts';
 import type { GroupId, World } from '../engine/types.ts';
 import { isDemocracy } from '../engine/unlock.ts';
+import { t } from './lang/index.ts';
 import { ARCH, band, COLONY, CURRENCY, DOCTRINE, ERA, fmt, GROUP, HEIR, IDEOLOGY, INDICATOR, PHASE } from './text.ts';
 
 /** `compact`: no painel do jogador, sem o que as outras abas e os indicadores já mostram. */
@@ -45,6 +46,8 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
   if (world.hegemony.id === id) rows.push(['Hegemonia', `potência hegemônica: ${PHASE[world.hegemony.phase].label.toLowerCase()}`]);
   const colonies = world.countries.filter((o) => o.metropole === id);
   if (colonies.length) rows.push(['Colônias', colonies.map((o) => o.name).join(', ')]);
+  // Com a alfabetização que o governo conhece: a conta exata entregaria a real
+  const legibility = lAdm({ ...c, demo: { ...c.demo, literacy: seen(seed, year, c, 'literacy').value } });
   const idx: [string, number, string?][] = [
     ...(c.col && !compact ? ([['Desejo de independência', c.col.indep], ['Representação no império', c.col.repImp]] as [string, number][]) : []),
     ['Capacidade estatal', c.cest],
@@ -54,6 +57,8 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
     ['Força das guildas', c.gguild],
     ['Privilégio estamental', c.privest],
     ['Credibilidade soberana', c.phiCred],
+    [t.indices.banks, c.econ.bFin],
+    [t.indices.legibility, legibility],
     ...(c.pol && !compact ? ([['Stress político (Ψ)', report('psi').value, range('psi')]] as [string, number, string][]) : []),
   ];
   return (
@@ -82,6 +87,7 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
           </div>
         ))}
       </dl>
+      {compact && <p className="muted">{t.indices.about}</p>}
       {c.pol && !compact && (
         <>
           <h3>Grupos de interesse (peso · lealdade)</h3>

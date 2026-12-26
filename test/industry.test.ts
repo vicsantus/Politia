@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { coalAccess, initIndustry, obstacles, quarterIndustry, takeoff, yearIndustry } from '../src/engine/economy/industry.ts';
-import { gdp, NO_INDUSTRY, output, quarterEconomy, wageBase } from '../src/engine/economy/organic.ts';
+import { bestToday, coalAccess, initIndustry, obstacles, quarterIndustry, takeoff, yearIndustry } from '../src/engine/economy/industry.ts';
+import { agronomy, gdp, NO_INDUSTRY, output, quarterEconomy, wageBase } from '../src/engine/economy/organic.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { explain, type Explained } from '../src/engine/explain.ts';
 import { seen, seenPol, type SeenKey } from '../src/engine/observed.ts';
@@ -10,7 +10,7 @@ import { aiYear } from '../src/engine/systems/ai.ts';
 import { checkCrises, optionOk } from '../src/engine/systems/crises.ts';
 import { decree, setLever } from '../src/engine/systems/policy.ts';
 import { initCulture } from '../src/engine/systems/society.ts';
-import { initInstitutions, quarterFiscal, spending, treasury } from '../src/engine/systems/state.ts';
+import { initInstitutions, quarterFiscal, spending, treasury, yearFiscal } from '../src/engine/systems/state.ts';
 import { mulberry32 } from '../src/engine/rng.ts';
 import { step } from '../src/engine/tick.ts';
 import { SCHEMA_VERSION, type Country, type GameEvent, type GameState } from '../src/engine/types.ts';
@@ -335,5 +335,58 @@ describe('"Por quê?" e saves da 3a', () => {
     initIndustry(s.world);
     quarterEconomy(a, true);
     expect(b.econ.hist).toHaveLength(4);
+  });
+});
+
+describe('saída da armadilha: escola, bancos e o que a tela promete', () => {
+  /** Reino continental de 1771 com povo que lê, sem dívida nem calote. */
+  const realm = () => {
+    const s = newGame1771(224953100), c = s.world.countries.find((o) => o.archetype === 'continental')!;
+    Object.assign(c, { debtPct: 0, uknow: 0.8 });
+    c.demo.literacy = 0.8;
+    c.fiscal.lastDefault = -1;
+    return { s, c };
+  };
+
+  it('a escola sobe o salário no campo só com gasto acima de 0,5% do PIB, e só antes do vapor', () => {
+    const { c } = realm(), at = (schools: number, era: Country['era'] = 0) => ((c.policy.rates.schools = schools), (c.era = era), agronomy(c));
+    expect([at(0), at(0.5), at(1.5, 2)]).toEqual([0, 0, 0]);
+    expect(at(1)).toBeCloseTo(at(1.5) / 2, 9);
+    expect(at(2)).toBe(at(1.5));
+    const wage = (schools: number) => {
+      const x = structuredClone(c);
+      Object.assign(x, { era: 0 }), (x.policy.rates.schools = schools);
+      for (let q = 0; q < 120; q++) quarterEconomy(x, true);
+      return x.wageRatio;
+    };
+    expect(wage(1.5) / wage(0)).toBeGreaterThan(1.4); // 30 anos
+  });
+
+  it('o que a IA gasta em escola antes do vapor fica abaixo do limiar: o mundo não muda', () => {
+    const s = newGame1771(31);
+    for (let m = 0; m < 12 * 40; m++) step(s, []);
+    expect(s.world.countries.filter((c) => c.alive && agronomy(c) > 0)).toEqual([]);
+  });
+
+  it('pagar em dia abre os bancos até os decretos que pedem 0,30; calote recente ou dívida alta, não', () => {
+    const after = (f: (c: Country) => void) => {
+      const { s, c } = realm();
+      f(c);
+      for (let y = 1771; y < 1801; y++) yearFiscal(c, 0, 0, y);
+      return { bank: c.econ.bFin, falta: available({ ...s, year: 1801 }, c, 'consolidateDebt').falta };
+    };
+    const good = after(() => {}), broke = after((c) => (c.fiscal.lastDefault = 1799)), debtor = after((c) => (c.debtPct = 60));
+    expect(good.bank).toBeGreaterThan(0.3);
+    expect(good.falta).toEqual([]);
+    for (const bad of [broke, debtor]) expect(bad.bank).toBeLessThan(0.25);
+    expect(debtor.falta[0]).toMatch(/^profundidade bancária > 0,30 \(hoje 0,\d\d\)$/);
+  });
+
+  it('bestToday soma tudo o que o jogador pode decretar, e não promete salário nem máquinas estrangeiras', () => {
+    const { s, c } = realm(), now = takeoff(s, c), best = bestToday(s, c);
+    expect(best).toBeGreaterThan(now.irr - now.hurdle);
+    expect(best).toBeLessThan(0); // com o salário de 1771, nem tudo junto basta
+    c.wageRatio = 3;
+    expect(bestToday(s, c)).toBeGreaterThan(0);
   });
 });

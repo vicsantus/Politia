@@ -77,6 +77,15 @@ O cenário de 1950 entrou inteiro: `docs/pesquisa/equacoes/mundo1950.md`. Nada d
 |---|---|---|
 | A IA renegociar a dívida ou pedir ao FMI antes da crise. Hoje só o jogador se adianta | quando a IA precisar disso | NÃO implementado |
 
+## O que o menu novo deixou (dez. 2026)
+
+A arquitetura está pronta: `src/ui/lang/` tem um arquivo por idioma, com o tipo `Dict` tirado do português, e `src/ui/settings.ts` guarda as opções por cima de um padrão.
+
+| Item | Vai para | Situação |
+|---|---|---|
+| Outros idiomas. Faltam tirar os textos de `src/ui/text.ts`, dos painéis, das mensagens de `src/engine/unlock.ts` e o `pt-BR` fixo de `fmt`. Os nomes de regime são dados do save (`c.regime`): a tradução deles fica na tela, e não no motor. Depois, o seletor em Opções | quando houver o segundo idioma | PARCIAL |
+| Música e volume: um campo em `Settings` e o controle em Opções | quando houver música | NÃO implementado |
+
 ## Isenções do D1
 
 Nenhuma, desde a 6b, nos dois cenários. A regra é no máximo 2 indicadores fora entre os 10, em todos os marcos (`src/engine/d1.ts`); o 1950 responde pelos de 1950 em diante. A área colonial tem trava própria no simulador: com ela sempre fora, a regra dos 2 ainda passaria.

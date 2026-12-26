@@ -1,10 +1,12 @@
 import type { CommandBody } from '../engine/commands.ts';
 import { ADAPT, ADAPTS } from '../engine/content/eras.ts';
 import { capability, ERA3 } from '../engine/economy/eras.ts';
-import { coalAccess, ERA1_THETA, ERA2, obstacles, takeoff, type Factor } from '../engine/economy/industry.ts';
+import { bestToday, coalAccess, ERA1_THETA, ERA2, obstacles, takeoff, type Factor } from '../engine/economy/industry.ts';
+import { agronomy } from '../engine/economy/organic.ts';
 import { seen } from '../engine/observed.ts';
 import type { Era } from '../engine/types.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
+import { t as T } from './lang/index.ts';
 import { Decrees } from './Orders.tsx';
 import { planKY } from '../engine/economy/plan.ts';
 import { model, modelGain } from '../engine/systems/modern.ts';
@@ -18,7 +20,9 @@ export function Industry({ view, onOrder }: { view: PlayerView; onOrder: (body: 
   const { world, clock, c } = view, ctx = { year: clock.year, world };
   const t = takeoff(ctx, c), pays = t.irr > t.hurdle;
   const known = (k: Factor, v: number) => VALUE[k](k === 'wage' ? seen(view.seed, clock.year, c, 'wage').value : v); // o salário é estimativa
-  const kind = model(world.global, c);
+  const kind = model(world.global, c), best = bestToday(ctx, c);
+  const farm = agronomy({ ...c, demo: { ...c.demo, literacy: seen(view.seed, clock.year, c, 'literacy').value } });
+  const notes: Partial<Record<Factor, string>> = { ...(c.era < 2 && { wage: farm > 0 ? T.takeoff.wageNow(fmt(100 * farm, 2)) : T.takeoff.wageOff }), rate: T.takeoff.banksNow(n2(c.econ.bFin)) };
   const theta3 = world.global.front > 4 ? ERA3.late : ERA3.theta, laws = ADAPTS.filter((id) => ADAPT[id].era <= c.era);
   const needs: [string, string, boolean][] =
     c.era > 2
@@ -129,6 +133,7 @@ export function Industry({ view, onOrder }: { view: PlayerView; onOrder: (body: 
       )}
 
       <h3>O que segura a decolagem</h3>
+      {!pays && !c.econ.plan && <p className="due">{best >= 0 ? T.takeoff.soon : T.takeoff.later(fmt(-100 * best, 1), world.countries.filter((o) => o.alive && o.era >= 2).length)}</p>}
       <p className="muted">Quanto o retorno subiria se cada fator chegasse ao nível de um pioneiro, do maior ao menor.</p>
       <ul className="orders">
         {obstacles(ctx, c).map(({ key, now, pioneer, gain }) => (
@@ -138,7 +143,7 @@ export function Industry({ view, onOrder }: { view: PlayerView; onOrder: (body: 
               <strong>{gain < 0.0005 ? 'já no nível' : key === 'know' || key === 'capital' ? `ritmo ${signed(100 * gain)}%` : `${signed(100 * gain, 1)} p.p.`}</strong>
             </div>
             <p className="muted">
-              Hoje {known(key, now)}, pioneiro {VALUE[key](pioneer)}. {FACTOR[key].hint}
+              Hoje {known(key, now)}, pioneiro {VALUE[key](pioneer)}. {FACTOR[key].hint} {notes[key]}
             </p>
           </li>
         ))}

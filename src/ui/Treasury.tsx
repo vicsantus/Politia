@@ -9,6 +9,7 @@ import { CASH_MAX, forecast, rationed, rationEnd, saving, spending, stateSurplus
 import type { Country, DecreeId, LeverId, ModernSpend, ModernTax } from '../engine/types.ts';
 import { canOrder, COLONIAL_LEVERS } from '../engine/unlock.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
+import { t } from './lang/index.ts';
 import { Decrees, Levers, queued } from './Orders.tsx';
 import { CURRENCY, fmt, n2, signed } from './text.ts';
 
@@ -182,6 +183,7 @@ function MoneyTab({ view, onOrder }: Props) {
     ['Regime', CURRENCY[c.currency] + (f.lolr ? ' + última instância' : '') + (m.independent ? ' + banco autônomo' : '')],
     ...(ownRate(c) ? [['Juro básico', `${pct(c.policy.rates.policyRate)} ao ano`] as [string, string]] : []),
     ['Juro para empresas', `${pct(100 * interest(c))} ao ano`],
+    [t.indices.banks, n2(c.econ.bFin)],
     ...(paper
       ? ([
           ['Credibilidade da moeda', `${n2(m.cred)} (1 = todos esperam a meta de ${fmt(100 * TARGET)}%)`],

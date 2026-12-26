@@ -162,7 +162,7 @@ export function step(s: GameState, cmds: Command[]) {
     yearLegacy(s);
     yearIndustry(s.world);
     for (const c of living) {
-      yearFiscal(c, g.mach, modernity(g));
+      yearFiscal(c, g.mach, modernity(g), s.year);
       yearClasses(c, g.yFrontier);
     }
   }

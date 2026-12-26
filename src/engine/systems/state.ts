@@ -339,20 +339,31 @@ const taxRates = (c: Country) => Object.fromEntries(TAXES.map((k) => [k, c.polic
 const modernBanks = (c: Country, mach: number) =>
   sovereign(c) && !c.centralBank && c.era < 2 && mach > 0 ? 0.6 * Math.min(1, Math.sqrt(mach)) * clip(0.25 + 0.75 * c.cest + 0.35 * c.demo.literacy) : 0;
 
+/**
+ * Caixas de poupança (design): um Estado que paga em dia e um povo que lê formam bancos, mesmo sem fábrica nem comércio grande. Sem isso, a meta de um
+ * reino continental parava perto de 0,10, e os decretos que pedem 0,30 e 0,40 ficavam fora de alcance por mais rico que o Tesouro fosse.
+ */
+const SAVINGS = 0.25, RECORD_YEARS = 30;
+const savingsBanks = (c: Country, year: number) => {
+  const { lastDefault } = c.fiscal, record = lastDefault < 0 ? 1 : clip((year - lastDefault) / RECORD_YEARS);
+  return sovereign(c) && !c.centralBank && c.era < 2 ? SAVINGS * record * clip(1 - c.debtPct / 60) * clip(2 * c.demo.literacy) : 0;
+};
+
 /** O modelo de Estado moderno que se copia (Meyer; design): na era do censo e da máquina de escrever ninguém começa do zero. Fecha metade da distância até aqui. */
 const TEMPLATE = 0.55;
 
 /** Anual: Φ_cred (B1), cadastro (A1), juro médio rumo ao marginal, profundidade bancária, históricos da revolta fiscal, capacidade estatal e integridade. */
-export function yearFiscal(c: Country, mach = 0, modern = 0) {
+export function yearFiscal(c: Country, mach = 0, modern = 0, year = 0) {
   const f = c.fiscal, e = c.econ, a = c.axes;
   // Meta em média geométrica (design): o produto puro leva a Grã-Bretanha a ~0,18, contra o invariante 3
   c.phiCred += 0.035 * (Math.cbrt(a.leg * a.lib * e.bFin) - c.phiCred);
   c.kcad = Math.min(1, Math.max(0, c.kcad + ETA_CAD * (c.policy.rates.cadastre / 100) * efficiency(c) * c.cest * (0.5 + 0.5 * c.demo.literacy) - DELTA_CAD * c.kcad));
   f.coupon += 0.05 * (f.rSov - f.coupon);
   const kY = e.kMerc / gdp(c);
+  const young = Math.max(modernBanks(c, mach), savingsBanks(c, year)); // banco copiado de fora ou poupança de casa: vale o maior
   // θ na meta: na industrialização kMerc/Y cai, e só com ele os bancos encolheriam nos países industriais
-  const goalFin = Math.min(0.9, 0.3 * clip((c.era + e.inst - 3) / 3) + 0.5 * kY + 0.5 * e.theta + (c.centralBank ? 0.2 : 0) + modernBanks(c, mach) + skillMods(c).fin);
-  e.bFin += (goalFin > e.bFin && modernBanks(c, mach) ? 0.06 : 0.02) * (goalFin - e.bFin);
+  const goalFin = Math.min(0.9, 0.3 * clip((c.era + e.inst - 3) / 3) + 0.5 * kY + 0.5 * e.theta + (c.centralBank ? 0.2 : 0) + young + skillMods(c).fin);
+  e.bFin += (goalFin > e.bFin && young ? 0.06 : 0.02) * (goalFin - e.bFin);
   if (sabot(c, 'GC')) e.bFin = Math.max(0, e.bFin - 0.02); // greve de capital (doc 2)
   f.revHist = [...f.revHist.slice(1), domesticBudget(c).T];
   f.ratesHist = [...f.ratesHist.slice(1), taxRates(c)];

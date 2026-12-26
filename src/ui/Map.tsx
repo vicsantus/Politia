@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { Geometry, World } from '../engine/types.ts';
+import { countryLabels } from './labels.ts';
 import { paint, politicalColors, type Lens } from './lenses.ts';
 
 interface Props {
@@ -10,12 +11,17 @@ interface Props {
   lens: Lens;
   selected: number;
   focus: number; // centro da lente Diplomacia
+  visit: { id: number } | null; // país a enquadrar; um objeto novo a cada pedido, para repetir o mesmo país
+  cover: number; // fração de baixo do mapa que o painel do celular cobre
+  fontPx: number; // tamanho dos nomes na tela
   onSelect: (country: number) => void;
 }
 
 interface View { k: number; x: number; y: number }
 const MAX_ZOOM = 8;
 const TAP_SLOP = 6; // px: abaixo disso o gesto é toque, não arraste
+/** Ao enquadrar um país: aproximação máxima, e folga em volta dele, em unidades do mapa. */
+const VISIT_ZOOM = 4, VISIT_MARGIN = 120;
 
 /** Camada estática: só muda com mundo ou lente, não com zoom. */
 const Provinces = memo(function Provinces({ seed, year, geometry, world, lens, focus }: Pick<Props, 'seed' | 'year' | 'geometry' | 'world' | 'lens' | 'focus'>) {
@@ -66,7 +72,7 @@ function Outline({ geometry, world, country }: { geometry: Geometry; world: Worl
   return <path d={d} className="map-selected" />;
 }
 
-export function WorldMap({ seed, year, geometry, world, lens, selected, focus, onSelect }: Props) {
+export function WorldMap({ seed, year, geometry, world, lens, selected, focus, visit, cover, fontPx, onSelect }: Props) {
   const { width: W, height: H } = geometry;
   const svgRef = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<View | null>(null); // null = vista padrão, até o usuário mexer
@@ -76,11 +82,12 @@ export function WorldMap({ seed, year, geometry, world, lens, selected, focus, o
   // zoom mínimo = mundo inteiro visível
   const minK = Math.min((fit.u1 - fit.u0) / W, (fit.v1 - fit.v0) / H);
   // Arrasta nos dois eixos em qualquer zoom: cada borda do mapa vai até o centro da tela. Assim a terra sai
-  // de baixo dos botões e do painel do celular (Sheet.tsx) e o mapa nunca some
-  const axis = (pos: number, full: number, k: number) => Math.min(full / 2, Math.max(full / 2 - full * k, pos));
+  // de baixo dos botões e do painel do celular (Sheet.tsx) e o mapa nunca some. A borda de baixo sobe até o meio do que o painel deixa ver
+  const lift = (cover * (fit.v1 - fit.v0)) / 2;
+  const axis = (pos: number, full: number, k: number, lift = 0) => Math.min(full / 2, Math.max(full / 2 - lift - full * k, pos));
   const clampView = (v: View): View => {
     const k = Math.min(MAX_ZOOM, Math.max(minK, v.k));
-    return { k, x: axis(v.x, W, k), y: axis(v.y, H, k) };
+    return { k, x: axis(v.x, W, k), y: axis(v.y, H, k, lift) };
   };
   /** Ponto da tela → coordenadas do viewBox. */
   const toSvg = (cx: number, cy: number) => {
@@ -165,18 +172,14 @@ export function WorldMap({ seed, year, geometry, world, lens, selected, focus, o
     }
   };
 
-  const labels = useMemo(
-    () =>
-      world.countries.flatMap((c) => {
-        const mine = world.provinces.flatMap((p, i) => (p.owner === c.id ? [geometry.centroids[i]] : []));
-        if (!mine.length) return []; // país extinto
-        const x = mine.reduce((s, p) => s + p[0], 0) / mine.length;
-        const y = mine.reduce((s, p) => s + p[1], 0) / mine.length;
-        return [{ id: c.id, name: c.name, x, y, size: mine.length }];
-      }),
-    [world.provinces, geometry],
-  );
-  const fontPx = 12;
+  const labels = useMemo(() => countryLabels(world, geometry), [world.provinces, geometry]);
+  useEffect(() => {
+    const l = visit && labels.find((l) => l.id === visit.id && l.main);
+    if (!l) return;
+    const [x0, y0, x1, y1] = l.box, w = fit.u1 - fit.u0, h = (fit.v1 - fit.v0) * (1 - cover);
+    const k = Math.min(VISIT_ZOOM, w / (x1 - x0 + VISIT_MARGIN), h / (y1 - y0 + VISIT_MARGIN));
+    setView(clampView({ k, x: W / 2 - (k * (x0 + x1)) / 2, y: fit.v0 + h / 2 - (k * (y0 + y1)) / 2 }));
+  }, [visit]); // só no pedido: depois dele o mapa é de quem arrasta
   const fontUnits = fontPx / (fit.s * shown.k);
   const zoomPx = shown.k * fit.s; // afastado: só nomes de países maiores
   const minSize = zoomPx >= 1.2 ? 0 : zoomPx >= 0.6 ? 5 : 14;
@@ -200,9 +203,9 @@ export function WorldMap({ seed, year, geometry, world, lens, selected, focus, o
           <Provinces seed={seed} year={year} geometry={geometry} world={world} lens={lens} focus={focus} />
           {selected >= 0 && <Outline geometry={geometry} world={world} country={selected} />}
           <g className="map-labels" fontSize={fontUnits} strokeWidth={fontUnits / 4}>
-            {labels.map((l) =>
+            {labels.map((l, i) =>
               l.size >= minSize || l.id === selected ? (
-                <text key={l.id} x={l.x} y={l.y} textAnchor="middle" dominantBaseline="middle">
+                <text key={i} x={l.x} y={l.y} textAnchor="middle" dominantBaseline="middle">
                   {l.name}
                 </text>
               ) : null,

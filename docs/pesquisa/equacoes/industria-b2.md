@@ -65,6 +65,7 @@ A image337 ($\Omega_{wE} = \dots$) está cortada. O texto dá as âncoras: 1,0 n
 | Barreira (3c) | $r_{\text{hurdle}} = r + 0{,}10$, com $r$ = juro doméstico | o juro soma a $r_{\text{sov}}$ o aperto por falta de reservas e o estresse bancário (`sfc-3c.md`) |
 | Capital (3c) | ritmo de $\theta$ × $\min\big(1;\ \frac{K}{0{,}8}\big)$, com $K = \frac{CR}{100} + \frac{K_{\text{merc}}}{Y} + 0{,}3\,\mathbb{I}_{\text{fomento}}$ | o banco de fomento vem com o decreto da indústria nascente e fica depois de $\theta = 0{,}22$; quem não tem crédito nem riqueza mercantil investe devagar; o banco de fomento compensa parte. Só soberanos: colônias não têm SFC |
 | Cercamentos (3b) | ritmo de $\theta$ × $(1 + 0{,}2\,Enc)$; × 0,6 com a proibição | a terra cercada libera braços |
+| Agronomia (dez. 2026) | $\Delta A_{\text{agr}}/A_{\text{agr}} \mathrel{+}= 0{,}025\,\text{clip}(g_{\text{esc}} - 0{,}5)\,Lit\,U_{\text{know}}$ antes da Era 2, com $g_{\text{esc}}$ = gasto em escolas em % do PIB | o salário é o maior fator do retorno, e o jogador não tinha como subi-lo: num jogo real, um reino com dívida zero e 90% de alfabetização ficou 110 anos com $\theta = 0$. O ganho depende do gasto porque a IA nunca passa de 0,2% do PIB antes do vapor, e assim o mundo não muda |
 | Desindustrialização | exposição $E = open\,(1 - 0{,}7\,merc)(\theta_{\text{líder}} - \theta)$; $K_{\text{merc}}$ −12%·E, $A_{\text{man}}$ −3%·E | armadilha (c) do doc |
 | Era 1 | $\theta \ge 0{,}05$ | o doc só dá o gatilho da Era 2 |
 
@@ -81,10 +82,25 @@ Notas:
 | Alavanca | Efeito | Trava |
 |---|---|---|
 | Canais, estradas e prospecção (gasto, 0–3% do PIB) | enche a malha de canais | $C_{\text{est}} > 0{,}15$ |
+| Escolas (gasto, 0–2% do PIB antes da Era 3) | acima de 0,5%, sobe o salário no campo | $C_{\text{est}} > 0{,}15$ |
 | Lei de patentes (decreto, 12 meses) | conhecimento; SIN −0,05, GC +0,05, IE +0,10 | Lib ≥ 0,20 (doc), alfabetização > 15% (design) |
 | Indústria nascente e banco de fomento (decreto, 6 meses) | $Merc$ +0,20; até $\theta = 0{,}22$, barreira −2 p.p. e salário real −5%; capital +0,3 do PIB, sem prazo; SIN −0,05, GC +0,10 | $\theta < 0{,}22$, $B_{\text{fin}} > 0{,}30$ e outro país à frente com $\theta \ge 0{,}10$ |
 
 Bloquear: proteger guildas (B1) e proibir cercamentos (`sociedade-3b.md`). Fechar os portos (decreto da 5a, só na Era 0) corta 85% da abertura que entra em $dTech$, na difusão do conhecimento e na desindustrialização: `geopolitica-doc4.md`.
+
+## Resultado da agronomia e das caixas de poupança (dez. 2026)
+
+Duas rodadas de 100 sementes em 1771 (até 1913) e duas de 50 em 1950 (75 anos), antes e depois com as mesmas sementes. A segunda rodada não entrou no ajuste.
+
+| Medida | Antes | Depois |
+|---|---|---|
+| D1 de 1771, menor marco da campanha | 91% e 92% (1900) | 89% e 95% (1900) |
+| D1 de 1950, menor marco | 98% e 96% | 96% e 98% |
+| Pioneiro na Era 2, mediana por lote de 10 sementes | 1803 a 1820 | 1802 a 1821, e um lote em 1841 |
+| Dois industriais até 1871 (sementes 1000 a 1049) | — | 82% |
+| Reino continental sem dívida, com escolas e canais a 1,5% do PIB (12 sementes): indústria em 5% | mediana de 1924 nas 9 que decolam; 3 não decolam até 1931 | 1885 a 1907, mediana de 1898, nas 12 |
+
+As diferenças do D1 ficam em até 4 pontos por marco, para os dois lados, dentro do erro de amostra. O reino continental ainda não decola antes de 1881: sem as máquinas estrangeiras baratas, o salário dele não basta.
 
 ## Resultado no sim da 3a (100 sementes × 100 anos)
 

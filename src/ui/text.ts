@@ -861,7 +861,7 @@ export const LEVER_HINT: Record<LeverId, string> = {
   unions: 'Aumenta o salário e a lealdade dos trabalhadores. Irrita o grande capital.',
   army: 'Baixar irrita as Forças Armadas. Com lealdade abaixo de 0,45, a repressão falha.',
   cadastre: 'Agrada a burocracia e melhora a arrecadação aos poucos. Acima de 0,40 de cadastro, a terra passa de 5% sem precisar de arrendatários.',
-  schools: 'Ensina primeiro os jovens: a média dos adultos leva décadas. Rende mais com capacidade estatal. Irrita um pouco as regiões.',
+  schools: 'Ensina primeiro os jovens: a média dos adultos leva décadas. Rende mais com capacidade estatal. Antes do vapor, acima de 0,5% do PIB sobe também o salário no campo, que é o que faz a máquina compensar. Irrita um pouco as regiões.',
   canals: 'Deixa o carvão mais acessível aos poucos. Rende 50% mais na Era 2, com as ferrovias.',
   propaganda: 'Leva mais longe a ideologia no poder e aumenta um pouco o comércio. Irrita as autocracias vizinhas de ideologia oposta.',
   censorship: 'Anda 10 p.p. por trimestre. Subir acalma as massas e esconde escândalos, mas irrita os intelectuais e favorece a corrupção. Acima de 50% você também deixa de ver o stress e as lealdades reais; a partir de 70%, o descontentamento pode estourar de uma vez. Numa democracia, cada aumento acima de 20% custa confiança e integridade, e com liberdades acima de 0,80 ele não é possível.',
@@ -925,11 +925,11 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
 
 /** Fatores da decolagem (engine/economy/industry.ts) e o que mexe em cada um. */
 export const FACTOR: Record<Factor, { label: string; hint: string }> = {
-  wage: { label: 'Salário alto', hint: 'Mão de obra cara faz a máquina valer a pena. Sobe devagar, com a técnica e os acres fantasmas.' },
-  coal: { label: 'Carvão acessível', hint: 'Suba canais, estradas e prospecção no Tesouro.' },
-  guilds: { label: 'Guildas fracas', hint: 'Abolir os privilégios das guildas tira 0,50.' },
-  prot: { label: 'Propriedade segura', hint: 'Média de Legislativo, liberdades e capacidade do Estado. Consolidar a dívida dá Legislativo +0,20.' },
-  rate: { label: 'Juro baixo', hint: 'Cai com credibilidade, dívida consolidada e menos dívida. Sobe com bancos em crise e falta de reservas.' },
+  wage: { label: 'Salário alto', hint: 'Mão de obra cara faz a máquina valer a pena. Antes do vapor, quem o sobe é a escola: acima de 0,5% do PIB, e por inteiro com 1,5%, ela leva técnica ao campo. Rende mais com povo que lê e conhecimento útil. Cercamentos e indústria nascente o baixam um pouco.' },
+  coal: { label: 'Carvão acessível', hint: 'Suba canais, estradas e prospecção em Tesouro → Gastos: 2% do PIB enchem a malha em cerca de 40 anos.' },
+  guilds: { label: 'Guildas fracas', hint: 'Promulgue a abolição dos privilégios das guildas: tira 0,50.' },
+  prot: { label: 'Propriedade segura', hint: 'Média de Legislativo, liberdades e capacidade do Estado. Consolidar a dívida dá Legislativo +0,20, e uma constituição, +0,25.' },
+  rate: { label: 'Juro baixo', hint: 'Consolide a dívida (−2 p.p.) e aprofunde os bancos, que sustentam a credibilidade. Sobe com bancos em crise, falta de reservas e grande capital desleal.' },
   know: { label: 'Conhecimento útil', hint: 'Não muda o retorno, mas o ritmo. A lei de patentes acelera.' },
   capital: { label: 'Capital para investir', hint: 'Crédito, riqueza mercantil e banco de fomento. Não muda o retorno, mas o ritmo.' },
 };

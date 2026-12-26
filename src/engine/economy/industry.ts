@@ -108,6 +108,22 @@ export function yearIndustry(w: World) {
   }
 }
 
+/**
+ * Quanto ainda faltaria de retorno (IRR − barreira, negativo) se o jogador usasse hoje tudo o que mexe na conta de uma vez: guildas abolidas, malha de canais
+ * cheia, dívida consolidada e indústria nascente. O salário e as máquinas estrangeiras ficam de fora: eles vêm com os anos.
+ */
+export function bestToday(s: Ctx, c: Country): number {
+  const x: Country = {
+    ...c,
+    gguild: Math.max(0, c.gguild - 0.5),
+    axes: c.fiscal.consolidated ? c.axes : { ...c.axes, leg: Math.min(1, c.axes.leg + 0.2) },
+    econ: { ...c.econ, canals: 1, infant: true },
+    fiscal: { ...c.fiscal, rSov: c.fiscal.rSov - (c.fiscal.consolidated ? 0 : 0.02) },
+  };
+  const t = takeoff(s, x);
+  return t.irr - t.hurdle;
+}
+
 /** Nível de cada fator num pioneiro de 1771 (a invariante industrial do gerador; propriedade e juros são design). */
 const PIONEER = { wage: 3, coal: 0.75, guilds: 0.3, prot: 0.5, rate: 0.045, know: 0.55, capital: NEED };
 export type Factor = keyof typeof PIONEER;

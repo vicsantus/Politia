@@ -114,6 +114,10 @@ export function countCrisis(s: GameState, c: Country, id: CrisisId) {
 // ── Legado ────────────────────────────────────────────────────────
 
 export const emptyLegacy = (): Legacy => ({ got: [], slaves: false, demSince: -1, storm: -1 });
+/** Trabalho forçado no país ou nas dependências dele. */
+export const holdsSlaves = (w: World, c: Country) => [c, ...coloniesOf(w, c.id)].some((o) => o.forcedLabor > 0.01);
+/** Anos que cada marco de duração pede. */
+export const LEGACY_YEARS = { hegemony: 20, democracy: 80, storm: 5 };
 /** Marcos do país do jogador. Não mexem no mundo nem no sorteio. */
 export function yearLegacy(s: GameState) {
   const w = s.world, c = w.countries[s.playerId], L = s.legacy, t = s.tickIndex;
@@ -123,17 +127,17 @@ export function yearLegacy(s: GameState) {
     L.got.push({ id, year: s.year });
     logEvent(s, { t, c: c.id, kind: 'legacy', legacy: id });
   };
-  const bound = [c, ...coloniesOf(w, c.id)].some((o) => o.forcedLabor > 0.01);
+  const bound = holdsSlaves(w, c), Y = LEGACY_YEARS;
   if (bound) L.slaves = true;
   L.demSince = isDemocracy(c) ? (L.demSince < 0 ? s.year : L.demSince) : -1;
   if (L.storm < 0 && recentCrises(c, t) >= POLY.count) L.storm = s.year;
   if (L.storm >= 0 && inCivilWar(c)) L.storm = -1;
   win('industry', c.era >= 2 && !w.countries.some((o) => o !== c && o.alive && o.era >= 2));
   win('abolition', L.slaves && !bound);
-  win('hegemony', w.hegemony.id === c.id && w.hegemony.phase <= 1 && t - w.hegemony.since >= 240);
-  win('democracy', L.demSince >= 0 && s.year - L.demSince >= 80);
-  win('storm', L.storm >= 0 && s.year - L.storm >= 5 && recentCrises(c, t) < POLY.count);
-  if (L.storm >= 0 && s.year - L.storm >= 5) L.storm = -1;
+  win('hegemony', w.hegemony.id === c.id && w.hegemony.phase <= 1 && t - w.hegemony.since >= 12 * Y.hegemony);
+  win('democracy', L.demSince >= 0 && s.year - L.demSince >= Y.democracy);
+  win('storm', L.storm >= 0 && s.year - L.storm >= Y.storm && recentCrises(c, t) < POLY.count);
+  if (L.storm >= 0 && s.year - L.storm >= Y.storm) L.storm = -1;
 }
 /** PIB do país no do mundo, para a tela do legado. */
 export const worldShare = (w: World, c: Country) => gdp(c) / w.countries.reduce((t, o) => t + (o.alive ? gdp(o) : 0), 0);

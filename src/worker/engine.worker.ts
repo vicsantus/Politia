@@ -10,11 +10,10 @@ import { crisisOf, resolveCrisis } from '../engine/systems/crises.ts';
 import { chooseCountry } from '../engine/systems/territory.ts';
 import { step } from '../engine/tick.ts';
 import type { GameState } from '../engine/types.ts';
-import { dbGet, dbPut } from './db.ts';
-import type { FromWorker, SaveMeta, SlotKey, Speed, ToWorker } from './protocol.ts';
+import { dropSaves, getSave, listMetas, putSave } from './db.ts';
+import type { FromWorker, SaveMeta, Speed, ToWorker } from './protocol.ts';
 
 const MS_PER_MONTH = 2000; // em 1× (docs/specs/ritmo.md)
-const SLOTS: SlotKey[] = ['slot1', 'auto'];
 
 let state: GameState | null = null;
 let queue: Command[] = [];
@@ -23,6 +22,10 @@ let running = false;
 let wasRunning = false;
 let speed: Speed = 1;
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** Partida em jogo, e o save automático dela. Vazios até o jogador escolher um país. */
+let game = '', autoId = '';
+/** Algo mudou desde o último save. */
+let dirty = false;
 
 /** Fronteiras que a tela já tem (Global.borderVersion). */
 let sentBorders = -1;
@@ -73,37 +76,50 @@ function schedule() {
 function tick() {
   if (!state) return;
   const { playerId } = state, free = ruled();
+  dirty = true;
   step(state, takeDue(queue, state.tickIndex));
   if (state.playerId !== playerId || state.handover || ruled() !== free) queue = []; // as ordens eram do país antigo, ou do governo que ele tinha
   if (pending()) {
     wasRunning = running;
     running = false; // crise do jogador ou país perdido: pausa até a escolha
   }
-  if (state.month === 1) void save('auto');
+  if (state.month === 1) save(true).catch(fail);
   postClock(state.month === 2); // janeiro acabou de rodar e mexeu nas províncias
   schedule();
 }
 
-async function save(slot: SlotKey) {
-  if (!state) return;
-  const meta: SaveMeta = { year: state.year, month: state.month, seed: state.seed, country: state.world.countries[state.playerId]?.name ?? '', savedAt: Date.now() };
-  await dbPut(slot, { meta, data: serialize(state), queue }); // a fila tem ordens que só valem no próximo trimestre
-  await listSaves();
+const newId = () => `${game}/${crypto.randomUUID()}`;
+/** O estado é copiado na chamada, antes de qualquer espera: o jogo pode seguir, ou ser trocado, enquanto o aparelho grava. */
+async function save(auto: boolean) {
+  if (!state || !game || (auto && !dirty)) return;
+  const data = serialize(state), id = auto ? autoId : newId();
+  const meta: SaveMeta = { id, game, auto, scenario: state.scenario, year: state.year, month: state.month, seed: state.seed, country: state.world.countries[state.playerId]?.name ?? '', savedAt: Date.now(), size: data.length };
+  dirty = false;
+  try {
+    await putSave(meta, { data, queue: [...queue] }); // a fila tem ordens que só valem no próximo trimestre
+  } catch (err) {
+    dirty = true;
+    throw new Error(`Não foi possível salvar a partida: ${(err as Error)?.message ?? err}`);
+  }
+  await listSaves(!auto);
 }
 
-async function listSaves() {
-  const saves: Partial<Record<SlotKey, SaveMeta>> = {};
-  for (const k of SLOTS) {
-    const v = await dbGet<{ meta: SaveMeta }>(k);
-    if (v) saves[k] = v.meta;
-  }
-  post({ type: 'saves', saves });
+async function listSaves(saved = false) {
+  post({ type: 'saves', saves: (await listMetas()).sort((a, b) => b.savedAt - a.savedAt), saved });
+}
+
+/** Antes de trocar de partida: para o relógio e guarda a atual. Se não der para gravar, a troca não acontece. */
+async function leave() {
+  running = wasRunning = false;
+  clearTimeout(timer);
+  await save(true);
 }
 
 async function handle(m: ToWorker) {
   switch (m.type) {
     case 'newGame':
-      running = wasRunning = false;
+      await leave();
+      game = autoId = '';
       queue = [];
       state = (m.scenario === '1950' ? newGame1950 : newGame1771)(m.seed);
       postWorld(state);
@@ -111,6 +127,10 @@ async function handle(m: ToWorker) {
     case 'choose':
       if (!state) return;
       state.playerId = m.playerId; // a UI já tem o mundo; só registra a escolha
+      game = crypto.randomUUID();
+      autoId = newId();
+      dirty = true;
+      save(true).catch(fail); // sem esperar: um aparelho que não grava ainda deixa jogar
       break;
     case 'play':
       running = !pending(); // com crise aberta, só a escolha retoma
@@ -124,6 +144,7 @@ async function handle(m: ToWorker) {
     case 'command': {
       const c = state?.world.countries[state.playerId];
       if (!state || !c) return;
+      dirty = true;
       if (m.body.kind === 'chooseCountry') {
         if (!chooseCountry(state, m.body.countryId)) return;
         queue = [];
@@ -142,23 +163,35 @@ async function handle(m: ToWorker) {
       break;
     }
     case 'save':
-      await save('slot1');
-      return;
+      return save(!!m.auto);
     case 'load': {
-      const v = await dbGet<{ data: string; queue?: Command[] }>(m.slot);
-      if (!v) return post({ type: 'error', message: 'Nenhum jogo salvo nesse espaço.' });
-      running = wasRunning = false; // save com crise pendente começa pausado e não retoma sozinho
-      state = deserialize(v.data);
-      queue = v.queue ?? []; // saves da 2b não tinham fila
+      const v = await getSave(m.id), meta = (await listMetas()).find((x) => x.id === m.id);
+      if (!v || !meta) return post({ type: 'error', message: 'Esse save não existe mais.' });
+      const next = deserialize(v.data); // antes de largar a partida atual: um save ilegível não a derruba
+      const rewind = m.id === autoId && dirty; // volta ao próprio automático, que leave() vai regravar com o jogo de agora
+      await leave(); // save com crise pendente começa pausado e não retoma sozinho
+      state = next;
+      queue = v.queue ?? [];
+      game = meta.game;
+      // De um ponto do passado, o automático recomeça ao lado: regravar o antigo apagaria o que a partida já tinha avançado
+      autoId = meta.auto && !rewind ? meta.id : newId();
+      dirty = false;
       postWorld(state);
       break;
     }
+    case 'leave':
+      await leave();
+      postClock();
+      return post({ type: 'left' });
+    case 'delete':
+      await dropSaves(m.ids);
+      return listSaves();
     case 'listSaves':
-      await listSaves();
-      return;
+      return listSaves();
   }
   postClock();
   schedule();
 }
 
-self.onmessage = (e: MessageEvent<ToWorker>) => handle(e.data).catch((err) => post({ type: 'error', message: String(err?.message ?? err) }));
+const fail = (err: unknown) => post({ type: 'error', message: String((err as Error)?.message ?? err) });
+self.onmessage = (e: MessageEvent<ToWorker>) => handle(e.data).catch(fail);

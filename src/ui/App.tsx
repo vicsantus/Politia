@@ -1,27 +1,30 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { canColonial } from '../engine/systems/colonies.ts';
 import { crisisOf } from '../engine/systems/crises.ts';
-import type { Archetype, GameEvent, GameState, Geometry, Scenario, World } from '../engine/types.ts';
-import { playable } from '../engine/unlock.ts';
-import type { Clock, FromWorker, PlayerData, SaveMeta, SlotKey, Speed, ToWorker } from '../worker/protocol.ts';
+import type { GameEvent, GameState, Geometry, Scenario, World } from '../engine/types.ts';
+import type { Clock, FromWorker, PlayerData, SaveMeta, ToWorker } from '../worker/protocol.ts';
+import { Confirm, type Ask } from './Confirm.tsx';
 import { CountryCard } from './CountryCard.tsx';
 import { CrisisCard } from './CrisisCard.tsx';
 import { Action, Diplomacy } from './Diplomacy.tsx';
+import { EventText } from './EventText.tsx';
 import { HandoverCard } from './HandoverCard.tsx';
+import { t } from './lang/index.ts';
 import { emptyLegacy } from '../engine/systems/modern.ts';
 import { LENSES, paint, politicalColors, type Lens } from './lenses.ts';
 import { WorldMap } from './Map.tsx';
+import { Menu, SPEEDS, type Screen } from './Menu.tsx';
+import { NewGame, randomSeed, SCENARIOS } from './NewGame.tsx';
+import { alarms } from './news.ts';
 import { PlayerPanel, type Tab } from './PlayerPanel.tsx';
+import { Search } from './Search.tsx';
+import { loadSettings, storeSettings, type Settings } from './settings.ts';
 import { HALF, Sheet } from './Sheet.tsx';
-import { ARCH, COLONIAL, eventText, fmtDate, NEWS } from './text.ts';
+import { COLONIAL, fmtDate, NEWS } from './text.ts';
+import type { WorldTab } from './WorldPanel.tsx';
 
-const SPEEDS: Speed[] = [1, 2, 4, 8];
-const randomSeed = () => Math.floor(Math.random() * 1e9);
-/** Os cenários e por onde se começa em cada um: os soberanos, e as colônias no caminho da independência. */
-const SCENARIOS: Record<Scenario, { title: string; about: string; year: number; starts: Archetype[] }> = {
-  1771: { title: '1771 — Campanha Completa', about: 'Era 0: economia orgânica e capitalismo mercantil. 34 a 38 entidades.', year: 1771, starts: ['maritimo', 'continental', 'agrario', 'cidade', 'colonia'] },
-  1950: { title: '1950 — Guerra Fria', about: 'Dois blocos com a bomba, Bretton Woods e os últimos impérios. 34 a 38 entidades, já com impostos, moeda e gasto social modernos.', year: 1950, starts: ['superCapital', 'superPlano', 'ocidental', 'satelite', 'asiatico', 'semiperiferia', 'oligarquia', 'recente', 'colonia'] },
-};
+/** Tamanho dos nomes no mapa, em px na tela. */
+const MAP_TEXT = { small: 10, medium: 12, large: 15 };
 /** Lentes que só fazem sentido a partir de certo ponto do mundo. */
 const lensOpen = (id: Lens, { global: g }: World) => (id !== 'petroleo' || g.front >= 3.5) && (id !== 'blocos' || g.conference >= 0);
 
@@ -36,9 +39,17 @@ export function App() {
   const [events, setEvents] = useState<GameEvent[]>([]);
   const [mine, setMine] = useState<PlayerData>({ queue: [], history: [], quarters: [], legacy: emptyLegacy() });
   const [tab, setTab] = useState<Tab>('pais');
+  const [worldTab, setWorldTab] = useState<WorldTab>('ties');
   const [news, setNews] = useState<GameEvent[]>([]); // aviso na tela
-  const [saves, setSaves] = useState<Partial<Record<SlotKey, SaveMeta>>>({});
+  const [note, setNote] = useState(''); // "Partida salva", no lugar dos avisos
+  const [saves, setSaves] = useState<SaveMeta[]>([]);
+  const [menu, setMenu] = useState<Screen | null>('main'); // null: o jogo, ou a escolha de um país num mundo novo
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [busy, setBusy] = useState(false); // à espera de um mundo
+  const [closed, setClosed] = useState(false);
+  const [settings, setSettings] = useState(loadSettings);
   const [selected, setSelected] = useState(-1);
+  const [visit, setVisit] = useState<{ id: number } | null>(null);
   const [lens, setLens] = useState<Lens>('politico');
   const [seedText, setSeedText] = useState('');
   const [error, setError] = useState('');
@@ -51,9 +62,12 @@ export function App() {
   const side = useRef<HTMLDivElement>(null);
   const seen = useRef(Infinity); // 1º tick ainda não avisado; Infinity = mundo recém-carregado, nada a avisar
 
+  const prefs = useRef(settings); // o ouvinte do worker é criado uma vez só
+  prefs.current = settings;
+
   const send = (m: ToWorker) => worker.current?.postMessage(m);
   const newGame = (seed: number, scenario: Scenario = data?.scenario ?? '1771') => {
-    setSeedText(String(seed));
+    setBusy(true);
     send({ type: 'newGame', seed, scenario });
   };
 
@@ -68,9 +82,13 @@ export function App() {
         setSeedText(String(m.seed));
         setPlayerId(m.playerId);
         setSelected(m.playerId);
+        setVisit(null);
         setError('');
         setNews([]);
+        setMenu(null);
+        setBusy(false);
         seen.current = Infinity;
+        w.postMessage({ type: 'speed', speed: prefs.current.speed } satisfies ToWorker);
       } else if (m.type === 'snapshot') {
         setClock(m.clock);
         setHandover(m.handover);
@@ -83,24 +101,42 @@ export function App() {
         setMine({ queue: m.queue, history: m.history, quarters: m.quarters, legacy: m.legacy });
         const fresh = m.events.filter((e) => e.t >= seen.current && (e.c === me.current || e.other === me.current || e.first || e.kind === 'wave' || e.kind === 'conference' || e.kind === 'bretton' || e.kind === 'bloc' || e.kind === 'nuke' || e.kind === 'strike' || e.kind === 'oil' || e.kind === 'plague') && NEWS.includes(e.kind));
         if (fresh.length) setNews(fresh);
+        if (prefs.current.pauseOnNews && m.clock.running && m.events.some((e) => e.t >= seen.current && alarms(e, me.current))) w.postMessage({ type: 'pause' } satisfies ToWorker);
         seen.current = m.clock.tickIndex;
         setData((d) => d && { ...d, world: { ...d.world, countries: m.countries, global: m.global, dip: m.dip, war: m.war, hegemony: m.hegemony, bloc: m.bloc, provinces: m.provinces ?? d.world.provinces } });
       }
-      else if (m.type === 'saves') setSaves(m.saves);
-      else setError(m.message);
+      else if (m.type === 'saves') {
+        setSaves(m.saves);
+        setError(''); // gravou ou leu: o aviso de falha não vale mais
+        if (m.saved) setNote(t.common.saved);
+      } else if (m.type === 'left') {
+        setClosed(true);
+        window.close(); // o navegador só deixa no app instalado; numa aba, fica o aviso
+      } else {
+        setError(m.message);
+        setBusy(false);
+      }
     };
     w.postMessage({ type: 'listSaves' } satisfies ToWorker);
-    const seed = randomSeed();
-    setSeedText(String(seed));
-    w.postMessage({ type: 'newGame', seed, scenario: '1771' } satisfies ToWorker);
-    return () => w.terminate();
+    // O celular pode matar o app em segundo plano sem avisar
+    const onHide = () => document.hidden && w.postMessage({ type: 'save', auto: true } satisfies ToWorker);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      w.terminate();
+    };
   }, []);
 
   useEffect(() => {
     if (!news.length) return;
-    const t = setTimeout(() => setNews([]), 6000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setNews([]), 6000);
+    return () => clearTimeout(timer);
   }, [news]);
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(''), 3000);
+    return () => clearTimeout(timer);
+  }, [note]);
 
   const inGame = playerId >= 0, year = clock?.year ?? SCENARIOS[data?.scenario ?? '1771'].year;
   const mineNow = inGame ? data?.world.countries[playerId] : undefined, player = mineNow?.alive ? mineNow : undefined; // anexado: só o card da escolha
@@ -109,7 +145,7 @@ export function App() {
 
   // Atalhos: espaço pausa/continua; 1–4 escolhem a velocidade
   useEffect(() => {
-    if (!inGame) return;
+    if (!inGame || menu) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, select')) return;
       if (e.code === 'Space') {
@@ -119,7 +155,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [inGame, clock?.running, waiting]);
+  }, [inGame, menu, clock?.running, waiting]);
 
   const legend = useMemo(
     () => (data ? paint(lens, data.world, politicalColors(data.world, data.geometry), data.seed, year).legend : []),
@@ -130,10 +166,21 @@ export function App() {
     setSelected(id);
     if (id >= 0) setSheet((h) => h || lastSheet.current);
   };
+  /** Seleciona e leva o mapa até o país. No celular, o painel desce se estiver cobrindo o mapa. */
+  const goTo = (id: number) => {
+    setSelected(id);
+    setVisit({ id });
+    setSheet((h) => (h > 0.6 ? HALF : h || lastSheet.current));
+  };
+  const openMenu = () => {
+    send({ type: 'pause' });
+    setClosed(false);
+    setMenu('main');
+  };
 
   return (
     <div className="app">
-      <header className="topbar">
+      <header className="topbar" inert={!!menu}>
         <strong className="brand">Politia</strong>
         {inGame && clock && (
           <>
@@ -148,18 +195,17 @@ export function App() {
                 </button>
               ))}
             </div>
-            <span className="spacer" />
-            <button onClick={() => send({ type: 'save' })}>Salvar</button>
-            <button disabled={!saves.slot1} onClick={() => send({ type: 'load', slot: 'slot1' })}>Carregar</button>
-            <button onClick={() => (send({ type: 'pause' }), newGame(randomSeed()))}>Novo jogo</button>
           </>
         )}
+        <span className="spacer" />
+        {inGame && <button onClick={() => send({ type: 'save' })}>{t.common.save}</button>}
+        <button onClick={openMenu}>{t.common.menu}</button>
       </header>
 
-      <main className="main" style={{ '--sheet': sheet } as CSSProperties}>
+      <main className="main" inert={!!menu} style={{ '--sheet': sheet } as CSSProperties}>
         {data ? (
           <div className="map-area">
-            <WorldMap seed={data.seed} year={year} geometry={data.geometry} world={data.world} lens={lens} selected={selected} focus={selected >= 0 ? selected : playerId} onSelect={select} />
+            <WorldMap seed={data.seed} year={year} geometry={data.geometry} world={data.world} lens={lens} selected={selected} focus={selected >= 0 ? selected : playerId} visit={visit} cover={window.innerWidth < 768 ? sheet : 0} fontPx={MAP_TEXT[settings.mapText] ?? MAP_TEXT.medium} onSelect={select} />
             <div className="lenses" role="group" aria-label="Lente do mapa">
               {LENSES.filter((l) => lensOpen(l.id, data.world)).map((l) => (
                 <button key={l.id} aria-pressed={lens === l.id} onClick={() => setLens(l.id)}>
@@ -167,9 +213,12 @@ export function App() {
                 </button>
               ))}
             </div>
+            <Search countries={data.world.countries} onPick={goTo} />
             <div className="notice" role="status">
+              {inGame && error && <p className="error" role="alert">{error}</p>}
+              {note && <p>{note}</p>}
               {news.map((e, i) => (
-                <p key={i}>{eventText(e, data.world.countries[e.c].name, data.world.countries[e.other ?? -1]?.name)}</p>
+                <p key={i}><EventText e={e} countries={data.world.countries} onSelect={goTo} /></p>
               ))}
             </div>
             {legend.length > 0 && (
@@ -184,86 +233,39 @@ export function App() {
             )}
           </div>
         ) : (
-          <p className="loading">Gerando o mundo…</p>
+          <p className="loading">{t.common.loading}</p>
         )}
 
         <Sheet height={sheet} onHeight={setSheet} body={side}>
-          {error && <p className="error" role="alert">{error}</p>}
+          {!inGame && error && <p className="error" role="alert">{error}</p>}
           {!inGame && data && (
-            <section className="card">
-              <h2>Novo jogo</h2>
-              <div role="group" aria-label="Cenário">
-                {(Object.keys(SCENARIOS) as Scenario[]).map((k) => (
-                  <button key={k} type="button" className="scenario" aria-pressed={data.scenario === k} onClick={() => data.scenario !== k && newGame(data.seed, k)}>
-                    <strong>{SCENARIOS[k].title}</strong>
-                    <span className="muted">{SCENARIOS[k].about}</span>
-                  </button>
-                ))}
-              </div>
-              <form
-                className="seed"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const n = Number(seedText);
-                  if (Number.isInteger(n) && n >= 0) newGame(n);
-                  else setError('A semente deve ser um número inteiro ≥ 0.');
-                }}
-              >
-                <label>
-                  Semente
-                  <input inputMode="numeric" value={seedText} onChange={(e) => setSeedText(e.target.value)} />
-                </label>
-                <button type="submit">Gerar</button>
-                <button type="button" onClick={() => newGame(randomSeed())}>Aleatória</button>
-              </form>
-              {(saves.slot1 || saves.auto) && (
-                <div className="continue">
-                  {(['slot1', 'auto'] as SlotKey[]).map((k) =>
-                    saves[k] ? (
-                      <button key={k} onClick={() => send({ type: 'load', slot: k })}>
-                        Continuar{k === 'auto' ? ' (automático)' : ''}: {saves[k]!.country}, {fmtDate(saves[k]!.year, saves[k]!.month)}
-                      </button>
-                    ) : null,
-                  )}
-                </div>
-              )}
-              <p className="muted">Escolha um país na lista ou tocando no mapa. Uma colônia começa sem governo próprio: o jogo dela é conquistar ou negociar a independência.</p>
-              {selected >= 0 && !playable(data.world.countries[selected]) && <p className="muted">{data.world.countries[selected].name} é uma fronteira sem Estado: não há quem governar.</p>}
-              {selected >= 0 && playable(data.world.countries[selected]) && (
-                <button
-                  className="primary wide"
-                  onClick={() => {
-                    send({ type: 'choose', playerId: selected });
-                    setPlayerId(selected);
-                  }}
-                >
-                  Começar com {data.world.countries[selected].name}
-                </button>
-              )}
-              <div className="country-list">
-                {SCENARIOS[data.scenario].starts.map((a) => (
-                  <div key={a}>
-                    <h3>{a === 'colonia' ? 'Colônia (modo independência)' : ARCH[a]}</h3>
-                    {data.world.countries
-                      .filter((c) => c.archetype === a)
-                      .map((c) => (
-                        <button key={c.id} aria-pressed={selected === c.id} onClick={() => setSelected(c.id)}>
-                          {c.name}
-                        </button>
-                      ))}
-                  </div>
-                ))}
-              </div>
-            </section>
+            <NewGame
+              world={data.world}
+              scenario={data.scenario}
+              seed={data.seed}
+              seedText={seedText}
+              onSeedText={setSeedText}
+              selected={selected}
+              onSelect={goTo}
+              onGenerate={newGame}
+              onError={setError}
+              onStart={(id) => {
+                send({ type: 'choose', playerId: id });
+                setPlayerId(id);
+                void navigator.storage?.persist?.(); // pede ao navegador para não descartar os saves quando faltar espaço
+              }}
+            />
           )}
           {data && player && clock && !foreign && (
             <PlayerPanel
               view={{ seed: data.seed, scenario: data.scenario, world: data.world, clock, c: player, data: mine }}
               events={events}
               tab={tab}
-              onTab={(t) => (setTab(t), side.current?.scrollTo(0, 0))}
+              onTab={(to) => (setTab(to), side.current?.scrollTo(0, 0))}
+              worldTab={worldTab}
+              onWorldTab={setWorldTab}
               onOrder={(body) => send({ type: 'command', body })}
-              onSelect={select}
+              onSelect={goTo}
             />
           )}
           {data && player && clock && foreign && player.pol && data.world.countries[selected].pol && (
@@ -293,6 +295,30 @@ export function App() {
           onChoose={(option) => send({ type: 'command', body: { kind: 'crisisChoice', option } })}
         />
       )}
+      {menu && (
+        <Menu
+          screen={menu}
+          onScreen={(to) => (setMenu(to), setClosed(false), setError(''))}
+          playing={player && clock ? { country: player.name, date: fmtDate(clock.year, clock.month) } : null}
+          saves={saves}
+          settings={settings}
+          onSettings={(change) => {
+            prefs.current = { ...prefs.current, ...change };
+            setSettings(prefs.current);
+            storeSettings(prefs.current);
+          }}
+          busy={busy}
+          closed={closed}
+          error={error}
+          onAsk={setAsk}
+          onResume={() => setMenu(null)}
+          onNew={() => newGame(randomSeed())}
+          onLoad={(id) => (setBusy(true), send({ type: 'load', id }))}
+          onDelete={(ids) => send({ type: 'delete', ids })}
+          onExit={() => send({ type: 'leave' })}
+        />
+      )}
+      {ask && <Confirm ask={ask} onClose={() => setAsk(null)} />}
       {handover && data && <HandoverCard world={data.world} handover={handover} onChoose={(countryId) => send({ type: 'command', body: { kind: 'chooseCountry', countryId } })} />}
     </div>
   );
