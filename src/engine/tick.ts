@@ -3,12 +3,14 @@ import { quarterIndustry, yearIndustry } from './economy/industry.ts';
 import { applyTfp, output, quarterEconomy, yearEconomy } from './economy/organic.ts';
 import { modernity } from './economy/eras.ts';
 import { quarterSfc } from './economy/sfc.ts';
+import { leaveWay, yearWay } from './economy/planned.ts';
 import { record } from './explain.ts';
 import { mulberry32, normal, type Rng } from './rng.ts';
 import { aiYear } from './systems/ai.ts';
 import { doBloc, monthNukes } from './systems/blocs.ts';
 import { capGini, yearClasses } from './systems/classes.ts';
 import { doColonial, monthColonies } from './systems/colonies.ts';
+import { yearComecon } from './systems/comecon.ts';
 import { checkCrises, resolveCrisis, yearCompany, type Abroad } from './systems/crises.ts';
 import { cinc, doDip, neighborWarDrag, tradeWars, yearDiplomacy } from './systems/diplomacy.ts';
 import { logEvent } from './events.ts';
@@ -161,6 +163,12 @@ export function step(s: GameState, cmds: Command[]) {
     yearModern(s, r);
     yearLegacy(s);
     yearIndustry(s.world);
+    yearComecon(s, flows!);
+    for (const c of living)
+      if (yearWay(c, s.year)) {
+        leaveWay(s, c); // o preço duplo cresceu para fora do plano: capitalismo de Estado
+        logEvent(s, { t: s.tickIndex, c: c.id, kind: 'way', ended: true, ok: true });
+      }
     for (const c of living) {
       yearFiscal(c, g.mach, modernity(g), s.year);
       yearClasses(c, g.yFrontier);

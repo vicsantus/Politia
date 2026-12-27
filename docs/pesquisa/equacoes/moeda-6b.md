@@ -83,7 +83,7 @@ $$R^* = 2\,(u - 8\%)^+ + 1{,}2\,(\pi - 8\%)^+ + 4\,(-\hat y - 1\%)^+ + 1{,}2\,(G
 A parte industrial do mundo em 1950 ia de 7% a 55% conforme a semente, e o PIB ia junto. Dois ajustes, só com $F \ge 3$:
 
 - **Capital à procura de mercado** (design; Hobson): o ritmo e o retorno das máquinas de quem se industrializa depois são multiplicados por $\text{clip}_{[0{,}4;\ 3]}\big((0{,}11 + 0{,}17\,(F-3))/Ind\big)$, com $Ind$ = parte da população em países da Era 2 em diante (`global.indus`).
-- **Trinta gloriosos:** da conferência até $F \approx 5{,}3$, a difusão básica ganha +0,4 no fator de mundo. De $F = 4{,}7$ em diante a decolagem tardia perde até 90% do impulso (Rodrik: desindustrialização precoce).
+- **Trinta gloriosos:** da conferência até $F \approx 5{,}3$, a difusão básica ganha +0,33 no fator de mundo (era 0,4 até a 8a). De $F = 4{,}7$ em diante a decolagem tardia perde até 90% do impulso (Rodrik: desindustrialização precoce).
 
 No lote mais difícil (4000 a 4049), 1950 foi de 68% das sementes aprovadas, com o motor da 6a, para 84%.
 

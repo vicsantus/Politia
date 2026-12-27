@@ -55,7 +55,7 @@ export type TermKey =
   | 'subsidy' | 'excise' | 'wage' | 'land' | 'revenue' | 'cadastre' | 'tithe' | 'clergy' | 'liberty'
   | 'centralization' | 'landCustom' | 'regional' | 'schools' | 'autonomy' | 'income' | 'unemployment'
   | 'censorship' | 'corruption' | 'civilWar' | 'ideology' | 'skills' | 'empire' | 'slavery'
-  | 'welfare' | 'modernTaxes' | 'labor' | 'inflation' | 'services';
+  | 'welfare' | 'modernTaxes' | 'labor' | 'inflation' | 'services' | 'way';
 
 /** Peso da ideologia no poder sobre a lealdade, por ponto de afinidade a mais ou a menos que a do conservadorismo de 1771 (design). */
 const K_IDEOLOGY = 0.025;
@@ -65,7 +65,20 @@ export const terms = (s: Ctx, c: Country, g: GroupId): [TermKey, number][] => [
   ['ideology', K_IDEOLOGY * (affinity(ruling(c), g) - affinity('conservatism', g))],
   ['skills', skillMods(c).loy[g] ?? 0],
   ...(c.era >= 3 || c.mon.trend > 0.05 ? modern(c, g) : []),
+  ...(c.econ.way ? ([['way', transition(c, g)]] as [TermKey, number][]) : []),
 ];
+/** Transição socialista (doc 8; design). Zero em quem já tinha plano no dia em que a conta começou. */
+function transition(c: Country, g: GroupId): number {
+  const w = c.econ.way!, queue = c.econ.plan ? w.short - w.short0 : 0;
+  switch (g) {
+    case 'BUR': return 0.2 * (w.nomen - 0.45) * +(w.phase >= 2) - (w.councils ? 0.08 : 0);
+    case 'SIN': return (w.councils ? 0.06 : 0) - 0.4 * queue + (w.phase >= 3 ? 0.08 : 0);
+    case 'IE': return (w.councils ? 0.06 : 0) - 0.3 * queue;
+    case 'GC': return w.phase === 1 ? -0.12 * w.heights : w.exit === 'dual' ? 0.1 * w.market : 0;
+    case 'EA': return -0.12 * clip(w.scissors - 1.5, 0, 2);
+    default: return 0;
+  }
+}
 /** Imposto, gasto social, trabalho e carestia modernos (doc 1; design). Só entram na conta quando existem. */
 function modern(c: Country, g: GroupId): [TermKey, number][] {
   const r = c.policy.rates, costly = -0.8 * Math.min(0.25, Math.max(0, c.mon.trend - 0.05));

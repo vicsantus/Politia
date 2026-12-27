@@ -1,6 +1,6 @@
 // Alavancas e decretos das Eras 0 a 2 (doc 9 A1, B1, B2, B3, A3; Anexo 1; doc 3). Números de design:
 // docs/pesquisa/equacoes/fiscal-a1.md e sociedade-3b.md.
-import type { AdaptId, Archetype, Archetype1771, DecreeId, GroupId, LeverId, ModernSpend, ModernTax, Rule, Tax } from '../types.ts';
+import type { AdaptId, Archetype, Archetype1771, DecreeId, GroupId, LeverId, ModernSpend, ModernTax, Rule, Tax, WayLever } from '../types.ts';
 import { ADAPT, ADAPTS } from './eras.ts';
 
 /** Impostos das Eras 3 e 4 (doc 1). */
@@ -13,8 +13,10 @@ export const SPENDS: LeverId[] = ['army', 'cadastre', 'canals', 'schools', ...MO
 export const RULES: Rule[] = ['policyRate', 'capControl', 'minWage', 'epl', 'unions'];
 /** Alavancas do Tesouro que mudam o orçamento. A censura fica na aba Política. */
 export const FISCAL_LEVERS: LeverId[] = [...TAXES, ...SPENDS];
+/** Alavancas da transição socialista, na aba Indústria. A cota do campo não passa pelo orçamento. */
+export const WAY_LEVERS: WayLever[] = ['farmQuota', 'planNet'];
 /** Todas as alavancas modernas em zero: como nascem os países de 1771 e os saves antigos. */
-export const noModern = () => Object.fromEntries([...MODERN_TAXES, ...MODERN_SPENDS, ...RULES].map((k) => [k, 0])) as Record<ModernTax | ModernSpend | Rule, number>;
+export const noModern = () => Object.fromEntries([...MODERN_TAXES, ...MODERN_SPENDS, ...RULES, ...WAY_LEVERS].map((k) => [k, 0])) as Record<ModernTax | ModernSpend | Rule | WayLever, number>;
 
 export const LEVER: Record<LeverId, { label: string; max: number; step: number }> = {
   land: { label: 'Imposto sobre a terra', max: 20, step: 1 },
@@ -45,6 +47,8 @@ export const LEVER: Record<LeverId, { label: string; max: number; step: number }
   unions: { label: 'Direitos dos sindicatos (%)', max: 100, step: 10 },
   censorship: { label: 'Censura da imprensa (%)', max: 100, step: 10 }, // anda 1 passo por trimestre (policy.ts)
   propaganda: { label: 'Propaganda externa (% do PIB)', max: 0.6, step: 0.2 },
+  farmQuota: { label: 'Cota do campo', max: 100, step: 10 },
+  planNet: { label: 'Rede do plano (% do PIB)', max: 3, step: 0.5 },
 };
 
 const fromAdapts = <T,>(f: (id: AdaptId) => T) => Object.fromEntries(ADAPTS.map((id) => [id, f(id)])) as Record<AdaptId, T>;
@@ -78,6 +82,17 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
   purgeCircle: { label: 'Purgar o círculo do poder', delay: 0 },
   centralPlanning: { label: 'Planificação central', delay: 12 },
   marketReform: { label: 'Transição de mercado', delay: 12 },
+  nationalize: { label: 'Estatizar bancos, energia e grandes fábricas', delay: 12 },
+  labourVouchers: { label: 'Trocar o dinheiro por vales-trabalho', delay: 12 },
+  abolishMoney: { label: 'Abolir os vales: a cada um conforme a necessidade', delay: 12 },
+  selfManagement: { label: 'Autogestão: as fábricas aos operários', delay: 12 },
+  dualTrack: { label: 'Preço duplo: cota do plano, sobra ao mercado', delay: 12 },
+  recentralize: { label: 'Voltar ao plano com moeda', delay: 12 },
+  councils: { label: 'Conselhos e auditoria pública do plano', delay: 6 },
+  endCouncils: { label: 'Dissolver os conselhos', delay: 6 },
+  joinComecon: { label: 'Entrar no COMECON', delay: 6 },
+  leaveComecon: { label: 'Sair do COMECON', delay: 0 },
+  askComecon: { label: 'Pedir empréstimo ao COMECON', delay: 0 },
   closePorts: { label: 'Fechar os portos', delay: 6 },
   openPorts: { label: 'Abrir os portos', delay: 6 },
   conscription: { label: 'Decretar a conscrição', delay: 0 },
@@ -109,7 +124,11 @@ export const DECREE: Record<DecreeId, { label: string; delay: number }> = {
 /** Decretos que mudam o próprio regime. */
 export const REGIME_DECREES: DecreeId[] = ['grantConstitution', 'expandSuffrage', 'formalizeSuccession', 'groomSuccessor', 'purgeCircle'];
 /** Decretos que, no fim do prazo, só valem se os pré-requisitos ainda existirem. */
-export const LAPSING: DecreeId[] = [...REGIME_DECREES, ...ADAPTS, 'centralPlanning', 'marketReform', 'closePorts', 'abolitionCompensated', 'abolitionGradual', 'askFund', 'restructure'];
+export const LAPSING: DecreeId[] = [...REGIME_DECREES, ...ADAPTS, 'centralPlanning', 'marketReform', 'nationalize', 'labourVouchers', 'abolishMoney', 'selfManagement', 'dualTrack', 'recentralize', 'councils', 'endCouncils', 'joinComecon', 'askComecon', 'closePorts', 'abolitionCompensated', 'abolitionGradual', 'askFund', 'restructure'];
+/** A transição socialista, na aba Indústria. */
+export const WAY_DECREES: DecreeId[] = ['nationalize', 'centralPlanning', 'labourVouchers', 'abolishMoney', 'councils', 'endCouncils', 'dualTrack', 'selfManagement', 'recentralize', 'marketReform'];
+/** COMECON, no painel de blocos. */
+export const COMECON_DECREES: DecreeId[] = ['joinComecon', 'askComecon', 'leaveComecon'];
 /** Regras do voto e o calendário, na aba Política. */
 export const ELECTION_DECREES: DecreeId[] = ['snapElection', 'voteDistrict', 'voteTwoRound', 'voteProportional'];
 /** O que se faz com a renda do petróleo, na aba Tesouro. */
@@ -130,7 +149,7 @@ export const POLITICAL_DECREES: DecreeId[] = [...REGIME_DECREES, 'civilService',
 export const DECREE_DEBT: Partial<Record<DecreeId, number>> = { abolishTaxFarming: 2, bigBangReform: 2, ...Object.fromEntries(ADAPTS.flatMap((id) => (ADAPT[id].debt ? [[id, ADAPT[id].debt]] : []))) };
 
 /** Decretos opostos: ordenar um tira o outro da fila e do prazo. */
-export const RIVAL: Partial<Record<DecreeId, DecreeId>> = { promoteEnclosures: 'banEnclosures', banEnclosures: 'promoteEnclosures', adoptGold: 'leaveGold', leaveGold: 'adoptGold', autonomy: 'revokeAutonomy', revokeAutonomy: 'autonomy', closePorts: 'openPorts', openPorts: 'closePorts', conscription: 'endConscription', endConscription: 'conscription', bankIndependence: 'endIndependence', endIndependence: 'bankIndependence', nuclearProgram: 'dismantle', dismantle: 'nuclearProgram', joinFund: 'leaveFund', leaveFund: 'joinFund', oilFund: 'spendFund', spendFund: 'oilFund', issueFiat: 'adoptGold', joinBretton: 'floatCurrency', floatCurrency: 'joinBretton', ...Object.fromEntries(ADAPTS.flatMap((id) => (ADAPT[id].rival ? [[id, ADAPT[id].rival]] : []))) };
+export const RIVAL: Partial<Record<DecreeId, DecreeId>> = { promoteEnclosures: 'banEnclosures', banEnclosures: 'promoteEnclosures', adoptGold: 'leaveGold', leaveGold: 'adoptGold', autonomy: 'revokeAutonomy', revokeAutonomy: 'autonomy', closePorts: 'openPorts', openPorts: 'closePorts', conscription: 'endConscription', endConscription: 'conscription', bankIndependence: 'endIndependence', endIndependence: 'bankIndependence', nuclearProgram: 'dismantle', dismantle: 'nuclearProgram', joinFund: 'leaveFund', leaveFund: 'joinFund', oilFund: 'spendFund', spendFund: 'oilFund', councils: 'endCouncils', endCouncils: 'councils', joinComecon: 'leaveComecon', leaveComecon: 'joinComecon', selfManagement: 'dualTrack', dualTrack: 'selfManagement', issueFiat: 'adoptGold', joinBretton: 'floatCurrency', floatCurrency: 'joinBretton', ...Object.fromEntries(ADAPTS.flatMap((id) => (ADAPT[id].rival ? [[id, ADAPT[id].rival]] : []))) };
 
 /** Choque imediato na lealdade dos grupos quando o decreto vale (B3: "−35 pontos" = −0,35; o resto é design). */
 export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, number>>>> = {
@@ -158,7 +177,19 @@ export const DECREE_SHOCK: Partial<Record<DecreeId, Partial<Record<GroupId, numb
   formalizeSuccession: { EA: -0.15, GER: -0.1, BUR: 0.1 },
   groomSuccessor: { EA: -0.12, GC: -0.08, BUR: 0.08, FA: 0.05 },
   purgeCircle: { BUR: -0.15, EA: -0.1, IE: -0.15, FA: 0.1 }, // com o exército desleal, FA −0,10 (policy.ts)
-  centralPlanning: { GC: -0.35, EA: -0.25, BUR: 0.15, SIN: 0.1 },
+  // A ruptura leva o choque da propriedade; o plano, que vem depois, o da gestão
+  nationalize: { GC: -0.35, EA: -0.3, IR: -0.05, SIN: 0.15, IE: 0.05 },
+  centralPlanning: { GC: -0.15, EA: -0.15, BUR: 0.15, SIN: 0.05 },
+  labourVouchers: { GC: -0.1, BUR: -0.15, SIN: 0.12, IE: 0.08 },
+  abolishMoney: { BUR: -0.1, SIN: 0.1, IE: 0.1 },
+  selfManagement: { SIN: 0.15, BUR: -0.2, IE: 0.05 },
+  dualTrack: { GC: 0.1, EA: 0.1, BUR: -0.05, SIN: -0.08 },
+  recentralize: { BUR: 0.12, GC: -0.15, SIN: -0.05, EA: -0.08 },
+  councils: { BUR: -0.15, SIN: 0.1, IE: 0.1 },
+  endCouncils: { BUR: 0.12, SIN: -0.12, IE: -0.12 },
+  joinComecon: { BUR: 0.05, GC: -0.05 },
+  leaveComecon: { BUR: -0.05, IE: 0.05 },
+  askComecon: { IE: -0.05, FA: 0.03 },
   marketReform: { GC: 0.15, BUR: -0.2, SIN: -0.15 },
   closePorts: { EA: 0.1, IR: 0.1, GC: -0.15 },
   openPorts: { GC: 0.12, EA: -0.08, IR: -0.08 },

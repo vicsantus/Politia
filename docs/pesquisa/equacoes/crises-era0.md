@@ -125,7 +125,7 @@ Gatilho (mensal): minorias com 10% ou mais da população e lealdade do GER < 0,
 
 ### Crise bancária — doc 1 (Basileia III) e A2 (Fase 3c)
 
-Gatilho (mensal): $B_{\text{fin}} \ge 0{,}25$ e crédito 10 p.p. do PIB acima da tendência, ou 2 p.p. com o produto 2,2% abaixo do normal (o 2,2% é design; era 1,7% até a 5b e 2,0% até a 5c). 10 e 2 p.p. são os limiares do doc. Cooldown de 36 meses.
+Gatilho (mensal): $B_{\text{fin}} \ge 0{,}25$ e crédito 10 p.p. do PIB acima da tendência, ou 2 p.p. com o produto 2,6% abaixo do normal (o 2,6% é design; era 1,7% até a 5b e 2,0% até a 5c). 10 e 2 p.p. são os limiares do doc. Cooldown de 36 meses.
 
 | Opção | Efeito | Trava |
 |---|---|---|
@@ -402,6 +402,6 @@ Equações: `colonias-b4.md` e `hegemonia-doc6.md`. As opções são design.
 | Fadiga imperial (`imperialFatigue`, 60 meses) | hegêmona | retração gerida; acomodar o rival, sobre-extensão −0,25 e FA −0,06; insistir, exército +0,5 p.p., Ψ +0,08 e FA +0,08 |
 | O mundo se junta (`coalitionWarning`, 60 meses) | império em conquista | recuar, FA −0,08; enfrentar a liga, FA +0,05 |
 
-A quebra bancária por queda do produto passou de 2,0% para 2,2%. Com impérios que se formam e se desfazem, 3 dos 6 lotes passavam de 2,5 crises por país da Era 2 em 50 anos. Desligar uma peça de cada vez (tributo, comércio com ex-colônias, bloqueio dos rebeldes, orçamento da IA) não mudou o número.
+A quebra bancária por queda do produto passou de 2,0% para 2,2%. Com impérios que se formam e se desfazem, 3 dos 6 lotes passavam de 2,5 crises por país da Era 2 em 50 anos. Desligar uma peça de cada vez (tributo, comércio com ex-colônias, bloqueio dos rebeldes, orçamento da IA) não mudou o número. Na 8a foi a 2,6%: as habilidades que a IA passou a comprar barateiam o juro, e com o limiar antigo as quebras subiam de 2,5 para 3,1.
 
 As duas crises da revolta escrava existem à parte porque a metrópole e a colônia têm escolhas diferentes.

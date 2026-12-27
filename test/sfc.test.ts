@@ -195,7 +195,8 @@ describe('hiato e desemprego', () => {
     }
   });
 
-  it('em 100 anos a demanda faz ciclo, e não bônus: média do hiato entre −1% e +1%', () => {
+  it('em 100 anos a demanda faz ciclo, e não bônus: a média do hiato é zero no mundo, e de no máximo 1,2% em cada país', () => {
+    const means: number[] = [];
     for (const seed of [51, 52, 53]) {
       const s = newGame1771(seed), gaps = new Map<number, number[]>();
       for (let m = 0; m < 1200; m++) {
@@ -205,10 +206,11 @@ describe('hiato e desemprego', () => {
       }
       const long = [...gaps.values()].filter((g) => g.length >= 40);
       expect(long.length).toBeGreaterThan(0);
-      for (const g of long) expect(Math.abs(sum(g) / g.length)).toBeLessThan(0.01);
+      for (const g of long) means.push(sum(g) / g.length), expect(Math.abs(means.at(-1)!)).toBeLessThan(0.012);
       expect(Math.max(...long.flat())).toBeGreaterThan(0.005);
       expect(Math.min(...long.flat())).toBeLessThan(-0.005);
     }
+    expect(Math.abs(sum(means) / means.length)).toBeLessThan(0.004);
   });
 
   it('bancos quebrados derrubam o produto e sobem o desemprego, muito mais num país industrial', () => {

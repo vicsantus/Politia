@@ -2,6 +2,8 @@ import type { CommandBody } from '../engine/commands.ts';
 import { gdp } from '../engine/economy/organic.ts';
 import { blocOf, canBloc, cold, leaning } from '../engine/systems/blocs.ts';
 import type { PlayerView } from './Indicator.tsx';
+import { members } from '../engine/systems/comecon.ts';
+import { t } from './lang/index.ts';
 import { Decrees } from './Orders.tsx';
 import { Action } from './Diplomacy.tsx';
 import { fmt, n2, tickDate } from './text.ts';
@@ -82,6 +84,13 @@ export function BlocPanel({ view, onOrder, onSelect }: Props) {
           <h3>FMI</h3>
           {c.mon.program >= 0 && <p className="due">Empréstimo com metas até {tickDate(c.mon.program)}. Enquanto dura, não há outro.</p>}
           <Decrees ids={c.mon.fund ? ['askFund', 'leaveFund'] : ['joinFund']} view={view} onOrder={onOrder} />
+          {(c.econ.plan || world.comecon.lead >= 0) && (
+            <>
+              <h3>{t.comecon.title}</h3>
+              <p className="muted">{t.comecon.about} {world.comecon.lead >= 0 && t.comecon.lead(world.comecon.lead === c.id ? t.comecon.you : name(world.comecon.lead), members(world).length)}</p>
+              {c.econ.plan && <Decrees ids={c.econ.way?.comecon ? (world.comecon.lead === c.id ? ['leaveComecon'] : ['askComecon', 'leaveComecon']) : ['joinComecon']} view={view} onOrder={onOrder} />}
+            </>
+          )}
         </>
       )}
     </section>

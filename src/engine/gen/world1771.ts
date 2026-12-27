@@ -4,6 +4,7 @@ import { noModern } from '../content/levers.ts';
 import { initIndustry } from '../economy/industry.ts';
 import { emptyMoney } from '../economy/money.ts';
 import { emptyBloc } from '../systems/blocs.ts';
+import { emptyComecon } from '../systems/comecon.ts';
 import { emptyLegacy } from '../systems/modern.ts';
 import { placeOil } from '../economy/oil.ts';
 import { initEconomy, wageBase } from '../economy/organic.ts';
@@ -215,6 +216,7 @@ export function generateWorld1771(seed: number): World {
       mil: emptyMil(),
       col: null, // initColonies, no fim
       freeing: false,
+      lessons: null,
       // preenchidos nos passos 6–9, abaixo
       soc: null!,
       sfc: null!,
@@ -261,6 +263,7 @@ export function generateWorld1771(seed: number): World {
     war: emptyWar(),
     hegemony: emptyHegemony(),
     bloc: emptyBloc(),
+    comecon: emptyComecon(),
   };
 
   // Passos 7–9: economia pré-industrial (B1), finanças públicas (A1, A2) e classes sob a IPF (A3)

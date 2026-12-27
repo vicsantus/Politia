@@ -1,13 +1,14 @@
 import type { CommandBody } from '../engine/commands.ts';
 import { ADAPT, ADAPTS } from '../engine/content/eras.ts';
 import { capability, ERA3 } from '../engine/economy/eras.ts';
-import { bestToday, coalAccess, ERA1_THETA, ERA2, obstacles, takeoff, type Factor } from '../engine/economy/industry.ts';
-import { agronomy } from '../engine/economy/organic.ts';
+import { bestToday, ERA1_THETA, ERA2, obstacles, takeoff, type Factor } from '../engine/economy/industry.ts';
+import { coalAccess, agronomy } from '../engine/economy/organic.ts';
 import { seen } from '../engine/observed.ts';
 import type { Era } from '../engine/types.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
 import { t as T } from './lang/index.ts';
 import { Decrees } from './Orders.tsx';
+import { Transition } from './Transition.tsx';
 import { planKY } from '../engine/economy/plan.ts';
 import { model, modelGain } from '../engine/systems/modern.ts';
 import { ERA, FACTOR, fmt, MODEL, n2, signed } from './text.ts';
@@ -123,6 +124,8 @@ export function Industry({ view, onOrder }: { view: PlayerView; onOrder: (body: 
           <p className="muted">O plano cresce trazendo gente do campo. Quando ela acaba, cada máquina nova rende menos. Com o capital por produto 2,2 vezes o de entrada e 4 anos sem ganho, vem a crise de estagnação.</p>
         </>
       )}
+
+      <Transition view={view} onOrder={onOrder} />
 
       {c.pol && laws.length > 0 && (
         <>

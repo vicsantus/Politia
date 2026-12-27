@@ -23,8 +23,22 @@ export function keepPeace<T extends { world: any }>(s: T): T {
   return s;
 }
 
-/** Tira de um save os campos da v18 (petróleo, eleições, sociedade moderna e legado). */
+/** Tira de um save os campos da v19 (transição socialista, COMECON e lições). */
+export function stripWays(s: any) {
+  delete s.world.comecon;
+  delete s.legacy?.comSince;
+  for (const c of s.world.countries) {
+    delete c.econ?.way;
+    delete c.lessons;
+    if (c.fiscal) delete c.fiscal.spending.planNet;
+    for (const r of [c.policy?.rates, c.policy?.target]) if (r) for (const k of ['farmQuota', 'planNet']) delete r[k];
+  }
+  return s;
+}
+
+/** Tira de um save os campos da v18 (petróleo, eleições, sociedade moderna e legado), e os da v19. */
 export function stripModern(s: any) {
+  stripWays(s);
   delete s.legacy;
   delete s.world.global?.oil;
   for (const p of s.world.provinces ?? []) delete p.oil;

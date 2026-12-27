@@ -1,5 +1,6 @@
 // Classes híbridas e Markov anual (doc 9 A3). Equações e design: docs/pesquisa/equacoes/classes-a3.md.
 import { wageBase } from '../economy/organic.ts';
+import { wayGini } from '../economy/planned.ts';
 import type { Country } from '../types.ts';
 import { skillMods } from './skills.ts';
 import { S_C } from './state.ts';
@@ -68,7 +69,7 @@ export const incomeBase = ({ econ: e, pop }: Country) => (e.yAgr / e.harvest + e
  * Dá a curva de Kuznets na industrialização. A planificação comprime os salários (doc 9 C3).
  */
 const giniPull = (c: Country) =>
-  -0.08 * Math.log(wageBase(c) / incomeBase(c)) + 0.08 * c.sfc.u + 0.04 * c.econ.theta + 0.04 * c.econ.enclosure - 0.004 * Math.min(CEDULAR, c.policy.rates.income) + redistribution(c) + 0.05 * c.privest - (c.econ.plan ? 0.1 : 0) + skillMods(c).gini;
+  -0.08 * Math.log(wageBase(c) / incomeBase(c)) + 0.08 * c.sfc.u + 0.04 * c.econ.theta + 0.04 * c.econ.enclosure - 0.004 * Math.min(CEDULAR, c.policy.rates.income) + redistribution(c) + 0.05 * c.privest - wayGini(c) + skillMods(c).gini;
 
 /** O Estado social achata a renda (doc 1; design): IR progressivo, fortunas e terra, transferências, saúde, sindicato e mínimo; o IVA pesa em quem gasta tudo. */
 const redistribution = ({ policy: { rates: r } }: Country) =>

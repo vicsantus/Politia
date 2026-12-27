@@ -13,6 +13,11 @@ import { alarms } from '../src/ui/news.ts';
 import { byGame } from '../src/ui/Saves.tsx';
 import { findCountries } from '../src/ui/Search.tsx';
 import { Stress, stressRows } from '../src/ui/Stress.tsx';
+import { asSeen, Transition } from '../src/ui/Transition.tsx';
+import { newGame1950 } from '../src/engine/gen/world1950.ts';
+import { CRISES } from '../src/engine/content/crises.ts';
+import { CRISIS } from '../src/ui/text.ts';
+import { readiness } from '../src/engine/systems/ways.ts';
 import type { PlayerView } from '../src/ui/Indicator.tsx';
 import type { SaveMeta } from '../src/worker/protocol.ts';
 
@@ -124,5 +129,38 @@ describe('painel do país', () => {
     v.data.legacy.demSince = 1868;
     v.clock.year = 1900;
     expect(progress('democracy', v).text).toBe('Democracia desde 1868: 32 de 80 anos.');
+  });
+});
+
+describe('transição socialista', () => {
+  const at = (kind: string) => {
+    const s = newGame1950(5), c = s.world.countries.find((o) => o.archetype === kind)!;
+    const view = { seed: s.seed, scenario: '1950', world: s.world, clock: { tickIndex: s.tickIndex, year: s.year, month: s.month }, c, data: { queue: [], history: [], quarters: [], legacy: s.legacy } } as unknown as PlayerView;
+    return { s, c, view, html: () => renderToStaticMarkup(createElement(Transition, { view, onOrder: () => {} })) };
+  };
+
+  it('avisa o preço do salto com o mesmo número que o motor cobra', () => {
+    const { s, view, html } = at('superPlano'), { cut, missing } = readiness(s, asSeen(view), 'labourVouchers')!;
+    expect(cut).toBeGreaterThan(0);
+    expect(html()).toContain(`faltam ${missing.length} condições`);
+    expect(html()).toContain(`A indústria perde ${Math.round(100 * cut)}%`);
+  });
+
+  it('quem está no mercado vê só a ruptura, e antes da Era 3 nem isso', () => {
+    const { c, html } = at('ocidental');
+    expect(html()).toContain('Estatizar bancos');
+    expect(html()).not.toContain('vales-trabalho');
+    c.era = 2;
+    expect(html()).toBe('');
+  });
+
+  it('a tela mede com as estimativas do censo, e não com o valor real', () => {
+    const { c, view } = at('superPlano'), x = asSeen(view);
+    expect(x.demo.literacy).not.toBe(c.demo.literacy);
+    expect(x.demo.e0).not.toBe(c.demo.e0);
+  });
+
+  it('toda crise tem um texto por opção', () => {
+    for (const [id, { options }] of Object.entries(CRISES)) expect(CRISIS[id as keyof typeof CRISIS].options.length, id).toBe(options.length);
   });
 });

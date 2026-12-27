@@ -30,9 +30,10 @@ npm run docs       # Markdown dos docs de pesquisa (precisa de docs/game-politic
 12. Em **Mundo → Ordem**, ajuste o tributo das colônias, dê Domínio ou independência, decida como abolir a escravidão e veja quem lidera o mundo. Toque numa fronteira sem Estado para colonizá-la, ou num reino sem indústria para exigir o protetorado.
 13. Você também pode começar como **colônia**. No lugar da Política há a aba **Independência**: organize boicotes, peça o Domínio ou declare a independência, que quase sempre se decide na guerra. Livre, o mesmo país ganha o painel completo.
 14. Da Era 3 em diante o jogo muda de escala. O **Tesouro** ganha impostos, gasto social, juro básico e leis do trabalho; em **Mundo → Ordem** surgem blocos, ajuda externa e FMI; em **Mundo → Guerras**, o programa nuclear; na **Indústria**, o modelo econômico que as suas leis formam; na **Política**, a data e a regra das eleições. Nada fecha caminho: toda escolha pode ser desfeita, a um preço. Os marcos do seu país ficam em **País → Legado**: os conquistados, os que ainda dá para conquistar, com o progresso, e os que outro país já levou.
-15. Se os juros passarem de 25% da receita, você não precisa esperar a crise: renegocie com os credores em **Tesouro → Moeda** ou peça ao FMI em **Mundo → Ordem**. As duas saídas custam menos que o calote.
-16. Uma crise pausa o jogo até você escolher uma opção.
-17. No celular, arraste a linha no topo do painel: para cima ele cobre o mapa, para baixo sobra só a linha. Um toque nela abre ou fecha.
+15. Em **Indústria → Transição socialista** há um caminho em quatro fases, da estatização a uma economia sem dinheiro. A tela mostra o que falta para o próximo passo. Dá para promulgar antes da hora, e ela avisa quanto da indústria você perde. Há duas saídas no meio, autogestão e preço duplo, e a volta ao mercado está sempre aberta. O COMECON fica em **Mundo → Ordem**.
+16. Se os juros passarem de 25% da receita, você não precisa esperar a crise: renegocie com os credores em **Tesouro → Moeda** ou peça ao FMI em **Mundo → Ordem**. As duas saídas custam menos que o calote.
+17. Uma crise pausa o jogo até você escolher uma opção.
+18. No celular, arraste a linha no topo do painel: para cima ele cobre o mapa, para baixo sobra só a linha. Um toque nela abre ou fecha.
 
 ## Código
 

@@ -1,4 +1,4 @@
-import { coalAccess } from '../engine/economy/industry.ts';
+import { coalAccess } from '../engine/economy/organic.ts';
 import { censored, seen, seenPol, type SeenKey } from '../engine/observed.ts';
 import { enemies } from '../engine/systems/geo.ts';
 import { groupsOf } from '../engine/systems/groups.ts';

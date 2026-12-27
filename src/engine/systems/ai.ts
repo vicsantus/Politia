@@ -4,12 +4,16 @@ import { ADAPT, ADAPTS, adaptsOf } from '../content/eras.ts';
 import { FISCAL_START, LEVER } from '../content/levers.ts';
 import { signals } from '../economy/adapter.ts';
 import { capability, inForce, tide } from '../economy/eras.ts';
-import { coalAccess, takeoff } from '../economy/industry.ts';
+import { takeoff } from '../economy/industry.ts';
+import { coalAccess } from '../economy/organic.ts';
 import { taylor } from '../economy/money.ts';
 import type { Rng } from '../rng.ts';
 import { available, coloniesOf, isDemocracy, rateCap, SABOTAGE, slavesOf } from '../unlock.ts';
 import type { Country, CrisisId, GameState, GroupId, IdeologyId, LeverId, Tax, War, World } from '../types.ts';
 import { canBorrow, shield } from './blocs.ts';
+import { learnSkill, wayGoals, wayYear } from './aiWay.ts';
+import { rethink, scold, yearLessons } from './lessons.ts';
+import { KIN } from './ways.ts';
 import { canColonize, canProtect, demandProtectorate, grantDominion, pSubmit, TRIBUTE_STEP } from './colonies.ts';
 import { crisisOf, openCrisis, optionLoy, optionOk } from './crises.ts';
 import { accepts, addHostility, canDip, cinc, commonThreat, doDip, hostilityOf, ideoDistance, isRival, pactCount, pactOf, rivalCount, RUPTURE, sanctionOf, tariffSurge, threat } from './diplomacy.ts';
@@ -135,7 +139,8 @@ export function modernBudget(s: GameState, c: Country, svc: number, race: number
     const d = Math.min(most, Math.max(-most, goal - rates[k]));
     if (Math.abs(d) >= LEVER[k].step / 2 && !(tight && d > 0)) setLever(s, c, k, rates[k] + d);
   };
-  for (const [k, v] of Object.entries(goals) as [LeverId, number][]) toward(k, v, k === 'jobless' || k === 'epl' || k === 'unions' ? 10 : k === 'minWage' ? 5 : PHASE_IN);
+  if (!birth) Object.assign(goals, wayGoals(s, c));
+  for (const [k, v] of Object.entries(goals) as [LeverId, number][]) toward(k, v, k === 'jobless' || k === 'epl' || k === 'unions' || k === 'farmQuota' ? 10 : k === 'minWage' ? 5 : PHASE_IN);
   // Os líderes dos blocos correm um contra o outro; quem tem guarda-chuva gasta pouco (C1)
   toward('army', Math.min(LEVER.army.max, c.policy.target.army + race + (s.world.bloc.lead.includes(c.id) ? 1 + 4 * s.world.bloc.tension : 0)), 0.5);
   // Sem imposto de renda nem sobre valor agregado, a alfândega segue sendo o que há
@@ -195,10 +200,11 @@ const P_REFORM = 0.012;
 /** Chance anual de aderir a Bretton Woods e ao FMI quando pode, e de pedir o empréstimo numa crise: em geral, e com populistas ou leninistas no poder (design). */
 const P_BRETTON = 0.35, P_JOIN = 0.25, P_FUND = [0.65, 0.2];
 /** Opções do FMI e da renegociação nas crises, e a chance de renegociar em vez de dar o calote: em geral, e com populistas ou leninistas no poder (design). */
-const FUND_OPTION = { suddenStop: 3, crownFiscal: 4 }, SETTLE = 5, P_SETTLE = [0.55, 0.15];
+const COMECON_OPTION = { suddenStop: 4, crownFiscal: 6 }, FUND_OPTION = { suddenStop: 3, crownFiscal: 4 }, SETTLE = 5, P_SETTLE = [0.55, 0.15];
 
 /** Regras 1–6 e 8–18, em janeiro, depois da economia. As 19 a 21 estão em empireYear. */
 export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), power = cinc(s.world)) {
+  yearLessons(c, s.year); // 29. Primeiro julga o que fez há 5 anos
   const rates = c.policy.rates, T = c.policy.target, g = c.pol!.groups;
   const m = signals(c);
   // O orçamento de paz: cobrir a guerra com imposto comum dava recessão e quebra de bancos (state.ts)
@@ -295,7 +301,8 @@ export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), pow
   // 13. Ideologia: privilégio, guildas, planificação, imprensa e proscrição
   if (modern && available(s, c, 'taxPrivileged').ok && (g.EA.loy >= 0.45 || svc > 0.35) && r.next() < 0.15) decree(s, c, 'taxPrivileged', svc > 0.35);
   if ((now === 'liberalism' || now === 'neoliberalism') && c.gguild > 0.3 && g.SIN.loy >= 0.4 && r.next() < 0.1) decree(s, c, 'abolishGuilds');
-  decree(s, c, now === 'leninism' ? 'centralPlanning' : 'marketReform');
+  wayYear(s, c, r); // 27. A transição socialista, passo a passo
+  if (c.era >= 1) learnSkill(s, c); // 28. Um nó da árvore da família no poder. Nas monarquias de 1771 ele acalmava a rua, e a revolução caía de 51% para 38% dos mundos
   const open = OPEN.includes(now), { share: strength, banned } = p.ideo;
   if (open) for (const m of banned) if (!CLOSED.includes(m)) banIdeology(s, c, m);
   if (!isDemocracy(c) && a.pol < 0.3 && rates.censorship >= 50 && !open) {
@@ -460,6 +467,18 @@ function answerRevolt(s: GameState, c: Country, r: Rng, slaves: boolean): number
  * o placar (regra 18).
  */
 export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng, trigger: Record<string, number> = {}): number {
+  const k = respond(s, c, id, r, trigger);
+  if (!c.pol || c.id === s.playerId || c.era < LEARNS || !REPEATS.has(id)) return k;
+  if (id === 'warCommunism') scold(c, 'leap', -1); // ninguém precisa de 5 anos para julgar um salto
+  const tight = id === 'crownFiscal' && signals(c).fiscalStress > 55; // no aperto, antecipar receita só piora
+  const open = CRISES[id].options.flatMap((o, j) => (optionOk(s, c, id, j) && !(tight && (o.relief ?? 0) < 0) ? [j] : []));
+  return rethink(c, id, k, open, s.tickIndex);
+}
+/** Era em que um Estado passa a guardar memória das crises. Com as lições desde 1771, somadas às habilidades, as quebras de banco do século XIX subiam 25%. */
+const LEARNS = 3;
+/** Crises econômicas e sociais que voltam: nelas o país aprende com a resposta que deu (regra 29). As do regime e da guerra seguem o caráter de quem governa. */
+const REPEATS = new Set<CrisisId>(['fiscalRevolt', 'subsistence', 'crownFiscal', 'riot', 'gresham', 'luddite', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'planStagnation', 'tradeWar', 'refugeeWave', 'bondVigilantes', 'hyperinflation', 'stagflation', 'balanceSheet', 'middleIncome', 'informalSpiral', 'energyShock', 'chokepoint', 'generalStrike', 'housingCrisis', 'ecoCatastrophe', 'demographicWinter', 'pensionLock', 'warCommunism', 'scissors', 'planRetreat']);
+function respond(s: GameState, c: Country, id: CrisisId, r: Rng, trigger: Record<string, number>): number {
   // Regras 19 a 21. Vêm antes de `pol`: a colônia que o jogador deixou não tem
   if (id === 'peaceOffer' || id === 'slaveUprising') return 0;
   if (id === 'colonialRevolt' || id === 'slaveRevolt') return answerRevolt(s, c, r, id === 'slaveRevolt');
@@ -467,6 +486,7 @@ export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng, trigger
   if (id === 'bondVigilantes') return isDemocracy(c) || c.debtPct > 110 ? 0 : optionOk(s, c, id, 1) && c.phiCred >= 0.5 ? 1 : 2;
   if (id === 'imperialFatigue') return s.world.hegemony.overstretch >= 0.7 || signals(c).fiscalStress > 30 ? 0 : OPEN.includes(ruling(c)) ? 1 : HAWKS.includes(ruling(c)) ? 2 : 0;
   if (id === 'coalitionWarning') return r.next() < (HAWKS.includes(ruling(c)) ? 0.6 : 0.3) ? 1 : 0;
+  if ((id === 'suddenStop' || id === 'crownFiscal') && c.econ.way?.comecon && optionOk(s, c, id, COMECON_OPTION[id]) && r.next() < 0.6) return COMECON_OPTION[id];
   if ((id === 'suddenStop' || id === 'crownFiscal') && canBorrow(c) && r.next() < P_FUND[+(ruling(c) === 'populism' || ruling(c) === 'leninism')]) return FUND_OPTION[id];
   if (id === 'crownFiscal' && optionOk(s, c, id, SETTLE) && r.next() < P_SETTLE[+(ruling(c) === 'populism' || ruling(c) === 'leninism')]) return SETTLE;
   if (id === 'brink') return r.next() < 0.35 ? 0 : HAWKS.includes(ruling(c)) || r.next() < 0.55 ? 1 : 2;
@@ -502,7 +522,10 @@ export function aiChoose(s: GameState, c: Country, id: CrisisId, r: Rng, trigger
   if (id === 'warDebtSpiral') return optionOk(s, c, id, 1) && p.groups.GC.loy >= 0.4 ? 1 : optionOk(s, c, id, 2) ? 2 : 0;
   if (id === 'tradeWar') return open ? 1 : HAWKS.includes(now) || c.econ.merc >= 0.6 ? 0 : 2;
   if (id === 'refugeeWave') return open ? 0 : HAWKS.includes(now) || c.axes.lib < 0.25 ? 2 : 1;
-  if (id === 'planStagnation') return now !== 'leninism' ? 1 : p.psi.v > 0.55 || r.next() < 0.5 ? 0 : 2;
+  if (id === 'planStagnation') return !KIN.includes(now) ? 1 : c.econ.way!.phase === 2 && !c.econ.way!.exit && r.next() < 0.25 ? (now === 'leninism' ? 3 : 4) : p.psi.v > 0.55 || r.next() < 0.5 ? 0 : 2;
+  if (id === 'warCommunism') return r.next() < (now === 'leninism' ? 0.4 : 0.15) ? 0 : r.next() < 0.5 ? 2 : 1;
+  if (id === 'scissors') return HAWKS.includes(now) || (now === 'leninism' && r.next() < 0.5) ? 1 : 0;
+  if (id === 'planRetreat') return r.next() < 0.25 ? 1 : 0;
   if (id === 'cascade') {
     if (open || disloyal || (pConst(c) >= 0.45 && p.ideo.share.liberalism >= 0.1 && r.next() < P_THAW)) return 0;
     return svc < 0.35 && r.next() < 0.35 ? 2 : 1;

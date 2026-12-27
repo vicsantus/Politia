@@ -23,7 +23,7 @@ export const demand = (g: Global) => clip((g.front - 3.8) / 0.9) * (1 - 0.6 * cl
 /** Fatia da oferta mundial de um país. */
 export const oilShare = (w: World, c: Country) => { const all = w.provinces.reduce((t, p) => t + p.oil, 0); return all ? w.provinces.reduce((t, p) => t + (p.owner === c.id ? p.oil : 0), 0) / all : 0; };
 /** Quem compra de fora: moderno, e com renda própria pequena. 0–1. */
-export const thirst = (c: Country) => clip((c.era - 2.5) / 1.5) * clip(1 - c.econ.rent / 3) * (1 - c.econ.thrift);
+export const thirst = (c: Country) => clip((c.era - 2.5) / 1.5) * clip(1 - c.econ.rent / 3) * (1 - c.econ.thrift) * (c.econ.way?.comecon ? 0.5 : 1); // o COMECON vende energia barata aos seus
 
 /** Preço até o qual não há choque em curso, e a fatia da oferta que dá poder de cartel. */
 export const CALM = 1.3, CARTEL = 0.15;

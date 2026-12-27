@@ -8,7 +8,9 @@ import { modernity } from './eras.ts';
 import { live, quarterMoney, quarterUnrest, squeeze } from './money.ts';
 import { sovereign, type Ctx } from '../unlock.ts';
 import type { Country, GameState } from '../types.ts';
-import { gdp, openness, output, potentialGdp, THETA2 } from './organic.ts';
+import { THETA2 } from './limits.ts';
+import { gdp, openness, output, potentialGdp } from './organic.ts';
+import { illyrian, selfImports } from './planned.ts';
 
 /** Propensão a consumir de C1 a C4 (doc 1; o 0,40 é design). */
 const MPC = [0.65, 0.55, 0.4, 0.2];
@@ -79,7 +81,7 @@ const rigidity = ({ policy: { rates: r } }: Country) => 0.02 * (r.epl / 100) + 0
 function jobless(c: Country): number {
   const w = weight(c), f = c.sfc;
   return clip(
-    (0.05 + 0.12 * w) * Math.max(0, 1 - c.soc.jobs / c.demo.urban) + ((0.2 + 0.2 * w) * Math.max(0, -f.gap)) / Math.max(0.15, c.demo.urban) + 0.22 * w * f.stress + rigidity(c),
+    (0.05 + 0.12 * w) * Math.max(0, 1 - c.soc.jobs / c.demo.urban) + ((0.2 + 0.2 * w) * Math.max(0, -f.gap)) / Math.max(0.15, c.demo.urban) + 0.22 * w * f.stress + rigidity(c) + illyrian(c),
     0, 0.45,
   );
 }
@@ -153,7 +155,7 @@ function trade(s: GameState, all: Country[]): Gravity {
   const volume = (c: Country) => openness(c) * c.sfc.access;
   const raw = all.map((c) => {
     const e = c.econ, f = c.sfc, tariff = (c.policy.rates.customs - c.policy.target.customs) / 40;
-    const pull = 0.25 * (e.theta - mean) + (0.2 * (e.harvest - 1) * e.yAgr) / potentialGdp(c) + 0.15 * tariff - 0.6 * f.gap + 0.35 * (f.access - 1) - (live(c) ? 0.3 * (c.mon.reer - 1) : 0);
+    const pull = 0.25 * (e.theta - mean) + (0.2 * (e.harvest - 1) * e.yAgr) / potentialGdp(c) + 0.15 * tariff - 0.6 * f.gap + 0.35 * (f.access - 1) - (live(c) ? 0.3 * (c.mon.reer - 1) : 0) - selfImports(c) / (100 * Math.max(0.05, volume(c)));
     // Hume: metal demais encarece o país, e de menos barateia. Abaixo da meta é em log, até o comércio virar: linear, as
     // cidades-estado sem indústria ficavam em zero para sempre
     // Enquanto Bretton Woods dura, o mundo quer a moeda da âncora, e não o ouro dela: o que sobra lá sai aos poucos (EUA, 1950 a 1971)

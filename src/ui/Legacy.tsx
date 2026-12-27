@@ -22,6 +22,8 @@ export function progress(id: LegacyId, { world, clock, c, data }: Pick<PlayerVie
       return { text: h.phase <= 1 ? T.leading(Math.min(LEGACY_YEARS.hegemony, Math.floor((clock.tickIndex - h.since) / 12))) : T.fading };
     case 'democracy':
       return { text: L.demSince >= 0 ? T.democracy(L.demSince, clock.year - L.demSince) : T.noDemocracy };
+    case 'communism':
+      return { text: L.comSince >= 0 ? T.communism(L.comSince, clock.year - L.comSince) : T.noCommunism };
     case 'storm':
       return { text: L.storm >= 0 ? T.storm(L.storm, clock.year - L.storm) : T.noStorm(recentCrises(c, clock.tickIndex)) };
   }

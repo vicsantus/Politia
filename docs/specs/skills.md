@@ -8,7 +8,7 @@ Cada uma das 13 famílias do doc 9 (Tabela A4.1) tem 8 nós, tirados do repertó
 - **Dormência.** Os nós continuam comprados quando a família sai do poder, mas não fazem efeito. Voltam com ela.
 - **Pontos.** Em janeiro, a família no poder ganha 1 ponto, mais 0,75 por meta cumprida (2 metas por família). Os pontos são da família, e não do governante.
 - **Custo.** 12, 24 e 40 pontos nas camadas 1, 2 e 3. A camada 1 tem 3 nós, a 2 tem 3 e a 3 tem 2. Cada nó das camadas 2 e 3 exige o nó que está na mesma posição da camada de baixo. Com as duas metas cumpridas, o primeiro nó sai em 5 anos e a árvore inteira (188 pontos) em 75.
-- **A IA acumula pontos e não compra nós** (PLANO5: a busca nas árvores é exclusiva do jogador).
+- **A IA também compra** desde a 8a, da Era 1 em diante, um nó por ano, com os mesmos custos: primeiro o que ajuda o caminho dela, depois o mais barato (regra 28 da IA).
 - **As metas só leem o que a tela mostra exato.** Nenhuma usa Ψ, lealdades, polarização ou os números estimados do censo (`REAL`, em `observed.ts`): os pontos de janeiro entregariam o valor que o governo não conhece. O teste perturba todos eles.
 
 ## Tamanho dos efeitos

@@ -2,9 +2,11 @@
 // menos e a produtividade para. Equações e design: docs/pesquisa/equacoes/sfc-3c.md. Só abre na Era 4 (unlock.ts).
 import { collect, fillHistory } from '../systems/state.ts';
 import type { Country } from '../types.ts';
+import { marketShare, matureWay, primitive, settlePlan, wayFactory } from './planned.ts';
 import type { Ctx } from '../unlock.ts';
 import { offGold, setCurrency } from './money.ts';
-import { output, potentialGdp, THETA_MAX } from './organic.ts';
+import { THETA_MAX } from './limits.ts';
+import { output, potentialGdp } from './organic.ts';
 import { keepGap } from './sfc.ts';
 
 /** Parte do capital na CES, investimento (% do PIB) e depreciação por ano. */
@@ -38,8 +40,8 @@ export const planTfp = (c: Country) =>
 export function quarterPlan(c: Country): number {
   const p = c.econ.plan!;
   p.a *= 1 + planTfp(c) / 4;
-  p.k += (INVEST * potentialGdp(c) - DELTA_K * p.k) / 4;
-  return Math.min(THETA_MAX, c.econ.theta + (MOBILIZE * slack(c)) / 4);
+  p.k += (INVEST * primitive(c) * potentialGdp(c) - DELTA_K * p.k) / 4;
+  return Math.min(THETA_MAX, c.econ.theta + (MOBILIZE * primitive(c) * slack(c)) / 4);
 }
 /** Janeiro: conta os anos de produtividade parada. */
 export function yearPlan(c: Country) {
@@ -50,7 +52,7 @@ export const stagnant = (c: Country) => !!c.econ.plan && kyRel(c) > STAGNATION.k
 
 /** Excedente das estatais (% do PIB): leva a receita a 45–60% do PIB (Tabela C3.1) e murcha quando o capital deixa de render. */
 export const planSurplus = (c: Country, taxes: number) =>
-  Math.max(0, (45 + 15 * c.cest) * clip(1 - 0.22 * Math.max(0, kyRel(c) - 1.4), 0.65) - taxes);
+  (1 - marketShare(c)) * Math.max(0, (45 + 15 * c.cest) * clip(1 - 0.22 * Math.max(0, kyRel(c) - 1.4), 0.65) - taxes);
 /** Investimento do plano (% do PIB): quase todo o excedente; com o capital ocioso, passa dele. */
 export const planSpending = (c: Country, surplus: number) => surplus * (0.94 + 0.06 * Math.max(0, kyRel(c) - 1.5));
 
@@ -69,12 +71,16 @@ export function activatePlan(s: Ctx, c: Country) {
     if (c.currency === 'GOLD' || c.currency === 'BW' || c.currency === 'FLOAT') setCurrency(c, c.currency === 'GOLD' ? offGold(c) : 'FIAT');
     c.sfc.stress = 0;
     e.plan = { k, k0: k, l0, y0: l0 * e.aInd, a: 1, ky0: KY0, sigma: SIGMA0, low: 0 };
+    // Sem fase 1 antes: o país já nasceu planificado (1950)
+    if (!e.way) e.way = matureWay(s.year);
+    else (e.way.phase = 2), (e.way.since = s.year), settlePlan(e.way);
   });
 }
 export function deactivatePlan(s: Ctx, c: Country) {
   switchModel(s, c, () => {
     const e = c.econ;
-    e.aInd = planOutput(c) / (e.theta * c.pop);
+    const y = planOutput(c) * wayFactory(c);
     e.plan = null;
+    e.aInd = y / wayFactory(c) / (e.theta * c.pop);
   });
 }

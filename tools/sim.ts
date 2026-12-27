@@ -21,6 +21,7 @@ import { model } from '../src/engine/systems/modern.ts';
 import { ideoStatus } from '../src/engine/systems/ideology.ts';
 import { leaderTitle, regimeLabel } from '../src/engine/systems/regime.ts';
 import { affPol, informal } from '../src/engine/systems/society.ts';
+import { ruling } from '../src/engine/systems/skills.ts';
 import { inTrap, treasury } from '../src/engine/systems/state.ts';
 import { trading } from '../src/engine/systems/trade.ts';
 import { isDemocracy, MINORITY } from '../src/engine/unlock.ts';
@@ -89,9 +90,22 @@ let counting = false;
 // Cenário 1950 (7): crises abertas e maior salto de PIB por pessoa antes de 1951, mundos com guerra direta entre as superpotências até 1990 e crescimento de 1950 a 1973
 const born = { crises: {} as Record<string, number>, jumps: [] as number[], duels: 0, growth: {} as Record<string, number[]> };
 let poles: number[] = [], duels = 0;
+// Transição socialista (8a): rupturas de cada rodada, até onde cada país foi, quanto ficou, e o que a encerrou
+const ways = { ruptures: [] as number[], reached: {} as Record<string, number>, leaps: 0, years: [] as number[], ends: {} as Record<string, number>, comeconFalls: 0, skills: 0, open: new Map<number, number>() };
 eventHook.on = (e, s) => {
   if (!counting) return;
   const inc = (o: Record<string, number>, k: string, v = 1) => (o[k] = (o[k] ?? 0) + v);
+  if (e.kind === 'skill') ways.skills++;
+  else if (e.kind === 'comecon' && e.ok === false) ways.comeconFalls++;
+  else if (e.kind === 'way') {
+    if (e.cut) ways.leaps++;
+    if (e.way) inc(ways.reached, String(e.way));
+    if (e.way === 1) ways.ruptures[ways.ruptures.length - 1]++, ways.open.set(e.c, s.year);
+    if (e.ended) {
+      inc(ways.ends, e.ok ? 'capitalismo de Estado' : ruling(s.world.countries[e.c]));
+      if (ways.open.has(e.c)) ways.years.push(s.year - ways.open.get(e.c)!), ways.open.delete(e.c);
+    }
+  }
   if (e.kind === 'decree' && isAdapt(e.decree!)) inc(era6.laws, e.ended ? `-${e.decree}` : e.decree!);
   if (e.kind === 'conference') era6.conference.push(s.year);
   else if (e.kind === 'era') {
@@ -168,6 +182,7 @@ for (let k = 0; k < seeds; k++) {
   const seed = from + k;
   const t = performance.now();
   counting = true;
+  ways.ruptures.push(0), ways.open.clear();
   pol.rev.push(0);
   ind.era2.push([]);
   inst.warEnd.clear();
@@ -450,5 +465,6 @@ const ideology4c = {
   runsActive1870: share(ideo.reach, seeds),
   marks: Object.fromEntries(Object.entries(ideo.marks).map(([y, m]) => [y, { plans: m.plans, activePct: share(m.active, m.n), emergentPct: share(m.emergent, m.n), rulingPct: share(m.ruling, m.n) }])),
 };
-console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, start1950: modern ? start1950 : undefined, politics: flag('verbose') ? politics : undefined, regime4b: flag('verbose') ? regime4b : undefined, eras6a: flag('verbose') && years > 100 ? eras6a : undefined, money6b: flag('verbose') && (modern || years > 130) ? money6b : undefined, modern6d: flag('verbose') && (modern || years > 175) ? modern6d : undefined, ideology4c: flag('verbose') ? ideology4c : undefined, diplomacy5a: flag('verbose') ? diplomacy5a : undefined, war5b: flag('verbose') ? war5b : undefined, colonies5c: flag('verbose') ? colonies5c : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
+const ways8 = { rupturesPerRun: +(ways.ruptures.reduce((a, b) => a + b, 0) / seeds).toFixed(2), runsWithRupture: +(ways.ruptures.filter((n) => n > 0).length / seeds).toFixed(2), reached: ways.reached, leaps: ways.leaps, years: fmt(ways.years), ends: ways.ends, comeconFalls: ways.comeconFalls, skillsPerRun: +(ways.skills / seeds).toFixed(0) };
+console.log(JSON.stringify({ seeds, years, ok: !failed, d1: d1 ? report : undefined, ways8: years > 100 || modern ? ways8 : undefined, start1950: modern ? start1950 : undefined, politics: flag('verbose') ? politics : undefined, regime4b: flag('verbose') ? regime4b : undefined, eras6a: flag('verbose') && years > 100 ? eras6a : undefined, money6b: flag('verbose') && (modern || years > 130) ? money6b : undefined, modern6d: flag('verbose') && (modern || years > 175) ? modern6d : undefined, ideology4c: flag('verbose') ? ideology4c : undefined, diplomacy5a: flag('verbose') ? diplomacy5a : undefined, war5b: flag('verbose') ? war5b : undefined, colonies5c: flag('verbose') ? colonies5c : undefined, industry: flag('verbose') ? industry : undefined, society: flag('verbose') ? society : undefined, finance: flag('verbose') ? finance : undefined, institutions: flag('verbose') ? institutions : undefined, results: flag('verbose') ? results : results.slice(0, 3) }, null, 1));
 process.exit(failed ? 1 : 0);

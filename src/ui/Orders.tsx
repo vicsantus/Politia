@@ -64,17 +64,17 @@ const DONE: Partial<Record<DecreeId, (c: Country) => boolean>> = {
   civilService: (c) => c.fiscal.civilService,
   bigBangReform: (c) => c.fiscal.bigBangUntil >= 0,
   groomSuccessor: (c) => c.pol!.groomed,
-  centralPlanning: (c) => !!c.econ.plan,
   closePorts: (c) => c.econ.closedPorts,
   conscription: (c) => c.mil.conscription,
 };
 
-export function Decrees({ ids, view, onOrder }: { ids: DecreeId[]; view: PlayerView; onOrder: OnOrder }) {
+/** `quiet`: outra lista da mesma tela já avisou que os relatórios podem mentir. */
+export function Decrees({ ids, view, onOrder, quiet }: { ids: DecreeId[]; view: PlayerView; onOrder: OnOrder; quiet?: boolean }) {
   const { world, clock, c } = view, ctx = { year: clock.year, world }, { due } = queued(view);
   const read: Read = (k) => seenPol(view.seed, clock.year, c, k).value; // o que o governo sabe: sob censura, o aviso pode errar
   return (
     <ul className="orders">
-      {censored(c) && <li className="muted">Os avisos de veto e recusa usam os relatórios do governo. Com esta censura, podem estar errados.</li>}
+      {censored(c) && !quiet && <li className="muted">Os avisos de veto e recusa usam os relatórios do governo. Com esta censura, podem estar errados.</li>}
       {ids.map((id) => {
         const { ok, falta } = available(ctx, c, id), pending = c.policy.pending.find((p) => p.id === id), done = !!DONE[id]?.(c);
         const isBread = id === 'breadSubsidy', waiting = due[id] !== undefined, debt = decreeDebt(c, id), active = isAdapt(id) && inForce(c, id); // uma adaptação em vigor pode ser revogada

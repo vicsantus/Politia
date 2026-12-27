@@ -47,6 +47,7 @@ function postClock(map = false) {
     war: state.world.war,
     hegemony: state.world.hegemony,
     bloc: state.world.bloc,
+    comecon: state.world.comecon,
     ...(moved && { provinces: state.world.provinces }),
     events: state.events,
     queue,

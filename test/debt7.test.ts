@@ -95,7 +95,7 @@ describe('renegociar a dívida', () => {
       const { s, c } = debtor(0.5);
       s.playerId = -1;
       c.pol!.leader.ideology = who;
-      return Array.from({ length: 400 }, (_, i) => aiChoose(s, c, 'crownFiscal', mulberry32(i))).filter((k) => k === 5).length / 400;
+      return Array.from({ length: 400 }, (_, i) => ((c.lessons = null), aiChoose(s, c, 'crownFiscal', mulberry32(i)))).filter((k) => k === 5).length / 400;
     };
     expect(picks('conservatism')).toBeCloseTo(0.55, 1);
     expect(picks('populism')).toBeLessThan(0.25);
@@ -135,7 +135,7 @@ describe('pedir ao FMI por decreto', () => {
     const { s, c } = debtor(0.5);
     s.playerId = -1;
     c.mon.fund = true;
-    const all = Array.from({ length: 300 }, (_, i) => aiChoose(s, c, 'crownFiscal', mulberry32(i)));
+    const all = Array.from({ length: 300 }, (_, i) => ((c.lessons = null), aiChoose(s, c, 'crownFiscal', mulberry32(i)))); // a primeira resposta: repetida, a lição a mudaria
     expect(all.filter((k) => k === 4).length / 300).toBeGreaterThan(0.55);
     expect(aiChoose(s, c, 'suddenStop', { ...mulberry32(1), next: () => 0 })).toBe(3);
   });

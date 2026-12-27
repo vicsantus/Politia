@@ -41,7 +41,7 @@ Dentro de cada faixa, um só sorteio de renda puxa cidades, leitura, vida e capa
 
 **Ouro da âncora** (mudou o motor, vale também no 1771 depois de Bretton Woods): o metal acima da meta foge a 3% ao ano do país-âncora, e não a 30%. O mundo queria dólares, e não o ouro deles.
 
-**Beira do abismo:** o bloqueio vira guerra em 1% das vezes, e não em 1,5%. Com 1,5%, 4,4% dos mundos de 1950 tinham guerra direta até 1990.
+**Beira do abismo:** o bloqueio vira guerra em 0,5% das vezes. Era 1% até a 8a, quando 6 dos 100 mundos da rotina noturna passaram do limite de 5, e 1,5% antes. Com 1,5%, 4,4% dos mundos de 1950 tinham guerra direta até 1990.
 
 ## Quem começa no governo
 

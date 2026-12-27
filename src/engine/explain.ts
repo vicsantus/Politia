@@ -69,7 +69,7 @@ const recompute = (s: Ctx, x: Country) => output(x, s.world.provinces[x.capital]
 const MODEL: Record<Explained, { value: (s: Ctx, x: Country) => number; swaps: Swap[] }> = {
   gdp: {
     value: (s, x) => (recompute(s, x), x.gdpPerCap),
-    swaps: [['harvest', econ('harvest')], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr', 'aMan', 'aInd')], ['crafts', econ('hArt')], ['trade', econ('kMerc', 'merc')], ['industry', econ('theta', 'plan')], ['ghost', econ('ga')], commons, war, ['cycle', (x, b) => (x.sfc.gap = b.sfc.gap)]],
+    swaps: [['harvest', econ('harvest')], ['pop', (x, b) => (x.pop = b.pop)], ['tech', econ('aAgr', 'aMan', 'aInd')], ['crafts', econ('hArt')], ['trade', econ('kMerc', 'merc')], ['industry', econ('theta', 'plan', 'way')], ['ghost', econ('ga')], commons, war, ['cycle', (x, b) => (x.sfc.gap = b.sfc.gap)]],
   },
   wage: {
     value: (s, x) => (recompute(s, x), x.wageRatio),

@@ -7,7 +7,7 @@ import type { ColonialAction } from '../engine/systems/colonies.ts';
 import type { DipAction } from '../engine/systems/diplomacy.ts';
 import { DEMANDS } from '../engine/systems/war.ts';
 import type { TermKey } from '../engine/systems/groups.ts';
-import type { AbolitionRoute, AdaptId, Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, ElectionRule, Era, EventKind, GameEvent, GroupId, HegemonyPhase, IdeologyId, LegacyId, LeverId, ModelId, PactKind, PeaceDemand, VetoBy, WarDoctrine, WarFinance, WarKind } from '../engine/types.ts';
+import type { AbolitionRoute, AdaptId, Archetype, Axes, ColonyType, CrisisId, Currency, DecreeId, ElectionRule, Era, EventKind, GameEvent, GroupId, HegemonyPhase, IdeologyId, LegacyId, LeverId, ModelId, PactKind, PeaceDemand, VetoBy, WarDoctrine, WarFinance, WarKind, WayExit, WayPhase } from '../engine/types.ts';
 
 export const ARCH: Record<Archetype, string> = {
   maritimo: 'Império Marítimo',
@@ -221,8 +221,9 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, name: 
       'Antecipações e venda de ofícios (juro +1 p.p.)',
       'Pedir ao FMI (parte da dívida passa a 4% ao ano; acabam os subsídios, e a rua protesta)',
       'Renegociar com os credores (dívida −20% a −45%, credibilidade −0,12, crédito cortado pela metade por 3 anos)',
+      'Pedir ao COMECON (empréstimo do líder do bloco, 2,5% do PIB por ano durante 3 anos)',
     ],
-    locked: { 0: 'calote há menos de 10 anos', 1: 'não há privilégio a tributar', 4: 'exige ser membro do FMI, sem empréstimo em curso', 5: 'exige a conferência mundial, paz e crédito sem racionamento' },
+    locked: { 6: 'exige ser membro do COMECON, com o líder em condições de ajudar', 0: 'calote há menos de 10 anos', 1: 'não há privilégio a tributar', 4: 'exige ser membro do FMI, sem empréstimo em curso', 5: 'exige a conferência mundial, paz e crédito sem racionamento' },
   },
   vacuum: {
     name: 'Vácuo sucessório',
@@ -264,8 +265,8 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, name: 
   suddenStop: {
     name: 'Parada súbita',
     cause: (t) => `Pressão cambial em ${fmt(t.pressure)} de 100, conta corrente de ${signed(t.ca, 1)}% do PIB e reservas de ${fmt(t.res, 1)}%: o crédito externo secou e o metal foge.`,
-    options: ['Defender a moeda com juro alto (crédito −10%, bancos sob estresse)', 'Suspender o Padrão-Ouro (credibilidade −0,10)', 'Tarifa de emergência (alfândega +3 p.p.)', 'Pedir ao FMI (reservas +5% do PIB, até a meta; acabam os subsídios, e a rua protesta)'],
-    locked: { 1: 'o país não está no Padrão-Ouro', 2: 'a alfândega já está em 38% ou mais', 3: 'exige ser membro do FMI, sem empréstimo em curso' },
+    options: ['Defender a moeda com juro alto (crédito −10%, bancos sob estresse)', 'Suspender o Padrão-Ouro (credibilidade −0,10)', 'Tarifa de emergência (alfândega +3 p.p.)', 'Pedir ao FMI (reservas +5% do PIB, até a meta; acabam os subsídios, e a rua protesta)', 'Pedir ao COMECON (empréstimo do líder do bloco, 2,5% do PIB por ano durante 3 anos)'],
+    locked: { 4: 'exige ser membro do COMECON, com o líder em condições de ajudar', 1: 'o país não está no Padrão-Ouro', 2: 'a alfândega já está em 38% ou mais', 3: 'exige ser membro do FMI, sem empréstimo em curso' },
   },
   youthRevolt: {
     name: 'Revolta da juventude',
@@ -351,6 +352,36 @@ export const CRISIS: Record<CrisisId, { name: string; cause: (t: Trigger, name: 
       'Reforma limitada: cortar 2 p.p. do exército e dar liberdade às empresas (irrita exército e burocracia)',
       'Transição de mercado (liberdades +0,12, com recessão; irrita burocracia e trabalhadores)',
       'Manter o plano (Ψ +0,10; o problema volta)',
+      'Preço duplo: a cota segue tabelada, e a sobra vai ao mercado (agrada o grande capital e o campo)',
+      'Autogestão: as fábricas passam aos operários e competem (agrada trabalhadores, irrita muito a burocracia)',
+    ],
+    locked: { 3: 'só na fase 1 ou 2, sem outra saída em vigor', 4: 'só na fase 1 ou 2, sem outra saída em vigor' },
+  },
+  warCommunism: {
+    name: 'Comunismo de Guerra',
+    cause: (t) => `O governo mudou a regra da economia sem ${t.missing} ${t.missing === 1 ? 'condição' : 'condições'} para isso. A indústria perdeu ${pct(t.cut)}, e as cidades trocam móveis por farinha.`,
+    options: [
+      'Insistir com requisição e racionamento (Ψ +0,18; irrita campo e trabalhadores)',
+      'Voltar à fase anterior (Ψ +0,05)',
+      'Recuar para o preço duplo, como a NEP (recupera um terço do que se perdeu; agrada o campo)',
+    ],
+  },
+  scissors: {
+    name: 'Crise da tesoura',
+    cause: (t) => `A mercadoria da fábrica custa ${fmt(t.scissors, 1)}× o que devia frente à do campo, com a cota em ${pct(t.quota)}. O camponês prefere guardar a safra a vendê-la por esse preço.`,
+    options: [
+      'Baixar a cota para 30% e pagar melhor o campo (agrada a elite agrária)',
+      'Requisitar à força (Ψ +0,12, confiança −0,05; o campo planta menos)',
+      'Importar comida (dívida +2 p.p. do PIB e 30% das reservas; o problema volta)',
+    ],
+  },
+  planRetreat: {
+    name: 'A fase não se sustenta',
+    cause: (t) => (t.phase >= 4 ? `Sem dinheiro nem vales, a oferta cobre ${pct(t.sat)} da procura${t.councils ? '' : ', e não há conselhos para decidir quem recebe o quê'}.` : `A energia rende ${fmt(t.eroi, 1)} para 1, e os pisos de vida decente cobrem ${pct(t.dls)}. Os vales já não compram o que prometem.`),
+    options: [
+      'Voltar uma fase (Ψ +0,03)',
+      'Racionar e insistir (Ψ +0,15 e indústria −3%)',
+      'Recuar para o preço duplo (agrada o grande capital e o campo)',
     ],
   },
   tradeWar: {
@@ -606,6 +637,7 @@ export const LEGACY: Record<LegacyId, { label: string; how: string }> = {
   abolition: { label: 'Fim da escravidão', how: 'Acabar com o trabalho forçado no país e nas colônias.' },
   hegemony: { label: 'Hegemonia duradoura', how: 'Liderar o mundo por 20 anos sem entrar em decadência.' },
   democracy: { label: 'Oitenta anos de democracia', how: 'Sem interrupção.' },
+  communism: { label: 'Uma economia sem dinheiro', how: 'Dez anos na fase 4, com conselhos em vigor e todos os pisos de vida decente cobertos.' },
   storm: { label: 'Sobreviver a uma policrise', how: 'Passar por três crises em 24 meses e chegar 5 anos depois sem guerra civil.' },
 };
 export const RULE_NAME: Record<ElectionRule, string> = { smd: 'distrital em um turno', twoRound: 'distrital em dois turnos', pr: 'proporcional' };
@@ -650,6 +682,16 @@ export const DIP: Record<DipAction, { label: string; button: string; effect: str
   sanction: { label: 'Sanção comercial', button: 'Impor', effect: 'Corta o comércio entre os dois, e custa aos dois. Dura até você levantar. Com três países ou mais contra o alvo, o corte é maior.' },
   liftSanction: { label: 'Sanção comercial', button: 'Levantar', effect: 'O comércio entre os dois volta.' },
   covert: { label: 'Operação secreta', button: 'Ordenar', effect: 'Dívida +0,5 p.p. Tem 39% de chance de abalar o governo de lá e 70% de vir a público, o que sobe muito a hostilidade.' },
+};
+
+/** Fases e saídas da transição socialista (engine/economy/planned.ts). */
+export const WAY: Record<WayPhase | WayExit, { label: string; effect: string; event: string }> = {
+  1: { label: 'Fase 1: ruptura', effect: 'Bancos, energia e grandes fábricas passam ao Estado aos poucos. Técnicos e capital fogem, e o resto da economia segue no mercado.', event: 'o Estado toma bancos, energia e grandes fábricas' },
+  2: { label: 'Fase 2: plano com moeda', effect: 'O plano decide o que produzir, e o salário ainda é em dinheiro. Cresce trazendo gente do campo; o erro de cálculo vira fila.', event: 'a economia passa a ser planificada' },
+  3: { label: 'Fase 3: vales-trabalho', effect: 'O básico é gratuito, e o resto se troca por horas trabalhadas. Não há imposto nem inflação: o Estado vive do que se deduz do trabalho.', event: 'vales-trabalho tomam o lugar do dinheiro' },
+  4: { label: 'Fase 4: sem dinheiro', effect: 'Cada um pega o que precisa. A medida do sucesso deixa de ser o PIB e passa a ser o tempo livre.', event: 'a economia deixa de usar dinheiro' },
+  self: { label: 'Autogestão', effect: 'As fábricas são dos operários e competem entre si. Rende bem por uns dez anos; depois vêm desemprego, inflação e dívida externa.', event: 'as fábricas passam à autogestão dos operários' },
+  dual: { label: 'Preço duplo', effect: 'A cota do plano segue tabelada, e a sobra vai ao mercado. As filas somem, a desigualdade sobe, e o mercado pode engolir o plano.', event: 'adota o preço duplo: cota para o plano, sobra para o mercado' },
 };
 
 /** `other`: o nome do outro país nos eventos entre dois países. */
@@ -715,6 +757,12 @@ export function eventText(e: GameEvent, country: string, other = 'outro país'):
     case 'aid': return `${country} passa a dar ajuda externa a ${other}.`;
     case 'bretton': return e.ended ? `O sistema de Bretton Woods acaba: a moeda de ${country} deixa de valer ouro, e cada país escolhe o seu câmbio.` : `Começa o sistema de Bretton Woods: câmbio fixo na moeda de ${country}, para quem quiser aderir.`;
     case 'conference': return `As potências se reúnem numa conferência mundial, liderada por ${country}: conquista e império perdem a legitimidade, e as colônias começam a se libertar.`;
+    case 'way':
+      if (e.ended) return e.ok ? `${country}: o mercado cresceu para fora do plano, e as estatais viram empresas. É o capitalismo de Estado.` : `${country} devolve as empresas ao mercado.`;
+      return `${country}: ${WAY[e.way!].event}${e.cut ? `, antes da hora: a indústria perde ${pct(100 * e.cut)}` : ''}.`;
+    case 'comecon':
+      if (e.ok === false) return `Acaba o COMECON, com a queda de ${country}: quem vivia dentro dele perde mercado e energia.`;
+      return e.ended ? `${country} sai do COMECON.` : e.other === e.c ? `${country} funda o COMECON com outros países planificados.` : `${country} entra no COMECON.`;
     case 'hegemon': return e.phase === undefined ? `${country} se torna a potência hegemônica do mundo.` : `${country}, o hegêmona, entra em nova fase: ${PHASE[e.phase].label}.`;
     case 'externalRemoval': return `${country}: ${other} derruba ${e.old} e impõe ${e.leader}.`;
     case 'skill': return `${country}: nova habilidade, ${SKILL.get(e.skill!)!.label} (${IDEOLOGY[e.ideology!]}).`;
@@ -834,6 +882,7 @@ export const TERM: Record<TermKey, string> = {
   labor: 'Leis do trabalho',
   inflation: 'Inflação acima de 5%',
   services: 'Serviços públicos, escola e saúde',
+  way: 'Transição socialista (filas, conselhos, cota do campo e estatização)',
 };
 
 export const LEVER_HINT: Record<LeverId, string> = {
@@ -863,6 +912,8 @@ export const LEVER_HINT: Record<LeverId, string> = {
   cadastre: 'Agrada a burocracia e melhora a arrecadação aos poucos. Acima de 0,40 de cadastro, a terra passa de 5% sem precisar de arrendatários.',
   schools: 'Ensina primeiro os jovens: a média dos adultos leva décadas. Rende mais com capacidade estatal. Antes do vapor, acima de 0,5% do PIB sobe também o salário no campo, que é o que faz a máquina compensar. Irrita um pouco as regiões.',
   canals: 'Deixa o carvão mais acessível aos poucos. Rende 50% mais na Era 2, com as ferrovias.',
+  farmQuota: 'Parte da safra que o Estado compra barato para pagar a fábrica: até 25% mais investimento. A mercadoria da cidade encarece frente à do campo; a partir de 1,8 vez, o camponês guarda a safra, e perto de 3 vem a crise.',
+  planNet: 'Computadores e telemetria para o plano: cada avanço corta o erro de cálculo, e a escassez cai. A nomenklatura atrasa a obra.',
   propaganda: 'Leva mais longe a ideologia no poder e aumenta um pouco o comércio. Irrita as autocracias vizinhas de ideologia oposta.',
   censorship: 'Anda 10 p.p. por trimestre. Subir acalma as massas e esconde escândalos, mas irrita os intelectuais e favorece a corrupção. Acima de 50% você também deixa de ver o stress e as lealdades reais; a partir de 70%, o descontentamento pode estourar de uma vez. Numa democracia, cada aumento acima de 20% custa confiança e integridade, e com liberdades acima de 0,80 ele não é possível.',
 };
@@ -920,7 +971,18 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   abolitionCompensated: 'Fim da escravidão no país e nas colônias. A indenização soma de 1 a 6 p.p. do PIB à dívida, conforme quantos são.',
   abolitionGradual: 'O trabalho forçado cai 8% ao ano no país e nas colônias, sem custo.',
   abolitionImmediate: 'Fim da escravidão na hora, sem indenização. A elite agrária não perdoa, e as colônias se agitam. Se mais de 12% do seu próprio povo é escravizado, pode haver guerra civil.',
-  marketReform: 'Devolve as empresas ao mercado e os impostos voltam a ser a única receita. Liberdades +0,08.',
+  marketReform: 'Devolve as empresas ao mercado e os impostos voltam a ser a única receita. Liberdades +0,08. O dinheiro represado nas filas sai de uma vez, e vira inflação.',
+  nationalize: 'Começa a transição socialista. De 32% a 52% dos técnicos vão embora, um terço das reservas foge, e o privilégio cai 0,40. O controle do Estado sobre bancos e fábricas cresce ano a ano.',
+  labourVouchers: 'O básico passa a ser gratuito, e o resto se paga com horas de trabalho. Impostos e transferências acabam. A dívida na sua moeda some, mas a credibilidade cai 0,25 e o crédito fica cortado pela metade por 10 anos.',
+  abolishMoney: 'Acabam também os vales. Exige conselhos em vigor para se sustentar.',
+  selfManagement: 'As fábricas passam aos operários, e o plano acaba. A produtividade sobe por uns dez anos; depois a empresa para de contratar, os salários puxam os preços, e a dívida externa cresce.',
+  dualTrack: 'A fábrica entrega a cota ao preço do plano e vende o resto livremente. As filas somem aos poucos. A corrupção cresce entre os dois preços, e com 75% livre o plano deixa de existir.',
+  recentralize: 'Volta à fase 2: as fábricas no plano, e o salário em dinheiro. Se o dinheiro tinha acabado, os impostos de antes voltam com ele.',
+  councils: 'Operários e moradores auditam o plano. O poder da nomenklatura cai, as fábricas escondem menos, e a economia sem dinheiro continua inventando.',
+  endCouncils: 'A burocracia volta a decidir sozinha.',
+  joinComecon: 'Comércio maior e energia mais barata entre os membros, e crédito do líder. Encerra a adesão ao FMI. Se o líder cair, a economia cai junto, na medida do que você depender do bloco.',
+  leaveComecon: 'O comércio e a energia do bloco deixam de ter preço de amigo.',
+  askComecon: 'O líder envia 2,5% do seu PIB por ano, durante 3 anos, sem exigir cortes.',
 };
 
 /** Fatores da decolagem (engine/economy/industry.ts) e o que mexe em cada um. */
@@ -935,4 +997,4 @@ export const FACTOR: Record<Factor, { label: string; hint: string }> = {
 };
 
 /** Acontecimentos do país do jogador (e o pioneiro de cada era e a onda revolucionária, de qualquer país) que viram aviso na tela, sem pausar. As crises já abrem um card. */
-export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto', 'ideology', 'ban', 'skill', 'pact', 'rival', 'sanction', 'covert', 'war', 'peace', 'annexed', 'secession', 'externalRemoval', 'colonized', 'protectorate', 'dominion', 'independence', 'abolition', 'hegemon', 'conference', 'bretton', 'bloc', 'align', 'nuke', 'strike', 'arms', 'aid', 'oil', 'plague', 'election', 'legacy'];
+export const NEWS: EventKind[] = ['death', 'abdication', 'coup', 'revolt', 'assassination', 'rotation', 'consolidated', 'decree', 'era', 'regime', 'coupFailed', 'junta', 'wave', 'veto', 'ideology', 'ban', 'skill', 'pact', 'rival', 'sanction', 'covert', 'war', 'peace', 'annexed', 'secession', 'externalRemoval', 'colonized', 'protectorate', 'dominion', 'independence', 'abolition', 'hegemon', 'conference', 'bretton', 'bloc', 'align', 'nuke', 'strike', 'arms', 'aid', 'oil', 'plague', 'election', 'legacy', 'way', 'comecon'];

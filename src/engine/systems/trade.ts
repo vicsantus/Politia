@@ -17,6 +17,9 @@ export const naval = (c: Country, coastal: boolean) => (coastal ? clip(0.25 + 0.
 /** Marinha que fecha as rotas do inimigo mais fraco no mar, e o atrito disso; e o do comércio entre inimigos (design). */
 const BLOCKADE_AT = 0.65, BLOCKADE = 0.6, ENEMY = 4;
 
+/** O que o COMECON soma ao comércio entre dois membros, em log (design). */
+const COMECON = 0.45;
+
 /** Fluxos do ano. As linhas e colunas seguem `ids`; `idx` leva do id do país à linha (−1 = não comercia). */
 export interface Gravity {
   ids: number[];
@@ -39,7 +42,7 @@ export function gravity(s: DipCtx): Gravity {
   const Y = T.map(gdp), volume = T.map((c, i) => 0.5 * openness(c) * Y[i]);
   const transit = T.map((c) => transitPenalty(w, topo, c.id, false)), blocked = T.map((c, i) => transitPenalty(w, topo, c.id, true) - transit[i]);
   const tariff = T.map((c) => 0.025 * Math.max(0, c.policy.rates.customs - c.policy.target.customs)), soft = T.map((c) => 0.08 * propaganda(c));
-  const people = T.map((c) => [...(peoples.get(c.id) ?? [])]);
+  const people = T.map((c) => [...(peoples.get(c.id) ?? [])]), bloc = T.map((c) => !!c.econ.way?.comecon);
 
   // Tabelas densas por i·m + j: o laço de pares roda todo trimestre
   const sanctioned = new Float64Array(m * m), senders = new Uint8Array(m), rival = new Uint8Array(m * m), ally = new Uint8Array(m * m), fta = new Float64Array(m * m);
@@ -85,7 +88,7 @@ export function gravity(s: DipCtx): Gravity {
       const unequal = (i === lead && forced.has(j)) || (j === lead && forced.has(i));
       const sanction = sanctioned[k] * (senders[i] >= 3 || senders[j] >= 3 ? 2.2 : 1.5), block = blocked[i] + blocked[j] + sanction + enemy[k] + (near.has(b.id) ? 0 : blockade[i] + blockade[j]) + ((clean[i] && slaver[j]) || (clean[j] && slaver[i]) ? press : 0);
       // Só a tarifa de quem importa: a própria já custa em contrabando (state.ts)
-      const ease = fta[k] + 0.05 * ally[k] + (sanction || rival[k] ? 0 : soft[i]) - (unequal && i === lead ? 0 : tariff[j]) - 0.06 * rival[k] + (i === lead ? routes : 0) + (unequal ? 0.35 : 0);
+      const ease = fta[k] + 0.05 * ally[k] + (sanction || rival[k] ? 0 : soft[i]) - (unequal && i === lead ? 0 : tariff[j]) - 0.06 * rival[k] + (i === lead ? routes : 0) + (unequal ? 0.35 : 0) + (bloc[i] && bloc[j] ? COMECON : 0);
       const e = Math.exp(base);
       raw[k] = Math.exp(base + ease - block);
       free += e * volume[j];

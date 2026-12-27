@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bestToday, coalAccess, initIndustry, obstacles, quarterIndustry, takeoff, yearIndustry } from '../src/engine/economy/industry.ts';
-import { agronomy, gdp, NO_INDUSTRY, output, quarterEconomy, wageBase } from '../src/engine/economy/organic.ts';
+import { bestToday, initIndustry, obstacles, quarterIndustry, takeoff, yearIndustry } from '../src/engine/economy/industry.ts';
+import { coalAccess, agronomy, gdp, NO_INDUSTRY, output, quarterEconomy, wageBase } from '../src/engine/economy/organic.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { explain, type Explained } from '../src/engine/explain.ts';
 import { seen, seenPol, type SeenKey } from '../src/engine/observed.ts';

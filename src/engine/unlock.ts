@@ -2,11 +2,11 @@
 // docs/pesquisa/equacoes/fiscal-a1.md.
 import { ADAPT, ADAPT_YEARS, isAdapt } from './content/eras.ts';
 import { metallic } from './economy/money.ts';
-import { THETA2 } from './economy/organic.ts';
+import { THETA2 } from './economy/limits.ts';
 import { canEmbargo } from './economy/oil.ts';
 import { reserveGoal } from './economy/sfc.ts';
-import { ruling } from './systems/skills.ts';
 import { rationEnd, serviceShare, TALKS_AT } from './systems/state.ts';
+import { canFoundComecon, comeconHelps } from './systems/comecon.ts';
 import type { Country, DecreeId, GameState, GroupId, LeverId, World } from './types.ts';
 
 export interface Unlock { ok: boolean; falta: string[] }
@@ -23,10 +23,14 @@ export const MINORITY = 0.1;
 /** Pressão abolicionista a partir da qual manter a escravidão custa caro, em casa e no comércio (design). */
 export const ABOLITION = 0.45;
 
+/** O que não existe numa economia sem dinheiro. */
+const MONEY = new Set<LeverId | DecreeId>(['land', 'tithe', 'customs', 'excise', 'income', 'payroll', 'corp', 'lvt', 'wealth', 'vat', 'transfers', 'jobless', 'minWage', 'policyRate', 'consolidateDebt', 'adoptGold', 'floatCurrency', 'joinBretton']);
 /** Pré-requisitos institucionais de uma alavanca ou decreto. Só lê o estado, então muda sozinho com ele. */
 export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
   const f: string[] = [];
   const cest = () => need(f, c.cest > 0.15, 'capacidade estatal > 0,15', c.cest);
+  const w = c.econ?.way; // o gerador ainda não tem economia
+  if (w && w.phase >= 3 && MONEY.has(id)) return { ok: false, falta: ['economia com dinheiro'] };
   if (isAdapt(id)) {
     // Uma lei em vigor também passa por aqui: promulgar de novo a revoga
     const { era } = ADAPT[id], last = c.econ.adaptYear[era - 3], left = last < 0 ? 0 : last + ADAPT_YEARS - s.year;
@@ -257,13 +261,58 @@ export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
       need(f, c.pol!.leader.age >= 40, 'governante com 40 anos ou mais');
       break;
     case 'centralPlanning':
-      need(f, !c.econ.plan, 'economia de mercado');
-      need(f, c.era >= 4, 'Era 4 (petróleo e produção em massa)'); // Anexo 1. shortcut: o motor para na Era 2 até a Fase 8, então não se alcança jogando
-      need(f, ruling(c) === 'leninism', 'Comunismo Leninista no poder');
-      need(f, c.cest > 0.45, 'capacidade estatal > 0,45', c.cest);
+      need(f, w?.phase === 1 && !w.exit, 'fase 1 da transição (bancos e grandes fábricas com o Estado)');
+      break;
+    case 'nationalize':
+      need(f, !w, 'economia de mercado');
+      need(f, c.era >= 3, 'Era 3 (aço e eletricidade)');
+      need(f, c.cest > 0.35, 'capacidade estatal > 0,35', c.cest);
+      need(f, c.kcad > 0.3, 'cadastro > 0,30', c.kcad);
+      break;
+    // O que falta para estas duas não trava: promulgar antes da hora é um salto, com o preço à vista (systems/ways.ts)
+    case 'labourVouchers':
+    case 'abolishMoney':
+      need(f, !!w && !w.exit, 'transição socialista em curso, sem autogestão nem preço duplo');
+      need(f, !w || w.phase < (id === 'abolishMoney' ? 4 : 3), 'fase anterior');
+      break;
+    case 'selfManagement':
+    case 'dualTrack':
+      need(f, !!w && w.phase <= 2, 'fase 1 ou 2 da transição');
+      need(f, w?.exit !== (id === 'dualTrack' ? 'dual' : 'self'), 'outra regra em vigor');
+      break;
+    case 'recentralize':
+      need(f, !!w && (!!w.exit || w.phase >= 3), 'autogestão ou preço duplo em vigor, ou uma economia sem dinheiro');
       break;
     case 'marketReform':
-      need(f, !!c.econ.plan, 'planificação central em vigor');
+      need(f, !!w, 'transição socialista em curso');
+      break;
+    case 'councils':
+      need(f, !!w && !w.councils, 'transição socialista em curso, ainda sem conselhos');
+      break;
+    case 'endCouncils':
+      need(f, !!w?.councils, 'conselhos em vigor');
+      break;
+    case 'farmQuota':
+      need(f, !!w && w.phase <= 2 && w.exit !== 'self', 'fase 1 ou 2 da transição, sem autogestão');
+      break;
+    case 'planNet':
+      need(f, !!w, 'transição socialista em curso');
+      need(f, c.era >= 4, 'Era 4 (petróleo e produção em massa)');
+      cest();
+      break;
+    case 'joinComecon':
+      need(f, !!c.econ.plan, 'planificação em vigor');
+      need(f, !w?.comecon, 'ainda fora do COMECON');
+      need(f, s.world.comecon.lead >= 0 || canFoundComecon(s.world, c), 'um COMECON no mundo; para fundar um, a conferência mundial, Era 4 e outro país planificado');
+      break;
+    case 'leaveComecon':
+      need(f, !!w?.comecon, 'ser membro do COMECON');
+      break;
+    case 'askComecon':
+      need(f, !!w?.comecon && s.world.comecon.lead !== c.id, 'ser membro do COMECON, sem liderá-lo');
+      need(f, c.mon.program < 0, 'nenhum empréstimo em curso');
+      need(f, comeconHelps(s.world), 'líder do bloco com as contas em ordem');
+      need(f, c.sfc.res < 0.8 * reserveGoal(c) || serviceShare(c) > TALKS_AT, 'reservas abaixo de 80% da meta, ou juros acima de 25% da receita');
       break;
     case 'closePorts':
       need(f, !c.econ.closedPorts, 'portos ainda abertos');

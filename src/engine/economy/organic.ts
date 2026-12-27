@@ -2,7 +2,9 @@
 import { normal, range, type Rng } from '../rng.ts';
 import { skillMods } from '../systems/skills.ts';
 import type { Archetype1771, ColonyType, Country, Province } from '../types.ts';
+import { THETA2 } from './limits.ts';
 import { planOutput } from './plan.ts';
+import { wayFactory, wayFarm, wayTrade } from './planned.ts';
 
 export const ALPHA = 0.35;
 const G_AGR = 0.001;
@@ -35,9 +37,6 @@ const kindOf = (c: Country): Kind => c.colonyType ?? (c.archetype as Archetype17
 
 /** Antes da decolagem (B2): sem θ, o produto e o salário são os da Era 0. */
 export const NO_INDUSTRY = { theta: 0, aInd: 4500, yInd: 0, canals: 0, ga: 0, ga0: 0, patents: false, infant: false, hist: [], inst: 0, energy: 0, adapt: {}, adaptYear: [-1, -1, -1, -1], rent: 0, fund: 0, saving: false, thrift: 0 } satisfies Partial<Country['econ']>;
-/** θ da Era 2 (B2): até aqui a indústria nascente protege e encarece. */
-export const THETA2 = 0.22;
-export const THETA_MAX = 0.55;
 export const nascent = (c: Country) => c.econ.infant && c.econ.theta < THETA2;
 
 /** PIB com a demanda no normal. As parcelas setoriais somam 100% deste, não do efetivo. */
@@ -47,13 +46,16 @@ export const gdp = (c: Country) => potentialGdp(c) * (1 + (c.sfc?.gap ?? 0));
 /** Abertura que sobra com os portos fechados. */
 export const reach = (c: Country) => c.econ.open * (c.econ.closedPorts ? 0.15 : 1);
 /** Comércio exterior / PIB de fato: portos fechados deixam 15%, o monopólio estatal da planificação corta à metade, e as habilidades ampliam. */
-export const openness = (c: Country) => reach(c) * (c.econ.plan ? 0.5 : 1) * (1 + skillMods(c).trade);
+export const openness = (c: Country) => reach(c) * wayTrade(c) * (1 + skillMods(c).trade);
 const rMerc = (c: Country, coastal: boolean) => 0.08 * (1 + (coastal ? 0.3 * c.econ.merc : 0));
 
 /** Com subsídio do pão a quebra de safra pesa metade no salário real. */
 const harvestPull = (c: Country) => (c.policy.subsidy && c.econ.harvest < 1 ? Math.sqrt(c.econ.harvest) : c.econ.harvest);
 /** Salário sem o choque de safra do ano. */
 export const wageBase = (c: Country) => c.wageRatio / harvestPull(c);
+
+/** Carvão acessível: a bacia do país, o que canais e ferrovias alcançam e, da Era 3 em diante, a energia importada. */
+export const coalAccess = (c: Country) => Math.min(1, c.coal + 0.4 * c.econ.canals + c.econ.energy);
 
 /** Estoques guardados em % do PIB. */
 const STOCKS = ['cash', 'res', 'ext', 'credit', 'trend', 'remit', 'ca', 'nx'] as const;
@@ -70,10 +72,10 @@ export function output(c: Country, coastal: boolean, gap?: number) {
   const civ = 1 - 0.85 * c.mil.mob, keep = 1 - c.mil.warDmg;
   const x = e.x * ((1 + e.ga) / (1 + e.ga0));
   const trend = e.aAgr * x ** ALPHA * (la * civ) ** (1 - ALPHA) * (1 + 0.15 * e.enclosure) * keep;
-  e.yAgr = trend * e.harvest;
+  e.yAgr = trend * e.harvest * (e.way ? wayFarm(c) : 1);
   e.yMan = e.aMan * (1 + e.hArt) * (c.pop - la0) * (1 - e.theta) * civ * keep;
   e.yMerc = rMerc(c, coastal) * e.kMerc * keep;
-  e.yInd = (e.plan ? planOutput(c) : e.theta * c.pop * e.aInd) * civ * keep;
+  e.yInd = (e.plan ? planOutput(c) : e.theta * c.pop * e.aInd) * civ * keep * (e.way ? wayFactory(c) : 1);
   const y = gdp(c);
   c.gdpPerCap = y / c.pop;
   if (before > 0) {
@@ -96,7 +98,7 @@ export function initEconomy(c: Country, provinces: Province[], coastal: boolean,
   const agrLabor = at?.agrLabor ?? Math.min(0.97, Math.max(0.1, 1 - c.demo.urban - START[kindOf(c)].proto));
   const la = c.pop * agrLabor * (1 - theta);
   const hArt = (0.012 * c.gguild * (1 - 0.5 * c.gguild)) / DELTA_H; // estado estacionário
-  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure, enclosing: 'free', companyLoss: 0, serfdom: false, closedPorts: false, plan: null, ...structuredClone(NO_INDUSTRY) };
+  c.econ = { x, aAgr: 0, aMan: 0, agrLabor, kMerc: 0, hArt, kappa: 0, yAgr: 0, yMan: 0, yMerc: 0, harvest: 1, merc, comp, bFin, open: s.open, enclosure, enclosing: 'free', companyLoss: 0, serfdom: false, closedPorts: false, plan: null, way: null, ...structuredClone(NO_INDUSTRY) };
   const yAgr = s.sAgr * Y;
   c.econ.kMerc = Math.min(s.kY * Y, (0.5 * (1 - s.sAgr) * Y) / rMerc(c, coastal));
   const yMan = Y - yAgr - rMerc(c, coastal) * c.econ.kMerc - (at ? theta * c.pop * at.aInd : 0);

@@ -647,9 +647,10 @@ describe('bancos centrais modernos', () => {
 
 describe('save v11 → v12', () => {
   it('mesma economia dos soberanos, mundo sem pactos, colônias com crédito, e a crise aberta resolve', () => {
-    const s = keepPeace(newGame1771(81));
+    const s = keepPeace(newGame1771(85));
     s.playerId = find(s, (c) => c.archetype === 'maritimo').id;
     run(s, 900);
+    expect(s.world.countries.every((c) => c.alive)).toBe(true); // a v11 não conhecia Estados extintos: com um deles, o save não seria de verdade
     const me = s.world.countries[s.playerId];
     me.pol!.crisis = null;
     openCrisis(s, me, 'riot', { psi: 0.6, mass: 0.5, elite: 0.5, state: 0.5 }, rig());

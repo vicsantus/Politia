@@ -3,8 +3,9 @@
 import { signals } from '../economy/adapter.ts';
 import { tide } from '../economy/eras.ts';
 import { offGold, ownRate, setCurrency } from '../economy/money.ts';
-import { deactivatePlan } from '../economy/plan.ts';
+import { leaveWay, setPhase, takeExit } from '../economy/planned.ts';
 import { align, canBorrow, standBy } from '../systems/blocs.ts';
+import { askComecon } from '../systems/comecon.ts';
 import { abolish, grantDominion, submit } from '../systems/colonies.ts';
 import { addHostility, canDip, doDip, sanctionOf, signPact } from '../systems/diplomacy.ts';
 import { FA_CRIT, shock } from '../systems/groups.ts';
@@ -31,6 +32,7 @@ export interface CrisisOption {
   bread?: true; // liga o subsídio do pão (o decreto alterna; aqui só liga)
   relief?: number; // alívio do serviço da dívida (a IA pesa na crise fiscal da Coroa)
   ok?: (s: Ctx, c: Country) => boolean; // trava
+  hide?: (c: Country) => boolean; // fora de cogitação neste país: a carta nem a mostra
   act?: (s: GameState, c: Country, trigger: Record<string, number>) => void; // efeito que não cabe nos campos acima
 }
 
@@ -189,6 +191,7 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
       { loy: { SIN: -0.15, GC: 0.05 }, psi: 0.05, relief: 0.4, ok: (_, c) => canBorrow(c), act: (s, c) => standBy(s, c) }, // C1: FMI
       // Doc 5, arquétipo 2. Na crise o alívio é na hora, e uma renegociação que já corria não desconta duas vezes
       { loy: { GC: -0.1 }, relief: 0.35, ok: (s, c) => available(s, c, 'restructure').ok, act: (s, c) => ((c.policy.pending = c.policy.pending.filter((p) => p.id !== 'restructure')), restructureDebt(s, c)) },
+      { loy: { IE: -0.05, FA: 0.03 }, relief: 0.3, hide: (c) => !c.econ.plan, ok: (s, c) => available(s, c, 'askComecon').ok, act: (s, c) => askComecon(s, c) },
     ],
   },
   // A6: morte do monarca e sorteio de P(CriseSuc) (image204); golpe × 3 por 12 meses
@@ -274,6 +277,7 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
       { decree: 'leaveGold', ok: (s, c) => available(s, c, 'leaveGold').ok },
       { loy: { GC: -0.1 }, ok: (_, c) => c.policy.rates.customs < 38, act: (_, c) => ((c.policy.rates.customs = Math.min(LEVER.customs.max, c.policy.rates.customs + 3)), breakBanks(c, 0, 0.2)) },
       { loy: { SIN: -0.12, GC: 0.05 }, ok: (_, c) => canBorrow(c), act: (s, c) => standBy(s, c) }, // C1: FMI
+      { loy: { IE: -0.05, FA: 0.03 }, hide: (c) => !c.econ.plan, ok: (s, c) => available(s, c, 'askComecon').ok, act: (s, c) => askComecon(s, c) },
     ],
   },
   // Doc 3 §1: coorte jovem grande e sem trabalho na cidade
@@ -478,11 +482,41 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
         axes: { lib: 0.12 },
         loy: { GC: 0.15, BUR: -0.2, SIN: -0.15 },
         act: (s, c) => {
-          if (c.econ.plan) deactivatePlan(s, c);
+          leaveWay(s, c);
           c.sfc.norm += 3; // a demanda cai em relação à normal: hiato de uns −6% no primeiro ano
         },
       },
       { psi: 0.1, loy: { BUR: 0.08, FA: 0.05 }, act: (_, c) => c.econ.plan && (c.econ.plan.low = 2) },
+      // Doc 8: as duas saídas que não largam o caminho
+      { loy: { GC: 0.1, EA: 0.1, BUR: -0.08, SIN: -0.05 }, ok: (_, c) => !!c.econ.way && c.econ.way.phase <= 2 && !c.econ.way.exit, act: (s, c) => (c.econ.plan && (c.econ.plan.low = 0), takeExit(s, c, 'dual')) },
+      { loy: { SIN: 0.12, BUR: -0.2 }, ok: (_, c) => !!c.econ.way && c.econ.way.phase <= 2 && !c.econ.way.exit, act: (s, c) => takeExit(s, c, 'self') },
+    ],
+  },
+  // Doc 8: abolir o que ainda se precisa. `from`: a fase de antes do salto
+  warCommunism: {
+    cooldown: 60,
+    options: [
+      { psi: 0.18, loy: { FA: 0.05, SIN: -0.12, EA: -0.15 } },
+      { psi: 0.05, loy: { BUR: -0.05, IE: 0.04 }, act: (s, c, { from }) => c.econ.way && setPhase(s, c, from as 1 | 2 | 3) },
+      { loy: { EA: 0.12, GC: 0.05, BUR: -0.08 }, act: (s, c, { cut }) => { if (!c.econ.way) return; takeExit(s, c, 'dual'); c.econ.plan!.a *= 1 + (0.3 * cut) / 100; } }, // a NEP devolveu um terço em poucos anos
+    ],
+  },
+  // Doc 8: a crise da tesoura de 1923. O campo planta para si
+  scissors: {
+    cooldown: 48,
+    options: [
+      { loy: { EA: 0.12, SIN: -0.05 }, act: (_, c) => c.econ.way && ((c.policy.rates.farmQuota = Math.min(30, c.policy.rates.farmQuota)), (c.econ.way.scissors -= 1)) },
+      { psi: 0.12, loy: { EA: -0.25, FA: 0.03, IE: -0.08 }, act: (_, c) => (shiftTrust(c, -0.05), c.econ.way && (c.econ.way.scissors -= 0.4), (c.econ.aAgr *= 0.96)) },
+      { debt: 2, loy: { SIN: 0.03 }, act: (_, c) => (c.sfc.res *= 0.7) },
+    ],
+  },
+  // Doc 8: energia, pisos ou conselhos já não sustentam a fase
+  planRetreat: {
+    cooldown: 24,
+    options: [
+      { psi: 0.03, loy: { IE: -0.05, GC: 0.05 }, act: (s, c) => c.econ.way && c.econ.way.phase > 1 && setPhase(s, c, (c.econ.way.phase - 1) as 1 | 2 | 3) },
+      { psi: 0.15, loy: { SIN: -0.1, BUR: 0.05 }, act: (_, c) => c.econ.plan && (c.econ.plan.a *= 0.97) },
+      { loy: { EA: 0.08, GC: 0.08, BUR: -0.08 }, act: (s, c) => c.econ.way && takeExit(s, c, 'dual') },
     ],
   },
   // Doc 4 §4: a retaliação custa aos dois, e o parceiro neutro ganha o comércio desviado
@@ -735,7 +769,7 @@ export const CRISES: Record<CrisisId, { cooldown: number; options: CrisisOption[
         act: (s, c, { other, luck }) => {
           const foe = s.world.countries[other];
           if (luck < 0.7) return void (ease(s, 0.2), psiShock(c, -0.06), foe.pol && shock(foe, { FA: -0.08 }));
-          if (luck < 0.99) return void (ease(s, -0.1), psiShock(c, 0.1), foe.pol && psiShock(foe, 0.1)); // ninguém cede
+          if (luck < 0.995) return void (ease(s, -0.1), psiShock(c, 0.1), foe.pol && psiShock(foe, 0.1)); // ninguém cede
           if (foe.pol && !inWar(c) && !inWar(foe)) startWar(s, c.id, foe.id, 'conquest', localRng(s, c));
         },
       },

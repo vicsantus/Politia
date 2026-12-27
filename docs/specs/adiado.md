@@ -11,7 +11,7 @@ Por que este arquivo existe: a Fase 3 foi dividida em 3a (indústria), 3b (socie
 | Item | Seção do doc | Vai para | Situação |
 |---|---|---|---|
 | ARA do FMI e GFN, e o caixa do FMI: o empréstimo da 6c não sai de cota nenhuma | 19 variáveis; Referência Operacional | quando faltar dinheiro ao fundo for uma escolha do jogo | NÃO implementado |
-| COMECON e Banco Mundial: a planificação não tem um FMI próprio | doc 9 C1 | Fase 8, com o socialismo em fases | NÃO implementado |
+| Banco Mundial: empréstimo longo para obra, escola e água. O COMECON entrou na 8a | doc 9 C1 | Fase 8c | NÃO implementado |
 | Núcleo da inflação separado de alimentos e energia | 19 variáveis | quando o jogador precisar ver os dois | NÃO implementado |
 | Filtro HP do hiato de crédito. A 3c usa média móvel (`sfc.ts`, `shortcut:`) | Hiato de crédito | quando houver histórico de crédito por país | NÃO implementado |
 
@@ -30,7 +30,7 @@ A 4a trouxe integridade, valores por coorte, coesão, confiança, crime, censura
 
 | Item | Vai para | Situação |
 |---|---|---|
-| As 4 fases e 2 ramificações do doc 8. O modo `PLAN` se alcança jogando desde a 6a, com a Era 4 e o Comunismo Leninista no poder | Fase 8 | NÃO implementado |
+| Valor-trabalho por bem, razão $P/V$ e índices de Beer (doc 8). As 4 fases e as 2 saídas entraram na 8a | quando houver mais de um produto | NÃO implementado |
 
 A 4c trouxe ideologias, habilidades, IA ideológica e o modo `PLAN`: `docs/pesquisa/equacoes/ideologias-a4.md` e `docs/specs/skills.md`.
 
@@ -52,7 +52,7 @@ A 5a trouxe comércio bilateral, crédito das colônias, pactos, sanções, oper
 
 | Item | Vai para | Situação |
 |---|---|---|
-| Alavancas modernas do hegêmona: petrodólar, refino de minerais, patentes, arbitragem, sanção financeira | Fase 8 | NÃO implementado |
+| Alavancas modernas do hegêmona: petrodólar, refino de minerais, patentes, arbitragem, sanção financeira | Fase 8c | NÃO implementado |
 
 A 5c trouxe tributo, Domínio, colonização, protetorados, independências, as 3 rotas da abolição, a revolta escrava, o ciclo de Arrighi e a colônia jogável: `docs/pesquisa/equacoes/colonias-b4.md` e `hegemonia-doc6.md`.
 
@@ -63,9 +63,9 @@ A 5c trouxe tributo, Domínio, colonização, protetorados, independências, as 
 | Sobra do caixa do Tesouro entrando na demanda, da Era 3 em diante (`shortcut:` em `state.ts`). Estava no plano da 6b | a decidir | NÃO implementado |
 | Cadeiras por distrito, desproporção, partidos que se movem por regra e cadeia do decreto à execução (doc 2) | quando houver parlamento com cadeiras | NÃO implementado |
 | Imposto comum que encolhe com a renda do petróleo, 0,20 a 0,30 p.p. por ponto (doc 4). Hoje a IA baixa imposto só porque o orçamento fecha | quando houver um caso em que isso mude a decisão | NÃO implementado |
-| Minerais críticos, água compartilhada e refino (doc 4 e doc 6) | Fase 8, com a hegemonia moderna | NÃO implementado |
+| Minerais críticos, água compartilhada e refino (doc 4 e doc 6). Água sem reter rio e sem guerra (decisão de 27/12/2026) | Fase 8c | NÃO implementado |
 | Cascatas da policrise com canais próprios (doc 5 §4). A 6d avisa e pesa em Ψ | quando o aviso não bastar | PARCIAL |
-| Marcos de legado do comunismo e do Estado mínimo | Fase 8 | NÃO implementado |
+| Estado mínimo e Corredor Estreito (doc 7), com o marco de legado | Fase 8b | NÃO implementado |
 
 A 6d trouxe petróleo, modelos do C3, eleições, 11 crises, policrise e legado: `docs/pesquisa/equacoes/moderna-6d.md`.
 
@@ -85,6 +85,10 @@ A arquitetura está pronta: `src/ui/lang/` tem um arquivo por idioma, com o tipo
 |---|---|---|
 | Outros idiomas. Faltam tirar os textos de `src/ui/text.ts`, dos painéis, das mensagens de `src/engine/unlock.ts` e o `pt-BR` fixo de `fmt`. Os nomes de regime são dados do save (`c.regime`): a tradução deles fica na tela, e não no motor. Depois, o seletor em Opções | quando houver o segundo idioma | PARCIAL |
 | Música e volume: um campo em `Settings` e o controle em Opções | quando houver música | NÃO implementado |
+
+## O que a 8a deixou
+
+Da transição socialista ficou só o que pede mais de um produto (doc 9 A4, acima). A IA compra habilidades da Era 1 em diante e aprende com as crises da Era 3 em diante: antes disso, as duas coisas mudavam as revoluções e os bancos do século XIX.
 
 ## Isenções do D1
 

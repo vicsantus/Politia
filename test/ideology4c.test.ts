@@ -6,6 +6,7 @@ import { DECREE, LEVER } from '../src/engine/content/levers.ts';
 import { COST, IDEOLOGIES, SKILL, SKILLS } from '../src/engine/content/skills.ts';
 import { gdp } from '../src/engine/economy/organic.ts';
 import { activatePlan, deactivatePlan, planKY, quarterPlan, stagnant } from '../src/engine/economy/plan.ts';
+import { leaveWay, rupture } from '../src/engine/economy/planned.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { explain } from '../src/engine/explain.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
@@ -344,18 +345,16 @@ describe('planificação (estado forçado: o motor para na Era 2)', () => {
     return { s, c };
   };
 
-  it('só abre na Era 4, com leninistas no poder e Estado capaz, e caduca se eles caírem no prazo', () => {
+  it('só abre depois da ruptura (fase 1), e caduca se ela for desfeita no prazo', () => {
     const { s, c } = soviet();
-    expect(available(s, c, 'centralPlanning')).toEqual({ ok: true, falta: [] });
-    for (const era of [0, 1, 2] as const) expect(available(s, Object.assign(c, { era }), 'centralPlanning').ok).toBe(false);
-    c.era = ERA4;
-    expect(available(s, Object.assign(c, { cest: 0.45 }), 'centralPlanning').ok).toBe(false);
-    c.cest = 0.6;
+    expect(available(s, c, 'centralPlanning').ok).toBe(false);
     expect(available(s, c, 'marketReform').ok).toBe(false);
+    rupture(s, c);
+    expect(available(s, c, 'centralPlanning')).toEqual({ ok: true, falta: [] });
     for (const g of GROUPS) c.pol!.groups[g].loy = 0.9;
     decree(s, c, 'centralPlanning');
     expect(c.policy.pending.map((p) => p.id)).toEqual(['centralPlanning']);
-    c.pol!.leader.ideology = 'conservatism';
+    leaveWay(s, c);
     s.tickIndex = c.policy.pending[0].due;
     enactDue(s, c);
     expect([c.econ.plan, c.policy.pending]).toEqual([null, []]);

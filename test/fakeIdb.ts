@@ -2,9 +2,11 @@
 export function fakeIdb(version = 0, stores: Record<string, Map<string, unknown>> = {}) {
   const box = { version, stores, full: false };
   const later = (fn: () => void) => void setTimeout(fn);
+  let waiting = 0; // pedidos sem resposta: como no banco de verdade, a transação só fecha depois deles
   const request = (value: () => unknown) => {
     const req: any = { result: undefined };
-    later(() => ((req.result = value()), req.onsuccess?.()));
+    waiting++;
+    later(() => ((req.result = value()), waiting--, req.onsuccess?.()));
     return req;
   };
   const store = (name: string) => {
@@ -23,7 +25,8 @@ export function fakeIdb(version = 0, stores: Record<string, Map<string, unknown>
     createObjectStore: (n: string) => ((box.stores[n] = new Map()), store(n)),
     transaction(_: string[], mode: string) {
       const tx: any = { error: null, objectStore: store };
-      setTimeout(() => (box.full && mode === 'readwrite' ? ((tx.error = new Error('sem espaço')), tx.onabort?.()) : tx.oncomplete?.()), 5);
+      const end = () => (waiting ? void setTimeout(end, 1) : box.full && mode === 'readwrite' ? ((tx.error = new Error('sem espaço')), tx.onabort?.()) : tx.oncomplete?.());
+      setTimeout(end, 5);
       return tx;
     },
   };
@@ -34,7 +37,8 @@ export function fakeIdb(version = 0, stores: Record<string, Map<string, unknown>
         const old = box.version;
         box.version = v;
         if (old < v) req.onupgradeneeded?.();
-        setTimeout(() => req.onsuccess?.(), old < v ? 5 : 0);
+        const ready = () => (waiting ? void setTimeout(ready, 1) : req.onsuccess?.());
+        setTimeout(ready, old < v ? 5 : 0);
       });
       return req;
     },

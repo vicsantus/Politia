@@ -2,7 +2,7 @@
 import { ADAPT } from '../content/eras.ts';
 import { COST, GOAL_BONUS, INCOME, LOYALTY, SCALE, SKILL, type SkillKey } from '../content/skills.ts';
 import { logEvent } from '../events.ts';
-import type { AdaptId, Country, DecreeId, GameState, GroupId, IdeologyId } from '../types.ts';
+import type { AdaptId, Country, DecreeId, GameState, GroupId, IdeologyId, IdeologyState } from '../types.ts';
 import { isDemocracy, type Unlock } from '../unlock.ts';
 import { inAnyWar, cens } from './state.ts';
 
@@ -87,11 +87,20 @@ function adaptMods(c: Country): SkillMods {
   return out;
 }
 
-/** Soma das habilidades da família no poder e das adaptações em vigor. A IA não compra nós, então quase sempre é a conta pronta. */
+/** A última soma de cada país, e do que ela depende. Os nós entram com `push`, por isso o tamanho da lista também conta. */
+const summed = new WeakMap<IdeologyState, { owned: string[]; n: number; now: IdeologyId; adapt: Country['econ']['adapt'] | undefined; out: SkillMods }>();
+/** Soma das habilidades da família no poder e das adaptações em vigor. É lida dezenas de vezes por tick: só refaz a conta quando algo muda. */
 export function skillMods(c: Country): SkillMods {
-  const owned = c.pol?.ideo.owned, base = adaptMods(c);
-  if (!owned?.length) return base;
-  const now = ruling(c), mine = owned.map((id) => SKILL.get(id)!).filter((k) => k.ideology === now);
+  const ideo = c.pol?.ideo;
+  if (!ideo?.owned.length) return adaptMods(c);
+  const { owned } = ideo, now = ruling(c), adapt = c.econ?.adapt, was = summed.get(ideo);
+  if (was && was.owned === owned && was.n === owned.length && was.now === now && was.adapt === adapt) return was.out;
+  const out = sumMods(adaptMods(c), owned, now);
+  summed.set(ideo, { owned, n: owned.length, now, adapt, out });
+  return out;
+}
+function sumMods(base: SkillMods, owned: string[], now: IdeologyId): SkillMods {
+  const mine = owned.map((id) => SKILL.get(id)!).filter((k) => k.ideology === now);
   if (!mine.length) return base;
   const out: SkillMods = { ...base, loy: { ...base.loy }, fast: [...base.fast] };
   for (const { tier, effects } of mine)

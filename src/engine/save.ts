@@ -2,6 +2,8 @@ import { initIndustry } from './economy/industry.ts';
 import { MODERN_TAXES, noModern } from './content/levers.ts';
 import { emptyMoney } from './economy/money.ts';
 import { emptyBloc } from './systems/blocs.ts';
+import { emptyComecon } from './systems/comecon.ts';
+import { matureWay } from './economy/planned.ts';
 import { emptyLegacy } from './systems/modern.ts';
 import { placeOil } from './economy/oil.ts';
 import { industrialShare } from './economy/eras.ts';
@@ -201,6 +203,22 @@ function addModern(s: any) {
   }
 }
 
+/**
+ * Transição socialista (8a): quem já planificava entra na fase 2 com tudo parado, e o produto não muda. Sem COMECON nem lições: o país as aprende daqui em
+ * diante. Roda antes das outras etapas, que já calculam produção e receita. Pode rodar mais de uma vez.
+ */
+function addWays(s: any) {
+  const w: World = s.world;
+  w.comecon ??= emptyComecon();
+  if (s.legacy) s.legacy.comSince ??= -1;
+  for (const c of w.countries) {
+    for (const r of [c.policy?.rates, c.policy?.target]) if (r) (r.farmQuota ??= 0), (r.planNet ??= 0);
+    if (c.fiscal) c.fiscal.spending.planNet ??= 0;
+    if (c.econ) c.econ.way ??= c.econ.plan ? matureWay(s.year) : null;
+    c.lessons ??= null;
+  }
+}
+
 /** Séries que cada versão guardava: cada passo acrescenta só as dele. */
 const SERIES_V7 = SERIES.slice(0, 11), SERIES_V8 = SERIES.slice(0, 15), SERIES_V9 = SERIES.slice(0, 18);
 
@@ -323,6 +341,8 @@ const migrations: Record<number, (s: any) => any> = {
   16: (s) => ({ ...s, schemaVersion: 17, quarters: [] }),
   // v17 → v18: mesmas séries; addModern já rodou
   17: (s) => ({ ...s, schemaVersion: 18, quarters: [] }),
+  // v18 → v19: mesmas séries; addWays já rodou
+  18: (s) => ({ ...s, schemaVersion: 19, quarters: [] }),
 };
 
 export function migrate(raw: any): GameState {
@@ -332,6 +352,7 @@ export function migrate(raw: any): GameState {
   if (s?.schemaVersion >= 3 && s.schemaVersion < 14) addWar(s), addColonies(s.world);
   if (s?.schemaVersion >= 3 && s.schemaVersion < 17) addBlocs(s.world);
   if (s?.schemaVersion >= 3 && s.schemaVersion < 18) addModern(s);
+  if (s?.schemaVersion >= 3 && s.schemaVersion < 19) addWays(s);
   while (s?.schemaVersion < SCHEMA_VERSION) {
     const m = migrations[s.schemaVersion];
     if (!m) throw new Error(`Save sem migração a partir da versão ${s.schemaVersion}`);

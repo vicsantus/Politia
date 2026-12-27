@@ -2,6 +2,7 @@
 import { gdp, openness, potentialGdp } from '../economy/organic.ts';
 import { live, tanzi } from '../economy/money.ts';
 import { planSpending, planSurplus } from '../economy/plan.ts';
+import { marketShare } from '../economy/planned.ts';
 import { DEFAULT_RATES, FISCAL_START, LEVER, MODERN_SPENDS, TAXES } from '../content/levers.ts';
 import { range, type Rng } from '../rng.ts';
 import { available, CEDULAR, coloniesOf, LAND_CAP, NO_CADASTRE, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
@@ -112,7 +113,8 @@ export function iqTarget(c: Country): number {
   const f = c.fiscal, a = c.axes;
   const curbs = 0.45 * a.lib + 0.3 * a.leg + 0.25 * c.cest + 0.12 * +f.civilService - 0.12 * cens(c);
   // Subsídio e dólar de dois preços compram favor (doc 1)
-  const favors = 0.03 * c.policy.rates.subsidies + 0.15 * Math.min(1, c.mon?.pfx ?? 0);
+  const free = c.econ ? marketShare(c) : 0; // comprar pelo preço do plano e vender pelo do mercado
+  const favors = 0.03 * c.policy.rates.subsidies + 0.15 * Math.min(1, c.mon?.pfx ?? 0) + 0.6 * free * (1 - free);
   const chances = 0.35 * c.privest + 0.25 * c.gguild + 0.2 * c.econ.comp + 0.2 * a.pers + 0.12 * +f.taxFarming + favors;
   return clip(0.55 + 0.5 * (curbs - chances) + (f.bigBangUntil >= 0 ? 0.15 : 0) + skillMods(c).iq, 0.05, 0.95);
 }
@@ -273,6 +275,7 @@ export function collect(s: Ctx, c: Country) {
   sp.debt = f.coupon * c.debtPct;
   sp.war = inCivilWar(c) ? 1.5 : 0;
   sp.propaganda = c.policy.rates.propaganda;
+  sp.planNet = c.policy.rates.planNet;
   sp.nukes = nukeCost(c);
   for (const k of MODERN_SPENDS) sp[k] = spendOf(c, k);
   sp.campaign = warEffort(c) * (c.mil.finance === 'fiat' ? 0.5 : 1); // a emissão paga a outra metade
@@ -402,7 +405,7 @@ export function initInstitutions(c: Country, migrated = false) {
 /** Tesouro vazio, sem receita nem gasto além da corte. */
 export const emptyFiscal = (c: Country, court: number): Country['fiscal'] => ({
   revenue: Object.fromEntries(TAXES.map((k) => [k, 0])) as Record<Tax, number>,
-  spending: { court, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0, propaganda: 0, campaign: 0, reparations: 0, empire: 0, nukes: 0, ...noSpend() },
+  spending: { court, army: 0, cadastre: 0, canals: 0, schools: 0, subsidy: 0, debt: 0, war: 0, plan: 0, propaganda: 0, campaign: 0, reparations: 0, empire: 0, nukes: 0, planNet: 0, ...noSpend() },
   colonialRev: 0,
   oilRev: 0,
   coupon: 0.025 + 0.05 * (1 - c.phiCred), // GB Φ 0,8 → 3,5% (âncora 3,3%); França Φ 0,2 → 6,5% (âncora 6,8%)

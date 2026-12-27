@@ -1,6 +1,7 @@
 // Sociedade e economia da Era 3 em diante (doc 3, doc 5 e doc 9 C3): modelos de desenvolvimento, moradia, idosos, nativismo, internet, populismo, pandemias,
 // policrise e legado. Equações e design: docs/pesquisa/equacoes/moderna-6d.md.
 import { modernity } from '../economy/eras.ts';
+import { dls, moneyless } from '../economy/planned.ts';
 import { applyTfp, gdp, openness } from '../economy/organic.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
@@ -58,7 +59,7 @@ export function yearModern(s: GameState, r: Rng) {
     // Moradia: a cidade cresce mais rápido do que se constrói (doc 3 §4)
     const grow = Math.max(0, d.urban - S.urb0), come = Math.max(0, S.migRate);
     S.urb0 = d.urban;
-    S.housing = clip(S.housing + M * (1.6 * 4 * grow + 2.2 * 4 * come + 0.02 * clip(c.sfc.credit / 100)) - 0.014 * (1 + c.policy.rates.canals / 1.5) - 0.025 * S.housing);
+    S.housing = clip(S.housing + M * (1.6 * 4 * grow + 2.2 * 4 * come + 0.02 * clip(c.sfc.credit / 100)) - 0.014 * (1 + c.policy.rates.canals / 1.5) - (moneyless(c) ? 0.04 : 0) - 0.025 * S.housing); // sem dinheiro, a casa é um dos bens gratuitos
     S.net = online(g, c);
     S.nativism = clip(S.nativism + 0.2 * (clip(0.12 + 14 * come * (1 + 0.5 * S.net) + 0.3 * Math.max(0, 0.6 - (S.evi[1] + S.evi[3]) / 2) + 0.8 * Math.max(0, c.sfc.u - 0.06)) - S.nativism));
     S.lowTfr = d.tfr < TRAP ? S.lowTfr + 1 : 0;
@@ -113,11 +114,11 @@ export function countCrisis(s: GameState, c: Country, id: CrisisId) {
 
 // ── Legado ────────────────────────────────────────────────────────
 
-export const emptyLegacy = (): Legacy => ({ got: [], slaves: false, demSince: -1, storm: -1 });
+export const emptyLegacy = (): Legacy => ({ got: [], slaves: false, demSince: -1, storm: -1, comSince: -1 });
 /** Trabalho forçado no país ou nas dependências dele. */
 export const holdsSlaves = (w: World, c: Country) => [c, ...coloniesOf(w, c.id)].some((o) => o.forcedLabor > 0.01);
 /** Anos que cada marco de duração pede. */
-export const LEGACY_YEARS = { hegemony: 20, democracy: 80, storm: 5 };
+export const LEGACY_YEARS = { hegemony: 20, democracy: 80, storm: 5, communism: 10 };
 /** Marcos do país do jogador. Não mexem no mundo nem no sorteio. */
 export function yearLegacy(s: GameState) {
   const w = s.world, c = w.countries[s.playerId], L = s.legacy, t = s.tickIndex;
@@ -136,6 +137,9 @@ export function yearLegacy(s: GameState) {
   win('abolition', L.slaves && !bound);
   win('hegemony', w.hegemony.id === c.id && w.hegemony.phase <= 1 && t - w.hegemony.since >= 12 * Y.hegemony);
   win('democracy', L.demSince >= 0 && s.year - L.demSince >= Y.democracy);
+  const way = c.econ.way, free = way?.phase === 4 && way.councils && dls(c) >= 1;
+  L.comSince = free ? (L.comSince < 0 ? s.year : L.comSince) : -1;
+  win('communism', L.comSince >= 0 && s.year - L.comSince >= Y.communism);
   win('storm', L.storm >= 0 && s.year - L.storm >= Y.storm && recentCrises(c, t) < POLY.count);
   if (L.storm >= 0 && s.year - L.storm >= Y.storm) L.storm = -1;
 }

@@ -7,6 +7,7 @@ import { signals } from '../economy/adapter.ts';
 import { capability, tide } from '../economy/eras.ts';
 import { live } from '../economy/money.ts';
 import { planKY, stagnant } from '../economy/plan.ts';
+import { dls, eroi, saturation, SCISSORS } from '../economy/planned.ts';
 import { reserveGoal } from '../economy/sfc.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
@@ -106,8 +107,8 @@ const LUDDITE = 0.012;
 
 /** Pressão cambial (0–100) que abre a parada súbita (design: o limiar está cortado na imagem). */
 export const SUDDEN_STOP = 20;
-/** Queda do produto que, com o crédito 2 p.p. acima da tendência, quebra os bancos (design; era 0,017 até as guerras da 5b agitarem o comércio, e 0,020 até os impérios da 5c). */
-const SLUMP = 0.022;
+/** Queda do produto que, com o crédito 2 p.p. acima da tendência, quebra os bancos (design; era 0,017 até as guerras da 5b agitarem o comércio, 0,020 até os impérios da 5c, e 0,022 até a IA comprar habilidades, na 8a). */
+const SLUMP = 0.026;
 
 /** Desigualdade horizontal (doc 2 §5, Østby): exclusão política da região, renda abaixo da do núcleo e falta de autonomia. */
 export const exclusion = (c: Country) =>
@@ -189,7 +190,14 @@ export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
   if (s.month !== 1) return;
   const junta = p.juntaSince < 0 ? 0 : t - p.juntaSince;
   if (ready('juntaExit') && c.regime === 'Ditadura Militar' && junta >= 48 && r.next() < 0.25 + (p.psi.v > 0.45 ? 0.1 : 0)) return open('juntaExit', { years: Math.floor(junta / 12), psi: p.psi.v });
-  if (ready('planStagnation') && stagnant(c)) return open('planStagnation', { ky: planKY(c), ky0: c.econ.plan!.ky0, years: c.econ.plan!.low });
+  const way = c.econ.way;
+  if (way && ready('scissors') && way.scissors >= SCISSORS - 0.05) return open('scissors', { scissors: way.scissors, quota: c.policy.rates.farmQuota });
+  if (way && way.phase >= 3 && ready('planRetreat')) {
+    const energy = eroi(s.world, c), floor = dls(c), plenty = saturation(c);
+    if (way.phase === 3 ? energy < 5 || floor < 0.85 : plenty < 0.85 || !way.councils) return open('planRetreat', { phase: way.phase, eroi: energy, dls: 100 * floor, sat: 100 * plenty, councils: +way.councils });
+  }
+  // Na fase 4 a medida já não é o produto: parar de crescer não é crise
+  if (ready('planStagnation') && stagnant(c) && way?.phase !== 4) return open('planStagnation', { ky: planKY(c), ky0: c.econ.plan!.ky0, years: c.econ.plan!.low });
   const harvest = 0.6 + (0.6 * m.harvest) / 100;
   if (ready('subsistence') && harvest < 0.8 && c.wageRatio < 1) return open('subsistence', { harvest, wr: c.wageRatio });
   const rise = f.revHist[2] - f.revHist[0];

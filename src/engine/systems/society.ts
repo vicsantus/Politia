@@ -2,7 +2,8 @@
 // e instituicoes-4a.md.
 import { access, modernity } from '../economy/eras.ts';
 import { socialNorm } from '../economy/money.ts';
-import { THETA2, wageBase } from '../economy/organic.ts';
+import { THETA2 } from '../economy/limits.ts';
+import { wageBase } from '../economy/organic.ts';
 import { mulberry32 } from '../rng.ts';
 import type { Country, Global, Province } from '../types.ts';
 import { sovereign } from '../unlock.ts';

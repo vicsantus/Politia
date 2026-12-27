@@ -183,4 +183,4 @@ Números da 5b. Os de hoje, com impérios, estão em `colonias-b4.md`.
 - **Espiral da dívida de guerra: quase nunca abre nas simulações** (apareceu em 1 de 12 lotes). A IA procura a paz antes de a dívida passar de 130% do PIB com Φ < 0,50. O jogador, que pode insistir, ainda chega lá.
 - Em 20 sementes × 143 anos, nenhum valor inválido, 15 a 22 guerras por rodada (mediana por lote), 2 países industriais em 90% e D1 de 95% em 1850 e 90% em 1870.
 
-Dois números saíram da calibração com as guerras: o limiar de queda do produto na crise bancária foi de 1,7% para 2,0% (hoje 2,2%, `crises-era0.md`), e a IA só procura guerra com serviço da dívida abaixo de 12% da receita. Com 15%, eram 72,5% e não 76% as partidas com 2 industriais.
+Dois números saíram da calibração com as guerras: o limiar de queda do produto na crise bancária foi de 1,7% para 2,0% (hoje 2,6%, `crises-era0.md`), e a IA só procura guerra com serviço da dívida abaixo de 12% da receita. Com 15%, eram 72,5% e não 76% as partidas com 2 industriais.

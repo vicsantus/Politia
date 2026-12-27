@@ -303,9 +303,9 @@ describe('legado', () => {
 describe('troca de país', () => {
   it('os marcos ficam, e a contagem recomeça no país novo', () => {
     const { s, c } = rich(), next = s.world.countries.find((o) => o.pol && o !== c)!;
-    Object.assign(s, { playerId: c.id, handover: { lostName: c.name, annexerId: next.id }, legacy: { got: [{ id: 'industry', year: 1820 }], slaves: true, demSince: 1920, storm: 1980 } });
+    Object.assign(s, { playerId: c.id, handover: { lostName: c.name, annexerId: next.id }, legacy: { got: [{ id: 'industry', year: 1820 }], slaves: true, demSince: 1920, storm: 1980, comSince: 1990 } });
     expect(chooseCountry(s, next.id)).toBe(true);
-    expect(s.legacy).toEqual({ got: [{ id: 'industry', year: 1820 }], slaves: false, demSince: -1, storm: -1 });
+    expect(s.legacy).toEqual({ got: [{ id: 'industry', year: 1820 }], slaves: false, demSince: -1, storm: -1, comSince: -1 });
   });
 });
 

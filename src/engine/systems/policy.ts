@@ -4,7 +4,7 @@ import { DECREE, DECREE_DEBT, DECREE_SHOCK, EMPIRE_DECREES, LAPSING, LEVER, POLI
 import { signals } from '../economy/adapter.ts';
 import { inForce } from '../economy/eras.ts';
 import { offGold, setCurrency } from '../economy/money.ts';
-import { activatePlan, deactivatePlan } from '../economy/plan.ts';
+import { leaveWay, rupture, setPhase, takeExit } from '../economy/planned.ts';
 import { logEvent } from '../events.ts';
 import { available, canOrder, isDemocracy, rateCap, sovereign } from '../unlock.ts';
 import type { AdaptId, Country, DecreeId, GameState, GroupId, LeverId, VetoBy } from '../types.ts';
@@ -16,7 +16,10 @@ import { personalize } from './leaders.ts';
 import { psiShock } from './psi.ts';
 import { icn, localRng, pConst, syncRegime } from './regime.ts';
 import { cutSupply } from './energy.ts';
-import { skillMods } from './skills.ts';
+import { ruling, skillMods } from './skills.ts';
+import { askComecon, joinComecon, leaveComecon } from './comecon.ts';
+import { openCrisis } from './crises.ts';
+import { KIN, readiness, STEP } from './ways.ts';
 import { affPol } from './society.ts';
 import { adjustDebt, inAnyWar, inWar, restructureDebt, warEffort } from './state.ts';
 
@@ -83,6 +86,7 @@ export function agencyOf(c: Country, id: DecreeId, read = real(c)): 'aligned' | 
   if (reform && pers > 0.55 && read('psi') < 0.45 && L.tEdu <= 0.3 && L.tWest <= 0.5) return 'friction';
   if (id === 'consolidateDebt' && pers > 0.75 && svc < 0.3 && L.tEdu < 0) return 'friction';
   if (id === 'revokeAutonomy' && isDemocracy(c) && !inAnyWar(c)) return 'friction';
+  if (STEP[id] && !KIN.includes(ruling(c))) return 'friction'; // qualquer governo pode seguir o caminho; o que não acredita nele paga mais
   return 'aligned';
 }
 
@@ -156,6 +160,20 @@ function toggleAdapt(s: GameState, c: Country, id: AdaptId) {
   c.econ.adapt = adapt;
   c.econ.adaptYear[era - 3] = s.year;
   c.axes.lib = clip(c.axes.lib + (on ? lib : -lib));
+}
+
+/** Meses em que quem saltou não é cobrado de novo pelo mesmo motivo. */
+const LEAP_REST = 36;
+/** Avança na transição socialista. Sem as condições é um salto: a indústria desorganizada perde na proporção do que falta (doc 8: Comunismo de Guerra). */
+function advance(s: GameState, c: Country, id: DecreeId) {
+  const { phase, cut, missing } = readiness(s, c, id)!, w = c.econ.way!, from = w.phase;
+  setPhase(s, c, phase);
+  logEvent(s, { t: s.tickIndex, c: c.id, kind: 'way', way: phase, ...(cut && { cut }) });
+  if (!cut) return;
+  if (c.econ.plan) c.econ.plan.a *= 1 - cut;
+  else c.econ.aInd *= 1 - cut;
+  c.pol!.cooldown.planRetreat = Math.max(c.pol!.cooldown.planRetreat ?? 0, s.tickIndex + LEAP_REST);
+  if (!c.pol!.crisis) openCrisis(s, c, 'warCommunism', { cut: 100 * cut, missing: missing.length, from }, localRng(s, c));
 }
 
 /** Aplica os decretos cujo prazo venceu, com o choque imediato nos grupos (DECREE_SHOCK). */
@@ -292,12 +310,43 @@ export function enactDue(s: GameState, c: Country) {
         erode(c, 0.04, 0.05);
         c.pol!.vacuumUntil = -1; // o expurgo encerra a disputa pela sucessão
         break;
+      case 'nationalize':
+        rupture(s, c);
+        logEvent(s, { t: s.tickIndex, c: c.id, kind: 'way', way: 1 });
+        break;
       case 'centralPlanning':
-        activatePlan(s, c);
+      case 'labourVouchers':
+      case 'abolishMoney':
+        advance(s, c, id);
+        break;
+      case 'selfManagement':
+      case 'dualTrack': {
+        const way = id === 'dualTrack' ? 'dual' : 'self';
+        takeExit(s, c, way);
+        logEvent(s, { t: s.tickIndex, c: c.id, kind: 'way', way });
+        break;
+      }
+      case 'recentralize':
+        setPhase(s, c, 2);
+        logEvent(s, { t: s.tickIndex, c: c.id, kind: 'way', way: 2 });
+        break;
+      case 'councils':
+      case 'endCouncils':
+        c.econ.way!.councils = id === 'councils';
+        break;
+      case 'joinComecon':
+        joinComecon(s, c);
+        break;
+      case 'leaveComecon':
+        leaveComecon(s, c);
+        break;
+      case 'askComecon':
+        askComecon(s, c);
         break;
       case 'marketReform':
         c.axes.lib = clip(c.axes.lib + 0.08);
-        deactivatePlan(s, c);
+        leaveWay(s, c);
+        logEvent(s, { t: s.tickIndex, c: c.id, kind: 'way', ended: true });
         break;
       case 'oilFund':
         c.econ.saving = true;

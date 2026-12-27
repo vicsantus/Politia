@@ -1,6 +1,6 @@
 # Equações — transição socialista e economia sem dinheiro (doc 8, Fase 8)
 
-**NÃO implementado.** Resumo da fonte para planejar sem reler o doc 8. No motor só existe o modo `PLAN` da 4c, que é a Fase 2 daqui em versão simples (`sfc-3c.md`, "Economia planificada"). Onde a imagem está cortada, o que vem entre colchetes é a definição usual, não a fonte.
+**Implementado na 8a**, com os números do motor em `transicao-8a.md`. Isto é o resumo da fonte. Ficaram de fora o valor-trabalho por bem, a razão $P/V$ e os índices de Beer: pedem vários produtos, e o motor tem um só. Onde a imagem está cortada, o que vem entre colchetes é a definição usual, não a fonte.
 
 ## Quatro fases e duas saídas
 

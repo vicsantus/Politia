@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CRISES } from '../engine/content/crises.ts';
 import { crisisOf, optionOk } from '../engine/systems/crises.ts';
 import type { Country, World } from '../engine/types.ts';
 import { crisisText, tickDate } from './text.ts';
@@ -16,6 +17,7 @@ export function CrisisCard({ world, year, country, onChoose }: { world: World; y
         <p>{t.cause(crisis.trigger, (id) => world.countries[id]?.name ?? 'outro país')}</p>
         <div className="crisis-options">
           {t.options.map((label, k) => {
+            if (CRISES[crisis.id].options[k].hide?.(country)) return null;
             const ok = optionOk({ year, world }, country, crisis.id, k);
             return (
               <button key={k} className={k === 0 && t.options.length === 1 ? 'primary' : ''} disabled={!ok || sent >= 0} aria-busy={sent === k} onClick={() => (setSent(k), onChoose(k))}>

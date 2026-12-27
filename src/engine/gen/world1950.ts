@@ -241,7 +241,7 @@ export function newGame1950(seed: number): GameState {
       axes,
       demo: { urban: near(s.urban), literacy, tfr: away(s.tfr), e0: near(s.e0), gini: v(s.gini) },
       policy: { rates: { land: 0, tithe: 0, customs: 0, excise: 0, income: 0, army: 0, cadastre: 0, canals: kind === 'colonia' ? 0 : 1.5, schools: 0, censorship: 0, propaganda: 0, ...noModern() }, subsidy: false, pending: [], target: null! },
-      pol: null, mil: emptyMil(), col: null, freeing: false,
+      pol: null, mil: emptyMil(), col: null, freeing: false, lessons: null,
       soc: null!, sfc: null!, mon: { ...emptyMoney(), pi: v(s.pi) }, econ: null!, fiscal: null!, classes: null!,
     } satisfies Country;
   });
@@ -253,6 +253,7 @@ export function newGame1950(seed: number): GameState {
     global: { perezEra: 4, yFrontier: Math.max(18600, us.gdpPerCap), mach: MACHINES, normTerritorialIntegrity: 0.85, normDecolonization: 0.42, globalMetallicRatio: 15.5, globalWaveRev: 0, borderVersion: 0, abolitionPressure: 0.95, front: FRONT, ideas: INVENTED, conference: 1945, bretton: 1945, anchor: us.id, indus: industrialShare(countries), oil: 1 },
     countries, provinces, dip: emptyDip(), war: emptyWar(), hegemony: { ...emptyHegemony(), id: us.id, phase: 1, since: T1950 },
     bloc: { ...emptyBloc(), lead: [us.id, ussr.id], since: 1947, tension: 0.62, last: [us.gdpPerCap, ussr.gdpPerCap] },
+    comecon: { lead: ussr.id, since: T1950 - 12 },
   };
   const s: GameState = { schemaVersion: SCHEMA_VERSION, scenario: '1950', seed, tickIndex: T1950, rng: (seed ^ 0x5bd1e995) >>> 0, year: 1950, month: 2, playerId: -1, world, events: [], history: [], quarters: [], legacy: emptyLegacy(), handover: null };
   const side: Partial<Record<Kind1950, () => BlocSide | undefined>> = { ocidental: () => 0, asiatico: () => 0, satelite: () => 1, recente: () => 2, semiperiferia: () => (r.next() < 0.5 ? 0 : undefined), oligarquia: () => (r.next() < 0.3 ? 0 : undefined) };
@@ -324,7 +325,7 @@ export function newGame1950(seed: number): GameState {
     for (const id of ['hyperinflation', 'stagflation', 'balanceSheet', 'contestedElection'] as const) p.cooldown[id] = T1950 + GRACE;
     if (c.regime === 'Ditadura Militar') p.juntaSince = T1950 - int(r, 12, 36);
     if (isDemocracy(c)) p.rule = c.archetype === 'ocidental' ? pick(r, ['pr', 'pr', 'twoRound', 'smd'] as const) : c === us ? 'smd' : pick(r, ['pr', 'smd'] as const);
-    if (planned(c)) activatePlan(s, c);
+    if (planned(c)) activatePlan(s, c), (c.econ.way!.comecon = true);
     c.mon.fund = c.centralBank && !planned(c);
   }
 

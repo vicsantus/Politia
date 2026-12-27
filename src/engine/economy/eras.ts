@@ -7,8 +7,11 @@ import { reach } from './organic.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 
-/** Anos que um país capaz e na frente leva para instalar a tecnologia da era, e quanto ela multiplica o produto por trabalhador. */
-const YEARS = [0, 0, 46, 36, 60, 42, 42], GAIN = [1, 1, 1, 1.5, 2.12, 1.28, 1.1];
+/**
+ * Anos que um país capaz e na frente leva para instalar a tecnologia da era, e quanto ela multiplica o produto por trabalhador. O ganho da Era 4 era 2,12 até
+ * a 8a: as habilidades que a IA passou a comprar deixavam o mundo 7% mais rico em 2000, e o ganho comum cedeu o mesmo tanto.
+ */
+const YEARS = [0, 0, 46, 36, 60, 42, 42], GAIN = [1, 1, 1, 1.5, 1.93, 1.27, 1.1];
 /** Paradoxo do dínamo (David): com expoente acima de 1, o ganho vem depois da instalação. */
 const DYNAMO = 1.5;
 /** Quanto a distância até o líder, em eras, acelera quem copia. */
@@ -40,7 +43,9 @@ export const MACHINE_AGE = 825;
 
 /** Quanto a dependência aproveita da capacidade dela: a metrópole fica com o resto. */
 const TUTELAGE = 0.45;
-const ability = (c: Country) => clip(1.25 * (0.08 * (c.mon.hc[1] - 1) + 0.35 * c.demo.literacy + 0.25 * c.cest + 0.2 * c.fiscal.iq + 0.1 * c.econ.bFin + 0.1 * Math.min(1, 2 * reach(c))), 0.05, 1.25);
+const ability = (c: Country) => clip(1.25 * (0.08 * (c.mon.hc[1] - 1) + 0.35 * c.demo.literacy + 0.25 * c.cest + 0.2 * c.fiscal.iq + 0.1 * c.econ.bFin + 0.1 * Math.min(1, 2 * reach(c))) + wired(c), 0.05, 1.25);
+/** A rede do plano espalha a técnica nova, onde a nomenklatura não a tranca. */
+const wired = (c: Country) => (c.econ.way && c.era >= 4 && (c.econ.way.councils || c.econ.way.nomen < 0.5) ? 0.15 * c.econ.way.net : 0);
 /** Capacidade de absorver tecnologia (Abramovitz): escola, Estado, integridade, bancos e abertura. A dependência absorve menos da metade. */
 export const capability = (c: Country) => ability(c) * (c.col ? TUTELAGE : 1);
 /** Quanto da medicina, da escola de massa e da técnica modernas já existe no mundo, 0–1: do começo da Era 3 ao da 5. */
@@ -75,7 +80,7 @@ function spread(c: Country, dl: number) {
 }
 
 /** Os trinta gloriosos (design): da conferência ao começo da Era 5, a regra comum de comércio e câmbio espalha a técnica mais rápido, e mais a quem está longe da fronteira. */
-const golden = (g: Global) => (g.conference >= 0 ? 0.4 * clip((5.3 - g.front) / 0.3) : 0);
+const golden = (g: Global) => (g.conference >= 0 ? 0.33 * clip((5.3 - g.front) / 0.3) : 0);
 
 /** Trimestral, antes do ritmo da indústria: instala a tecnologia da era e passa à seguinte. */
 export function quarterEra(s: GameState, c: Country) {

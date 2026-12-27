@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { CommandBody } from '../engine/commands.ts';
-import { DECREE, EMPIRE_DECREES, FISCAL_LEVERS, FUND_DECREES, ELECTION_DECREES, INDUSTRY_DECREES, MODERN_SPENDS, MODERN_TAXES, OIL_DECREES, POLITICAL_DECREES, RULES, SPENDS, TAXES, WAR_DECREES, WORLD_DECREES } from '../engine/content/levers.ts';
+import { COMECON_DECREES, DECREE, EMPIRE_DECREES, FISCAL_LEVERS, FUND_DECREES, ELECTION_DECREES, INDUSTRY_DECREES, MODERN_SPENDS, MODERN_TAXES, OIL_DECREES, POLITICAL_DECREES, RULES, SPENDS, TAXES, WAR_DECREES, WAY_DECREES, WORLD_DECREES } from '../engine/content/levers.ts';
 import { oilShare } from '../engine/economy/oil.ts';
 import { live, NEUTRAL, ownRate, TARGET } from '../engine/economy/money.ts';
+import { moneyless } from '../engine/economy/planned.ts';
 import { interest, pressure } from '../engine/economy/sfc.ts';
 import { bankLimits, SUDDEN_STOP } from '../engine/systems/crises.ts';
 import { CASH_MAX, forecast, rationed, rationEnd, saving, spending, stateSurplus, treasury, warTax } from '../engine/systems/state.ts';
@@ -16,16 +17,16 @@ import { CURRENCY, fmt, n2, signed } from './text.ts';
 const pct = (v: number) => `${fmt(v, 1)}%`;
 const MONEY_DECREES: DecreeId[] = ['consolidateDebt', 'centralBank', 'lolr', 'adoptGold', 'leaveGold', 'issueFiat', 'joinBretton', 'floatCurrency', 'bankIndependence', 'endIndependence', 'restructure'];
 const TAX_DECREES: DecreeId[] = ['taxPrivileged', 'abolishTaxFarming'];
-const DECREES = (Object.keys(DECREE) as DecreeId[]).filter((id) => ![...MONEY_DECREES, ...TAX_DECREES, ...POLITICAL_DECREES, ...WORLD_DECREES, ...WAR_DECREES, ...EMPIRE_DECREES, ...INDUSTRY_DECREES, ...ELECTION_DECREES, ...OIL_DECREES, ...FUND_DECREES].includes(id));
+const DECREES = (Object.keys(DECREE) as DecreeId[]).filter((id) => ![...MONEY_DECREES, ...TAX_DECREES, ...POLITICAL_DECREES, ...WORLD_DECREES, ...WAR_DECREES, ...EMPIRE_DECREES, ...INDUSTRY_DECREES, ...ELECTION_DECREES, ...OIL_DECREES, ...FUND_DECREES, ...WAY_DECREES, ...COMECON_DECREES].includes(id));
 const TAX_ROW: Record<ModernTax, string> = { payroll: 'Encargos na folha', corp: 'Lucro das empresas', lvt: 'Valor da terra', wealth: 'Grandes fortunas', vat: 'IVA' };
 const SPEND_ROW: Record<ModernSpend, string> = { health: 'Saúde', transfers: 'Aposentadorias e transferências', jobless: 'Seguro-desemprego', admin: 'Serviços públicos', subsidies: 'Subsídio à indústria', energy: 'Subsídio à energia', audit: 'Fiscalização digital' };
-type Row = [string, (c: Country) => number, ('total' | 'rare')?];
-/** Linhas do orçamento, em % do PIB por ano. `rare`: só aparece quando não é zero. */
+type Row = [string, (c: Country) => number, ('total' | 'rare' | 'cash')?];
+/** Linhas do orçamento, em % do PIB por ano. `rare`: só aparece quando não é zero; `cash`: só numa economia com dinheiro. */
 const BUDGET: Row[] = [
-  ['Terra', (c) => c.fiscal.revenue.land],
-  ['Alfândega', (c) => c.fiscal.revenue.customs],
-  ['Excise', (c) => c.fiscal.revenue.excise],
-  ['Imposto de renda', (c) => c.fiscal.revenue.income],
+  ['Terra', (c) => c.fiscal.revenue.land, 'cash'],
+  ['Alfândega', (c) => c.fiscal.revenue.customs, 'cash'],
+  ['Excise', (c) => c.fiscal.revenue.excise, 'cash'],
+  ['Imposto de renda', (c) => c.fiscal.revenue.income, 'cash'],
   ...MODERN_TAXES.map((k): Row => [TAX_ROW[k], (c) => c.fiscal.revenue[k], 'rare']),
   ['Excedente das estatais', stateSurplus, 'rare'],
   ['Imposto de guerra', warTax, 'rare'],
@@ -47,6 +48,7 @@ const BUDGET: Row[] = [
   ['Indenizações e ajuda externa (− é o que recebe)', (c) => c.fiscal.spending.reparations, 'rare'],
   ['Defesa e administração do império', (c) => c.fiscal.spending.empire, 'rare'],
   ['Investimento do plano', (c) => c.fiscal.spending.plan, 'rare'],
+  ['Rede do plano', (c) => c.fiscal.spending.planNet, 'rare'],
   ['Gasto', spending, 'total'],
   ['Saldo', (c) => treasury(c) - spending(c), 'total'],
 ];
@@ -85,7 +87,7 @@ export function Treasury({ view, onOrder }: Props) {
         <Orders title="Gastos" ids={c.pol ? SPENDS : SPENDS.filter((k) => COLONIAL_LEVERS.includes(k))} view={view} onOrder={onOrder}>
           {c.pol && <>
             <h3>Decretos da economia</h3>
-            <p className="muted">Serviço civil, anticorrupção, servidão e autonomia ficam na aba Política, com a censura. Portos, propaganda, conscrição e abolição ficam na aba Mundo. As leis de cada era ficam na aba Indústria.</p>
+            <p className="muted">Serviço civil, anticorrupção, servidão e autonomia ficam na aba Política, com a censura. Portos, propaganda, conscrição e abolição ficam na aba Mundo. As leis de cada era e a transição socialista ficam na aba Indústria.</p>
             <Decrees ids={DECREES} view={view} onOrder={onOrder} />
           </>}
         </Orders>
@@ -126,7 +128,7 @@ function Orders({ title, ids, view, onOrder, children }: Props & { title: string
 /** Orçamento previsto com as ordens na fila; null se nenhuma muda a conta. */
 function planned({ view }: { view: PlayerView }): Country | null {
   const { world, clock, c } = view, { rates, due } = queued(view), bread = due.breadSubsidy === undefined ? c.policy.subsidy : !c.policy.subsidy;
-  const changed = bread !== c.policy.subsidy || [...FISCAL_LEVERS, 'propaganda' as const].some((k) => due[k] !== undefined);
+  const changed = bread !== c.policy.subsidy || [...FISCAL_LEVERS, 'propaganda' as const, 'planNet' as const].some((k) => due[k] !== undefined);
   return changed ? forecast({ year: clock.year, world }, c, rates, bread) : null;
 }
 
@@ -142,7 +144,7 @@ function Budget({ view }: { view: PlayerView }) {
   return (
     <section className="card" aria-label="Orçamento">
       <table className="budget">
-        <caption>Orçamento (% do PIB por ano)</caption>
+        <caption>{moneyless(c) ? 'Orçamento do tempo de trabalho (% do produto por ano). Não há impostos: o Estado vive do que se deduz do trabalho' : 'Orçamento (% do PIB por ano)'}</caption>
         <thead>
           <tr>
             <th scope="col">Item</th>
@@ -151,7 +153,7 @@ function Budget({ view }: { view: PlayerView }) {
           </tr>
         </thead>
         <tbody>
-          {BUDGET.filter(([, f, kind]) => kind !== 'rare' || f(c) !== 0 || (next && f(next) !== 0)).map(([label, f, kind]) => (
+          {BUDGET.filter(([, f, kind]) => (kind === 'cash' ? !moneyless(c) : kind !== 'rare') || f(c) !== 0 || (next && f(next) !== 0)).map(([label, f, kind]) => (
             <tr key={label} className={kind === 'total' ? 'total' : ''}>
               <th scope="row">{label}</th>
               <td>{pct(f(c))}</td>

@@ -3,6 +3,7 @@
 import { logEvent } from '../events.ts';
 import type { Country, GameState, Global, Money, World } from '../types.ts';
 import { gdp } from './organic.ts';
+import { dls, marketShare, moneyless, wagePush } from './planned.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 
@@ -89,10 +90,11 @@ export function quarterMoney(w: World, c: Country, deficit: number, rationed: bo
   const anchor = w.countries[g.anchor], abroad = anchor?.alive && anchor !== c ? anchor.mon.pi : TARGET;
   const high = m.trend > HIGH, inertia = clip((c.currency === 'BW' ? 0.45 : metallic(c) ? 0.5 : 0.8 - 0.45 * m.cred) + (high ? IMITATE : 0), 0, 0.95) ** 0.25;
   if (c.econ.plan) {
-    // Preço tabelado: a inflação some da etiqueta e aparece na fila e no câmbio paralelo
-    m.pi += 0.3 * (0.01 - m.pi);
-    m.pfx += 0.1 * (0.8 - m.pfx);
-  } else m.pi += (1 - inertia) * (expected(c) - m.pi) + (SLOPE * (high ? STEEP : 1) * f.gap - SLACK * (f.u - m.nairu) + (PRINT * printed(c, deficit, rationed)) / 100 - RESOLVE * m.tight[1]) / 4;
+    // Preço tabelado: a inflação some da etiqueta e aparece na fila e no câmbio paralelo. No preço duplo ela volta com a parte livre
+    const w = c.econ.way!, free = marketShare(c);
+    m.pi += 0.3 * ((moneyless(c) ? 0 : 0.01 + 0.08 * free) - m.pi);
+    m.pfx += 0.1 * ((moneyless(c) ? 0.6 * (1 - dls(c)) : Math.min(2, (0.8 * w.short) / w.short0) * (1 - free)) - m.pfx);
+  } else m.pi += (1 - inertia) * (expected(c) - m.pi) + (SLOPE * (high ? STEEP : 1) * f.gap - SLACK * (f.u - m.nairu) + (PRINT * printed(c, deficit, rationed)) / 100 - RESOLVE * m.tight[1] + wagePush(c)) / 4;
 
   // Câmbio real: o flutuante segue a conta externa e o juro; o fixo encarece com a inflação que passa da de fora
   const free = 1 + 0.012 * f.ca + 1.2 * m.tight[1], drift = (m.pi - abroad) / 4;
@@ -126,7 +128,8 @@ export const devalue = (c: Country, by: number) => move(c, -by * c.mon.reer);
 /** Agitação social (doc 1, RSUI): desemprego, carestia, queda da renda e desigualdade; a transferência acalma. */
 export function quarterUnrest(c: Country) {
   const m = c.mon;
-  const goal = clip(2 * Math.max(0, c.sfc.u - 0.08) + (live(c) ? 1.2 * Math.max(0, m.pi - 0.08) : 0) + 4 * Math.max(0, -c.sfc.gap - 0.01) + 1.2 * Math.max(0, c.demo.gini - 0.42) - 0.012 * (c.policy.rates.transfers + c.policy.rates.energy));
+  const goal = clip(2 * Math.max(0, c.sfc.u - 0.08) + (live(c) ? 1.2 * Math.max(0, m.pi - 0.08) : 0) + 4 * Math.max(0, -c.sfc.gap - 0.01) + 1.2 * Math.max(0, c.demo.gini - 0.42) - 0.012 * (c.policy.rates.transfers + c.policy.rates.energy)
+    + (c.econ.plan ? 0.6 * ((c.econ.way?.short ?? 0) - (c.econ.way?.short0 ?? 0)) : 0));
   m.unrest += 0.2 * (goal - m.unrest);
 }
 

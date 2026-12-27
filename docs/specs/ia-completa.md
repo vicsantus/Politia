@@ -86,6 +86,14 @@ Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas:
     - Uma democracia troca a regra do voto com 1,2% ao ano. Derrotado, o governante personalista às vezes não aceita.
     - Na pandemia o populista nega, e os outros isolam ou confinam conforme o crédito.
 
+27. **A transição socialista, passo a passo** (8a, `transicao-8a.md`; `systems/aiWay.ts`).
+    - Começa com 35% ao ano no leninismo, 3% no anarquismo e 1,1% no socialismo (o dobro dos dois últimos com desigualdade, stress ou autocracia). Nacionalistas, populistas e desenvolvimentistas, 0,2%, e só em crise.
+    - Leva o orçamento às duas condições mais atrasadas do próximo passo, com as travas da regra 23, e promulga quando está tudo pronto: 35% ao ano para o plano, 8% para os vales e para o fim do dinheiro.
+    - Leninista em guerra ou com Ψ acima de 0,55 salta para os vales em 10% dos anos. Depois do desastre, não repete.
+    - Quem herda o caminho sem acreditar nele o larga: de 5% ao ano (populistas) a 50% (neoliberais).
+28. **Habilidades** (8a), da Era 1 em diante. Em janeiro compra um nó da família no poder: primeiro o que ajuda o caminho, depois o mais barato. Desde 1771, os nós das monarquias acalmavam a rua, e a revolução de 1789 caía de 51% para 38% dos mundos.
+29. **Lições** (8a; `systems/lessons.ts`). Cada país julga as próprias decisões 5 anos depois, contra o próprio ritmo de antes, e muda a chance de repeti-las. Nas crises que voltam, da Era 3 em diante, se a resposta de sempre teve nota ruim, ou se a mesma crise voltou em menos de 10 anos, tenta outra. **Nunca olha o vizinho** (decisão de 27/12/2026). O jogador não recebe lições.
+
 ## O que falta
 
-O que o doc 8 pede para a planificação em fases (Fase 8).
+As regras do Estado mínimo (8b) e da hegemonia moderna (8c).

@@ -6,6 +6,7 @@ import { DEFAULT_RATES, LEVER } from '../content/levers.ts';
 import { ghostAcres } from '../economy/industry.ts';
 import { gdp, output, wageBase } from '../economy/organic.ts';
 import { planOutput } from '../economy/plan.ts';
+import { leaveWay, moneyless, wayFactory } from '../economy/planned.ts';
 import { initSfc, keepGap } from '../economy/sfc.ts';
 import { logEvent } from '../events.ts';
 import { makeName } from '../gen/names.ts';
@@ -66,7 +67,9 @@ function carve(w: World, from: Country, provs: number[]): Country {
   const [moved, left, all] = [provs, rest, mine].map((l) => l.map((i) => P[i]));
   const f = whole ? 1 : people(moved) / people(all), land = whole ? 1 : arable(moved) / arable(all);
   const part = structuredClone(from);
-  if (part.econ.plan) (part.econ.aInd = planOutput(part) / (part.econ.theta * part.pop)), (part.econ.plan = null);
+  if (part.econ.plan) (part.econ.aInd = (planOutput(part) * wayFactory(part)) / (part.econ.theta * part.pop)), (part.econ.plan = null);
+  if (moneyless(part)) Object.assign(part.policy.rates, part.econ.way!.shelf); // o Estado novo volta a usar dinheiro, com os impostos de antes
+  part.econ.way = part.lessons = null;
   part.capital = provs.includes(from.capital) ? from.capital : biggest(w, provs);
   const towns = (l: Province[]) => townsfolk(l) / townsfolk(all);
   shrink(part, moved, f, land, towns(moved));
@@ -220,7 +223,8 @@ function extinguish(s: GameState, dead: Country, heir: Country) {
   dead.soc.ages = dead.soc.ages.map(() => 0);
   dead.soc.civilWarUntil = -1;
   for (const k of ['x', 'kMerc', 'yAgr', 'yMan', 'yMerc', 'yInd', 'theta'] as const) e[k] = 0;
-  e.plan = null;
+  e.plan = e.way = null;
+  dead.lessons = null;
   for (const k of [...SPLIT, ...FOREIGN, 'gap', 'norm', 'stress', 'u'] as const) dead.sfc[k] = 0;
   dead.policy.pending = [];
   dead.mil = emptyMil();
@@ -412,6 +416,8 @@ export function subjugate(s: GameState, m: Country, t: Country) {
     Object.assign(t.soc, { civilWarUntil: -1, civilWarSince: -1 });
     t.fiscal.bigBangUntil = -1;
     t.econ.closedPorts = false;
+    leaveWay(s, t); // o protetorado governa pela metrópole, e não por um plano próprio
+    t.lessons = null;
     rebaseGhost(w, t);
     settle(s, t);
   });
@@ -481,7 +487,7 @@ export function cedeColony(w: World, from: Country, to: Country, c: Country) {
 function takeOver(s: GameState, id: number) {
   const old = s.world.countries[s.playerId];
   s.playerId = id;
-  Object.assign(s.legacy, { slaves: false, demSince: -1, storm: -1 }); // os marcos ficam; a contagem recomeça no país novo
+  Object.assign(s.legacy, { slaves: false, demSince: -1, storm: -1, comSince: -1 }); // os marcos ficam; a contagem recomeça no país novo
   s.handover = null;
   s.quarters = [];
   s.history = [];

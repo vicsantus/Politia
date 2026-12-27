@@ -13,7 +13,8 @@
 // v14: colônias que se libertam, protetorados, abolição e hegemonia (Fase 5c)
 // v15: Eras 3 a 6, adaptações, educação das meninas e conferência mundial (Fase 6a)
 // v16: inflação, câmbio, Bretton Woods, impostos modernos, gasto social e regulação do trabalho (Fase 6b)
-export const SCHEMA_VERSION = 18;
+// v19: transição socialista, COMECON e o que cada país aprende com as próprias decisões (Fase 8a)
+export const SCHEMA_VERSION = 19;
 
 /** Cenário de partida: a campanha de 1771 e o mundo de 1950. */
 export type Scenario = '1771' | '1950';
@@ -55,14 +56,18 @@ export type ModernTax = 'vat' | 'corp' | 'payroll' | 'lvt' | 'wealth';
 export type ModernSpend = 'health' | 'transfers' | 'jobless' | 'admin' | 'subsidies' | 'energy' | 'audit';
 /** Regras do trabalho e da moeda: salário mínimo (% da mediana), proteção ao emprego, sindicatos, juro básico e controle de capitais. */
 export type Rule = 'minWage' | 'epl' | 'unions' | 'policyRate' | 'capControl';
+/** Transição socialista: a parte da safra que o Estado toma a preço baixo (%), e a rede de dados do plano (% do PIB). */
+export type WayLever = 'farmQuota' | 'planNet';
 /** Alavancas −/+ (alíquotas e gastos, em p.p. do PIB ou da base; a censura vai de 0 a 100%). */
-export type LeverId = Tax | ModernSpend | Rule | 'army' | 'cadastre' | 'canals' | 'schools' | 'censorship' | 'propaganda';
+export type LeverId = Tax | ModernSpend | Rule | WayLever | 'army' | 'cadastre' | 'canals' | 'schools' | 'censorship' | 'propaganda';
 /** Respostas à bolha de cada era (content/eras.ts). */
 export type AdaptId = 'progressiveReform' | 'cartels' | 'publicPower' | 'fordistPact' | 'orthodoxy' | 'corporatism' | 'deregulation' | 'techAntitrust' | 'digitalState' | 'openAi' | 'justTransition' | 'fossilShield';
 export type DecreeId = AdaptId | 'consolidateDebt' | 'centralBank' | 'abolishGuilds' | 'protectGuilds' | 'navigationActs' | 'taxPrivileged' | 'breadSubsidy' | 'patents' | 'infantIndustry' | 'promoteEnclosures' | 'banEnclosures' | 'autonomy' | 'lolr' | 'adoptGold' | 'leaveGold'
   | 'abolishTaxFarming' | 'civilService' | 'bigBangReform' | 'abolishSerfdom' | 'revokeAutonomy'
   | 'grantConstitution' | 'expandSuffrage' | 'formalizeSuccession' | 'groomSuccessor' | 'purgeCircle'
   | 'centralPlanning' | 'marketReform'
+  | 'nationalize' | 'labourVouchers' | 'abolishMoney' | 'selfManagement' | 'dualTrack' | 'recentralize' | 'councils' | 'endCouncils'
+  | 'joinComecon' | 'leaveComecon' | 'askComecon'
   | 'closePorts' | 'openPorts'
   | 'conscription' | 'endConscription'
   | 'abolitionCompensated' | 'abolitionGradual' | 'abolitionImmediate'
@@ -80,7 +85,8 @@ export type CrisisId = 'fiscalRevolt' | 'subsistence' | 'company' | 'crownFiscal
   | 'turnSteel' | 'turnOil' | 'turnInfo' | 'turnGreen'
   | 'hyperinflation' | 'stagflation' | 'balanceSheet' | 'middleIncome' | 'informalSpiral'
   | 'brink' | 'blocInvite' | 'pactOffer'
-  | 'energyShock' | 'chokepoint' | 'constitutionalImpasse' | 'contestedElection' | 'generalStrike' | 'pandemic' | 'housingCrisis' | 'diversionaryWar' | 'ecoCatastrophe' | 'demographicWinter' | 'pensionLock';
+  | 'energyShock' | 'chokepoint' | 'constitutionalImpasse' | 'contestedElection' | 'generalStrike' | 'pandemic' | 'housingCrisis' | 'diversionaryWar' | 'ecoCatastrophe' | 'demographicWinter' | 'pensionLock'
+  | 'warCommunism' | 'scissors' | 'planRetreat';
 
 /** As 13 famílias da Tabela A4.1 (doc 9). */
 export type IdeologyId =
@@ -138,9 +144,9 @@ export interface ColonyState {
 export type ElectionRule = 'smd' | 'twoRound' | 'pr';
 /** Modelos de desenvolvimento do doc 9 C3. O rótulo sai das leis (systems/modern.ts). */
 export type ModelId = 'welfare' | 'isi' | 'asian' | 'plan' | 'agro' | 'market';
-export type LegacyId = 'industry' | 'abolition' | 'hegemony' | 'democracy' | 'storm';
+export type LegacyId = 'industry' | 'abolition' | 'hegemony' | 'democracy' | 'storm' | 'communism';
 /** Marcos do país do jogador, e o que é preciso lembrar para dá-los. */
-export interface Legacy { got: { id: LegacyId; year: number }[]; slaves: boolean; demSince: number; storm: number }
+export interface Legacy { got: { id: LegacyId; year: number }[]; slaves: boolean; demSince: number; storm: number; comSince: number }
 
 export interface Politics {
   leader: Leader;
@@ -168,7 +174,8 @@ export type EventKind = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassinat
   | 'colonized' | 'protectorate' | 'dominion' | 'independence' | 'abolition' | 'hegemon'
   | 'conference' | 'bretton'
   | 'bloc' | 'align' | 'proxy' | 'nuke' | 'strike' | 'arms' | 'aid'
-  | 'oil' | 'plague' | 'election' | 'legacy';
+  | 'oil' | 'plague' | 'election' | 'legacy'
+  | 'way' | 'comecon';
 /** Era de Perez do país: 0 orgânica, 1 mecanização, 2 vapor e ferrovias, 3 aço e eletricidade, 4 petróleo e produção em massa, 5 informação, 6 energia limpa e IA. */
 export type Era = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export type PactKind = 'ally' | 'fta';
@@ -207,6 +214,8 @@ export interface GameEvent {
   route?: AbolitionRoute;
   phase?: HegemonyPhase; // sem ela, o evento é a posse do hegêmona
   legacy?: LegacyId;
+  way?: WayPhase | WayExit; // fase ou saída da transição socialista; ausente com `ended` = voltou ao mercado
+  cut?: number; // indústria perdida num salto de fase, 0–1
 }
 /** As três rotas da abolição (doc 9 B4) e a dos próprios escravizados. */
 export type AbolitionRoute = 'compensated' | 'gradual' | 'immediate' | 'revolt';
@@ -355,6 +364,30 @@ export interface PlanState {
   low: number; // anos seguidos com produtividade parada
 }
 
+/** Fases da transição socialista (doc 8): ruptura, plano, vales-trabalho e economia sem dinheiro. */
+export type WayPhase = 1 | 2 | 3 | 4;
+/** Saídas: autogestão (Iugoslávia) e preço duplo (NEP, China de 1978). */
+export type WayExit = 'self' | 'dual';
+/** Transição socialista. Da fase 2 em diante `econ.plan` existe, menos na autogestão. docs/pesquisa/equacoes/transicao-8a.md. */
+export interface SocialistWay {
+  phase: WayPhase;
+  exit: WayExit | null;
+  since: number; // ano em que a fase ou a saída começou
+  heights: number; // crédito e setores-chave com o Estado, 0–1
+  techs: number; // quadros técnicos, 0–1; 0,8 é o neutro
+  scissors: number; // preço da fábrica sobre o do campo; 1 = equilíbrio
+  net: number; // rede de dados do plano, 0–1
+  nomen: number; // poder da nomenklatura, 0–1
+  ratchet: number; // capacidade que as fábricas escondem do plano
+  short: number; // escassez
+  short0: number; // a do dia em que o plano começou (neutra no produto)
+  overhang: number; // dinheiro sem o que comprar, 0–1; na autogestão, o quanto os vícios dela amadureceram
+  market: number; // parte vendida a preço livre, no preço duplo
+  councils: boolean; // conselhos e auditoria pública do plano
+  shelf?: Partial<Record<LeverId, number>>; // impostos e transferências de antes de o dinheiro acabar: voltam com ele
+  comecon: boolean;
+}
+
 /** Economia orgânica (B1). Y em milhões de US$ PPC 2021 por ano. */
 export interface Econ {
   x: number; // terra arável efetiva X_eff
@@ -388,6 +421,7 @@ export interface Econ {
   serfdom: boolean; // servidão: prende gente no campo
   closedPorts: boolean; // portos fechados (B2)
   plan: PlanState | null; // null = economia de mercado
+  way: SocialistWay | null; // null = fora da transição socialista
   // Eras 2 a 6 (economy/eras.ts)
   inst: number; // parte da tecnologia da era já instalada, 0–1; a virada é em 0,5
   energy: number; // energia importada, que faz as vezes do carvão
@@ -402,7 +436,7 @@ export interface Econ {
 /** Tesouro (A1 + B1). Valores em % do PIB por ano. */
 export interface Fiscal {
   revenue: Record<Tax, number>;
-  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number; plan: number; propaganda: number; campaign: number; reparations: number; empire: number; nukes: number } & Record<ModernSpend, number>; // war: a civil; nukes: programa e arsenal; campaign: contra outro Estado; reparations: + paga, − recebe; empire: defesa e administração das colônias
+  spending: { court: number; army: number; cadastre: number; canals: number; schools: number; subsidy: number; debt: number; war: number; plan: number; propaganda: number; campaign: number; reparations: number; empire: number; nukes: number; planNet: number } & Record<ModernSpend, number>; // war: a civil; nukes: programa e arsenal; campaign: contra outro Estado; reparations: + paga, − recebe; empire: defesa e administração das colônias
   colonialRev: number; // tributo recebido das colônias
   oilRev: number; // renda do petróleo e saque do fundo soberano
   coupon: number; // juro médio da dívida existente
@@ -468,6 +502,16 @@ export interface Country {
   mil: MilState;
   col: ColonyState | null;
   freeing: boolean; // abolição gradual em curso (ventre livre)
+  lessons: Lessons | null; // só em soberanos da IA. O campo existe em todos: com países de formas diferentes, o tick ficava 10% mais lento
+}
+
+/** O que um país aprendeu com as próprias decisões (systems/lessons.ts). Nunca guarda nada de outro país. */
+export interface Lessons {
+  at: number; // último ano anotado
+  past: number[]; // log da renda, sem safra nem ciclo, nos 6 últimos janeiros
+  score: Record<string, number>; // nota de cada decisão, −1 a 1
+  pending: { key: string; due: number; y: number; was: number; psi: number }[]; // decisões ainda sem nota: renda e Ψ do dia, e quanto a renda crescera nos 5 anos antes
+  last: Partial<Record<CrisisId, { opt: number; t: number }>>; // última resposta a cada crise
 }
 
 export interface Global {
@@ -503,6 +547,9 @@ export interface BlocState {
   last: [number, number]; // PIB por pessoa deles no janeiro passado
 }
 
+/** COMECON: quem o lidera. Os membros são os planificados com `econ.way.comecon`. */
+export interface ComeconState { lead: number; since: number }
+
 export interface World {
   global: Global;
   countries: Country[];
@@ -511,6 +558,7 @@ export interface World {
   war: WarState;
   hegemony: HegemonyState;
   bloc: BlocState;
+  comecon: ComeconState;
 }
 
 export interface GameState {

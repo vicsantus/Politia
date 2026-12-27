@@ -103,7 +103,7 @@ export function App() {
         if (fresh.length) setNews(fresh);
         if (prefs.current.pauseOnNews && m.clock.running && m.events.some((e) => e.t >= seen.current && alarms(e, me.current))) w.postMessage({ type: 'pause' } satisfies ToWorker);
         seen.current = m.clock.tickIndex;
-        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries, global: m.global, dip: m.dip, war: m.war, hegemony: m.hegemony, bloc: m.bloc, provinces: m.provinces ?? d.world.provinces } });
+        setData((d) => d && { ...d, world: { ...d.world, countries: m.countries, global: m.global, dip: m.dip, war: m.war, hegemony: m.hegemony, bloc: m.bloc, comecon: m.comecon, provinces: m.provinces ?? d.world.provinces } });
       }
       else if (m.type === 'saves') {
         setSaves(m.saves);
