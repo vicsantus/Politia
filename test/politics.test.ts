@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { enqueue, takeDue, type Command } from '../src/engine/commands.ts';
 import { eventHook } from '../src/engine/events.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
+import { newGame1950 } from '../src/engine/gen/world1950.ts';
 import { mulberry32 } from '../src/engine/rng.ts';
 import { deserialize, migrate, serialize } from '../src/engine/save.ts';
 import { stripIndustry, stripSociety } from './helpers.ts';
@@ -9,7 +10,7 @@ import { aiChoose, aiYear } from '../src/engine/systems/ai.ts';
 import { checkCrises, optionOk, resolveCrisis, yearCompany } from '../src/engine/systems/crises.ts';
 import { TAXES } from '../src/engine/content/levers.ts';
 import { signals } from '../src/engine/economy/adapter.ts';
-import { FA_CRIT, GROUPS, monthGroups, target, weigh } from '../src/engine/systems/groups.ts';
+import { FA_CRIT, GROUPS, monthGroups, shock, target, terms, weigh } from '../src/engine/systems/groups.ts';
 import { hazards, hNat, pCriseSuc, succession } from '../src/engine/systems/leaders.ts';
 import { decree, enactDue } from '../src/engine/systems/policy.ts';
 import { updatePsi } from '../src/engine/systems/psi.ts';
@@ -287,6 +288,16 @@ describe('crédito racionado e alíquotas efetivas (correção da armadilha fisc
     expect(target(s, c, 'FA')).toBeCloseTo(base);
   });
 
+  it('metade do soldo sem pagar já torna desleal até o exército que apoia o governo', () => {
+    const s = newGame1771(5), c = sov(s), pol = c.pol!;
+    if (!pol.coalition.includes('FA')) pol.coalition.push('FA');
+    expect(target(s, c, 'FA')).toBeGreaterThan(FA_CRIT);
+    c.fiscal.lastDefault = s.year - 3;
+    c.fiscal.spending.court += treasury(c) - spending(c) + c.policy.rates.army; // déficit do tamanho do exército: metade dele fica sem pagar
+    expect(terms(s, c, 'FA').find(([k]) => k === 'arrears')![1]).toBeCloseTo(-0.35, 2);
+    expect(target(s, c, 'FA')).toBeLessThan(FA_CRIT);
+  });
+
   it('excise travada não pesa no SIN; dízimo travado não pesa na IR (meta e peso)', () => {
     const s = newGame1771(5), c = sov(s);
     c.fiscal.lAdm = 0.2; // excise travada
@@ -378,5 +389,124 @@ describe('determinismo e saves (2b)', () => {
     eventHook.on = (e) => seen.push(e);
     step(s, []);
     expect(seen.some((e) => e.crisis === 'fiscalRevolt')).toBe(false);
+  });
+});
+
+describe('conformidade, esquecimento e memória', () => {
+  /** País de 1771 cuja elite agrária detesta o governo: imposto alto sobre a terra e privilégio nenhum. */
+  const sore = (land = 20) => {
+    const s = newGame1771(3), c = sov(s);
+    c.pol!.coalition = c.pol!.coalition.filter((g) => g !== 'EA');
+    c.pol!.leader.ideology = 'conservatism';
+    c.policy.rates.land = land;
+    c.privest = 0;
+    c.demo.literacy = 0;
+    const ea = c.pol!.groups.EA, months = (n: number) => { for (let m = 0; m < n; m++) monthGroups(s, c); };
+    return { s, c, ea, months };
+  };
+
+  it('a distância até 0,50 cai pela metade em 14 anos, e nunca passa de 0,50', () => {
+    const { s, c, ea, months } = sore();
+    const start = target(s, c, 'EA');
+    expect(start).toBeLessThan(0.15);
+    months(14 * 12);
+    expect(0.5 - target(s, c, 'EA')).toBeCloseTo((0.5 - start) / 2, 3);
+    expect(terms(s, c, 'EA').find(([k]) => k === 'conformity')![1]).toBeCloseTo((0.5 - start) / 2, 3);
+    months(200 * 12);
+    expect(ea.loy).toBeGreaterThan(0.49);
+    expect(ea.loy).toBeLessThanOrEqual(0.5);
+  });
+
+  it('por pior que seja o imposto, a elite sai da sabotagem em até 20 anos, e a conta do Por quê? fecha', () => {
+    const { s, c, ea, months } = sore(40);
+    expect(terms(s, c, 'EA').reduce((t, [, v]) => t + v, 0)).toBeCloseTo(0.05, 9);
+    months(20 * 12);
+    expect(ea.loy).toBeGreaterThan(0.3);
+    expect(terms(s, c, 'EA').reduce((t, [, v]) => t + v, 0)).toBeCloseTo(target(s, c, 'EA'), 9);
+  });
+
+  it('quem está contente continua contente', () => {
+    const { s, c, months } = sore();
+    c.pol!.groups.FA.loy = target(s, c, 'FA');
+    expect(c.pol!.groups.FA.loy).toBeGreaterThan(0.5);
+    const was = c.pol!.groups.FA.loy;
+    months(50 * 12);
+    expect([c.pol!.groups.FA.loy, c.pol!.groups.FA.calm]).toEqual([was, 0]);
+  });
+
+  it('golpe novo irrita de novo; aliviar e apertar também', () => {
+    const { s, c, months } = sore(10);
+    months(60 * 12);
+    const used = target(s, c, 'EA');
+    expect(used).toBeGreaterThan(0.45);
+    c.policy.rates.land = 18;
+    expect(target(s, c, 'EA')).toBeCloseTo(used - 8 / 50, 6);
+    c.policy.rates.land = 0;
+    months(1);
+    c.policy.rates.land = 10;
+    expect(target(s, c, 'EA')).toBeCloseTo(0.3, 6);
+  });
+
+  it('a mágoa antiga volta um pouco: até 1/6, com leitura e imprensa livre, por imposto ou por decreto', () => {
+    const left = (literacy: number, censorship: number, blow: (c: Country) => void) => {
+      const { c, ea, months } = sore(10);
+      months(60 * 12);
+      Object.assign(c.demo, { literacy }), (c.policy.rates.censorship = censorship);
+      const was = ea.calm;
+      blow(c), months(1);
+      return ea.calm / was;
+    };
+    const tax = (c: Country) => { c.policy.rates.land = 13; }, law = (c: Country) => shock(c, { EA: -0.1 });
+    for (const blow of [tax, law]) {
+      expect(left(1, 0, blow)).toBeCloseTo(5 / 6, 1);
+      expect(left(1, 100, blow)).toBeGreaterThanOrEqual(1);
+      expect(left(0, 0, blow)).toBeGreaterThanOrEqual(1);
+    }
+    // Ajuste miúdo não acorda ninguém
+    expect(left(1, 0, (c) => { c.policy.rates.land = 10.5; })).toBeGreaterThanOrEqual(1);
+    expect(left(1, 0, (c) => shock(c, { EA: -0.03 }))).toBeGreaterThanOrEqual(1);
+  });
+
+  it('com a dor do dia ninguém se conforma: salário de fome dói igual no primeiro ano e no trigésimo', () => {
+    const { s, c, months } = sore(0);
+    c.wageRatio = 0.8;
+    const pain = () => terms(s, c, 'SIN').find(([k]) => k === 'wage')![1], calm = c.pol!.groups.SIN;
+    expect(pain()).toBe(-0.15);
+    const settled = Math.max(0, 0.5 - (target(s, c, 'SIN') + 0.15));
+    months(30 * 12);
+    expect(pain()).toBe(-0.15);
+    expect(calm.calm).toBeLessThanOrEqual(settled + 1e-9);
+  });
+
+  it('governo popular de 1950 a 2024: a elite agrária passa menos de um quarto do tempo com raiva', () => {
+    const s = newGame1950(5), c = s.world.countries.find((o) => o.pol && o.archetype === 'recente')!;
+    s.playerId = c.id;
+    let low = 0, n = 0;
+    while (s.year < 2024 && c.pol) {
+      Object.assign(c.policy.rates, { land: 40, lvt: 8, wealth: 3 }), (c.privest = 0.1), (c.pol.crisis = null);
+      step(s, []), n++;
+      low += +((c.pol?.groups.EA.loy ?? 1) < 0.3);
+    }
+    expect(low / n).toBeLessThan(0.25);
+    expect(c.pol!.groups.EA.loy).toBeGreaterThan(0.42);
+  });
+});
+
+describe('golpes: exército leal e conspiração desfeita', () => {
+  it('acima de 0,45 a lealdade reduz o risco até 0,65; abaixo, a conta de sempre', () => {
+    const s = newGame1771(3), c = sov(s);
+    c.pol!.lastCoup = -1;
+    const at = (fa: number, t = 0) => ((c.pol!.groups.FA.loy = fa), annual(hazards(c, t).coup));
+    expect(at(0.9) / at(0.45)).toBeCloseTo(0.65, 2);
+    expect(at(1)).toBeCloseTo(at(0.9), 12);
+    expect(at(0.225) / at(0.45)).toBeCloseTo(3, 1);
+  });
+
+  it('golpe frustrado: 0,40 do risco por 3 anos', () => {
+    const s = newGame1771(3), c = sov(s);
+    const free = annual(hazards(c, 0).coup);
+    c.pol!.cooldown.militaryCoup = 36;
+    expect(annual(hazards(c, 35).coup) / free).toBeCloseTo(0.4, 2);
+    expect(annual(hazards(c, 36).coup)).toBeCloseTo(free, 12);
   });
 });

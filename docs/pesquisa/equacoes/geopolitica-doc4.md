@@ -66,10 +66,16 @@ Uma só trava (`canDip`) serve ao motor, à IA e à tela, e uma só função (`a
 |---|---|---|
 | Aliança | até 3; sem rivalidade nem sanção entre os dois. O outro exige ideologia próxima (≤ 0,15), hostilidade < 0,25 e um inimigo comum que o ameace em 0,55 ou mais e a você em 0,45 ou mais | ameaça menor entre os dois; hostilidade −0,15 |
 | Romper aliança | aliança em vigor | hostilidade +0,12; antes de 10 anos e entre afins (< 0,22), +0,35 e $\Phi$ −0,03 |
-| Acordo de comércio | até 4; portos abertos nos dois. O outro exige ideologia (≤ 0,12), hostilidade < 0,25, comércio com você de 4% do PIB dele e Merc < 0,85 | comércio cresce por 8 anos; GC +0,04, EA −0,04 nos dois |
-| Rivalidade | com menos de 3 rivais, contando os que declararam rivalidade a você; sem aliança | encerra o acordo; hostilidade +0,25 nos dois |
+| Acordo de comércio | sem limite; sem guerra nem sanção entre os dois; portos abertos nos dois. O outro exige ganho (abaixo) | comércio cresce por 8 anos; GC +0,02 e EA −0,02 nos dois; hostilidade −0,05, menos entre rivais. Romper desfaz tudo |
+| Rivalidade | com menos de 3 rivais, contando os que declararam rivalidade a você; sem aliança | hostilidade +0,25 nos dois. O acordo de comércio continua |
 | Sanção | portos abertos; sem aliança; exige rivalidade, hostilidade ≥ 0,20 ou distância ideológica ≥ 0,20. A retaliação a tarifa dispensa as duas últimas regras e vale até contra aliado | corta o comércio; hostilidade +0,25 no alvo. Depois de 3 anos, o alvo perde 0,008 de integridade por ano (giro estatista, doc 4 §4) |
 | Operação secreta | $C_{\text{est}}$ ≥ 0,30; rivalidade ou hostilidade ≥ 0,25; uma a cada 3 anos por alvo | dívida +0,5 p.p.; 39% de sucesso (Ψ +0,10 e coalizão −0,08 no alvo); 70% de exposição (hostilidade +0,50, e +0,20 nos aliados dele), sorteados à parte (O'Rourke). O alvo só fica sabendo se ela vier a público |
+
+**Acordo por lucro (28/12/2026; design).** Acordo não depende de ideologia: Estados Unidos e China comerciam e rivalizam. Cada lado compara o ganho do 1º ano, como fração do próprio PIB, com o que exige:
+
+$$0{,}43 \cdot \text{comércio}/PIB \;\ge\; 0{,}0012\,\big(1 + 8\,Merc^2 + 1{,}2\,[\text{rivais}] + 2\max(0;\ \text{hostilidade})\big)$$
+
+O 0,43 é o efeito do 1º ano (Baier e Bergstrand). `accepts` confere só quem recebe a proposta: quem propõe já decidiu por si, e a tela mostra os dois ganhos. A IA exige o ganho dos dois lados antes de propor. O quadrado de Merc deixa o século XVIII quase como era, e pouco pesa nas economias abertas. A regra antiga barrava de 39% a 60% dos pares que comerciam bastante, só pela ideologia.
 
 Uma operação exposta contra um Estado já frágil (minoria ≥ 15%, clivagens cruzadas < 0,40 e Ψ > 0,60) abre guerra civil em 15% dos casos.
 
@@ -131,4 +137,4 @@ A profundidade bancária desses países anda a 6% por ano, e não 2%. Com `mach`
 
 **1913 fica em 68%.** Variei o coeficiente (0,44 a 1), a velocidade (0,04 a 0,10) e a chance de consolidar a dívida (1,5% a 30%). Nenhuma combinação chegou a 80%: as mais fortes passam do teto da faixa (55% dos soberanos) ou não ajudam. A faixa das crises bancárias teve prioridade.
 
-Uma partida de 143 anos tem em média 24 alianças assinadas, 2,3 acordos de comércio, 12 sanções e 5 operações secretas.
+Uma partida de 143 anos tinha, até 27/12/2026, em média 24 alianças assinadas, 2,3 acordos de comércio, 12 sanções e 5 operações secretas.

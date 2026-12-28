@@ -184,6 +184,7 @@ describe('líderes e golpes', () => {
       expect(c.axes.pers).toBeCloseTo(before + 0.1 * k, 12);
     }
     expect(seen).toEqual(['coupFailed', 'coupFailed']);
+    expect(c.pol!.cooldown.militaryCoup).toBe(s.tickIndex + 36);
     expect(c.pol!.lastCoup).toBe(-1);
     c.axes.pers = 0.95;
     personalize(c, 0.15); // bate no teto: só conta o que subiu

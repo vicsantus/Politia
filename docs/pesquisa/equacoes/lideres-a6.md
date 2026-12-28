@@ -53,7 +53,8 @@ A coluna "Morte natural" da tabela não é usada: a morte vem do Gompertz.
 | Taxa anual → mensal | $1 - (1 - p)^{1/12}$ | Riscos concorrentes avaliados todo mês (image138) |
 | Golpe com Heir = 1 | × 5 | Meio da faixa 4–6× do doc; só em regime hereditário |
 | Golpe na janela de vácuo | × 3 por 12 meses | Doc (A6, gatilho de vácuo) |
-| Golpe e lealdade da FA | $\times\,(1 + 4\max(0;\ 0{,}45 - \text{FA})/0{,}45)$ | FA desleal = golpe provável; 0,45 é o limiar da 1789 |
+| Golpe e lealdade da FA | $\times\,(1 + 4\,(0{,}45 - \text{FA})/0{,}45)$ abaixo de 0,45; acima, $\times\,(1 - 0{,}35\,\text{clip}((\text{FA} - 0{,}45)/0{,}45))$ | FA desleal = golpe provável; 0,45 é o limiar da 1789. Exército satisfeito conspira menos (28/12/2026) |
+| Depois de um golpe frustrado | × 0,40 por 36 meses, com a armadilha junto | Os conspiradores foram presos (28/12/2026; design) |
 | Revolta e Ψ | $\times\,(1 + 4\max(0;\ \Psi - 0{,}5)/0{,}5)$ | Ψ alto = massas mobilizadas (doc 5) |
 | Assassinato e personalismo | $\times\,(0{,}5 + 2{,}2\,\text{Pers}^2)$ (até a 4a: $0{,}5 + \text{Pers}$) | Chin, Song e Wright: o pico fica no personalismo alto |
 | Remoção externa | só em guerra | Coluna da tabela A6.1; ver "Guerra e queda do governante" |

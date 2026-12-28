@@ -3,6 +3,7 @@
 import { signals } from '../economy/adapter.ts';
 import { applyTfp, gdp } from '../economy/organic.ts';
 import { reserveGoal } from '../economy/sfc.ts';
+import { moneyless } from '../economy/planned.ts';
 import { logEvent } from '../events.ts';
 import { normal, type Rng } from '../rng.ts';
 import type { BlocSide, BlocState, Country, GameState, War, World } from '../types.ts';
@@ -273,7 +274,7 @@ function aidGrowth(w: World) {
 
 /** Empréstimo do FMI: % do PIB, juro oficial e meses sob metas. */
 export const FUND = { loan: 5, rate: 0.04, months: 36 };
-export const canBorrow = (c: Country) => c.mon.fund && c.mon.program < 0;
+export const canBorrow = (c: Country) => c.mon.fund && c.mon.program < 0 && !moneyless(c);
 /** Stand-By: reservas e dívida barata em troca de metas. O que era subsídio acaba, e a rua sente. */
 export function standBy(s: GameState, c: Country) {
   const f = c.fiscal, swap = Math.min(c.debtPct, 2 * FUND.loan), rates = c.policy.rates;

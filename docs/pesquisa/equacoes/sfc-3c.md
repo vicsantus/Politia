@@ -134,7 +134,7 @@ As crises financeiras estão em `crises-era0.md`. Esta tabela é da 3c, antes da
 
 # Economia planificada (modo `PLAN`, Fase 4c)
 
-Doc 9 C3 (Tabela C3.1) e doc 8. Código em `src/engine/economy/plan.ts`. O decreto exige Era 4, Comunismo Leninista no poder e $C_{\text{est}} > 0{,}45$. Como o motor para na Era 2 até as Fases 6 e 8, **não se alcança jogando**: os testes forçam o estado.
+Doc 9 C3 (Tabela C3.1) e doc 8. Código em `src/engine/economy/plan.ts`. O decreto exige Era 4, Leninismo no poder e $C_{\text{est}} > 0{,}45$. Como o motor para na Era 2 até as Fases 6 e 8, **não se alcança jogando**: os testes forçam o estado.
 
 ## Produção
 
@@ -151,7 +151,7 @@ Com a reserva $f = \text{clip}\big(\min(agr\,(1 - \theta);\ 2{,}5\,(0{,}55 - \th
 ## Orçamento e crédito
 
 - Excedente das estatais: completa a receita até $(45 + 15\,C_{\text{est}})\%$ do PIB (doc: 45 a 60%), × $\text{clip}_{[0{,}65;\ 1]}(1 - 0{,}22\,(k - 1{,}4)_+)$.
-- Investimento do plano: $0{,}94 + 0{,}06\,(k - 1{,}5)_+$ do excedente.
+- Investimento do plano: $0{,}94 + 0{,}06\,(k - 1{,}5)_+$ do excedente. Sem dinheiro, é o que os serviços deixam das deduções (`transicao-8a.md`).
 - Comércio exterior pela metade, meta do Gini −0,10, sem bolha de crédito nem crise bancária.
 
 ## Entrada e saída

@@ -6,7 +6,7 @@ import { live, NEUTRAL, ownRate, TARGET } from '../engine/economy/money.ts';
 import { moneyless } from '../engine/economy/planned.ts';
 import { interest, pressure } from '../engine/economy/sfc.ts';
 import { bankLimits, SUDDEN_STOP } from '../engine/systems/crises.ts';
-import { CASH_MAX, forecast, rationed, rationEnd, saving, spending, stateSurplus, treasury, warTax } from '../engine/systems/state.ts';
+import { CASH_MAX, forecast, rationed, rationEnd, saving, spending, stateSurplus, strain, treasury, warTax } from '../engine/systems/state.ts';
 import type { Country, DecreeId, LeverId, ModernSpend, ModernTax } from '../engine/types.ts';
 import { canOrder, COLONIAL_LEVERS } from '../engine/unlock.ts';
 import { Indicator, type PlayerView } from './Indicator.tsx';
@@ -20,19 +20,21 @@ const TAX_DECREES: DecreeId[] = ['taxPrivileged', 'abolishTaxFarming'];
 const DECREES = (Object.keys(DECREE) as DecreeId[]).filter((id) => ![...MONEY_DECREES, ...TAX_DECREES, ...POLITICAL_DECREES, ...WORLD_DECREES, ...WAR_DECREES, ...EMPIRE_DECREES, ...INDUSTRY_DECREES, ...ELECTION_DECREES, ...OIL_DECREES, ...FUND_DECREES, ...WAY_DECREES, ...COMECON_DECREES].includes(id));
 const TAX_ROW: Record<ModernTax, string> = { payroll: 'Encargos na folha', corp: 'Lucro das empresas', lvt: 'Valor da terra', wealth: 'Grandes fortunas', vat: 'IVA' };
 const SPEND_ROW: Record<ModernSpend, string> = { health: 'Saúde', transfers: 'Aposentadorias e transferências', jobless: 'Seguro-desemprego', admin: 'Serviços públicos', subsidies: 'Subsídio à indústria', energy: 'Subsídio à energia', audit: 'Fiscalização digital' };
-type Row = [string, (c: Country) => number, ('total' | 'rare' | 'cash')?];
-/** Linhas do orçamento, em % do PIB por ano. `rare`: só aparece quando não é zero; `cash`: só numa economia com dinheiro. */
-const BUDGET: Row[] = [
-  ['Terra', (c) => c.fiscal.revenue.land, 'cash'],
-  ['Alfândega', (c) => c.fiscal.revenue.customs, 'cash'],
-  ['Excise', (c) => c.fiscal.revenue.excise, 'cash'],
-  ['Imposto de renda', (c) => c.fiscal.revenue.income, 'cash'],
+type Row = [string, (c: Country) => number, ('total' | 'rare')?];
+const L = t.labour, DEBT = (c: Country) => c.fiscal.spending.debt;
+/** Linhas do orçamento, em % do PIB por ano. `rare`: só aparece quando não é zero. */
+const INCOME: Row[] = [
+  ['Terra', (c) => c.fiscal.revenue.land],
+  ['Alfândega', (c) => c.fiscal.revenue.customs],
+  ['Excise', (c) => c.fiscal.revenue.excise],
+  ['Imposto de renda', (c) => c.fiscal.revenue.income],
   ...MODERN_TAXES.map((k): Row => [TAX_ROW[k], (c) => c.fiscal.revenue[k], 'rare']),
   ['Excedente das estatais', stateSurplus, 'rare'],
   ['Imposto de guerra', warTax, 'rare'],
   ['Tributo das colônias', (c) => c.fiscal.colonialRev, 'rare'],
   ['Petróleo e fundo soberano', (c) => c.fiscal.oilRev, 'rare'],
-  ['Receita', treasury, 'total'],
+];
+const OUTLAY: Row[] = [
   ['Corte e administração', (c) => c.fiscal.spending.court],
   ['Exército', (c) => c.fiscal.spending.army],
   ['Cadastro', (c) => c.fiscal.spending.cadastre],
@@ -41,7 +43,7 @@ const BUDGET: Row[] = [
   ...MODERN_SPENDS.map((k): Row => [SPEND_ROW[k], (c) => c.fiscal.spending[k], 'rare']),
   ['Subsídio do pão', (c) => c.fiscal.spending.subsidy],
   ['Propaganda externa', (c) => c.fiscal.spending.propaganda, 'rare'],
-  ['Juros da dívida', (c) => c.fiscal.spending.debt],
+  ['Juros da dívida', DEBT],
   ['Guerra civil', (c) => c.fiscal.spending.war, 'rare'],
   ['Esforço de guerra', (c) => c.fiscal.spending.campaign, 'rare'],
   ['Programa e arsenal nuclear', (c) => c.fiscal.spending.nukes, 'rare'],
@@ -49,37 +51,35 @@ const BUDGET: Row[] = [
   ['Defesa e administração do império', (c) => c.fiscal.spending.empire, 'rare'],
   ['Investimento do plano', (c) => c.fiscal.spending.plan, 'rare'],
   ['Rede do plano', (c) => c.fiscal.spending.planNet, 'rare'],
-  ['Gasto', spending, 'total'],
-  ['Saldo', (c) => treasury(c) - spending(c), 'total'],
+];
+const BUDGET: Row[] = [...INCOME, ['Receita', treasury, 'total'], ...OUTLAY, ['Gasto', spending, 'total'], ['Saldo', (c) => treasury(c) - spending(c), 'total']];
+/** Sem dinheiro: para onde vai o trabalho do país. Soma 100. */
+export const labourRows = (c: Country): [string, number][] => [
+  [L.people, 100 - spending(c)],
+  ...OUTLAY.map(([label, f]): [string, number] => [f === DEBT ? L.pay : label, f(c)]).filter(([, v]) => v !== 0),
 ];
 
 interface Props { view: PlayerView; onOrder: (body: CommandBody) => void }
 
 /** Aba Tesouro: orçamento, impostos, gastos ou moeda. */
 export function Treasury({ view, onOrder }: Props) {
-  const [tab, setTab] = useState<'budget' | 'taxes' | 'spends' | 'money'>('budget'), { c } = view;
+  const [open, setTab] = useState<'budget' | 'taxes' | 'spends' | 'money'>('budget'), { c } = view, cash = !moneyless(c);
+  const tab = open === 'taxes' && !cash ? 'budget' : open; // a aba some quando o dinheiro acaba
   return (
     <>
       <nav className="subtabs" aria-label="Tesouro">
         <button aria-pressed={tab === 'budget'} onClick={() => setTab('budget')}>Orçamento</button>
-        <button aria-pressed={tab === 'taxes'} onClick={() => setTab('taxes')}>Impostos</button>
+        {cash && <button aria-pressed={tab === 'taxes'} onClick={() => setTab('taxes')}>Impostos</button>}
         <button aria-pressed={tab === 'spends'} onClick={() => setTab('spends')}>Gastos</button>
-        <button aria-pressed={tab === 'money'} onClick={() => setTab('money')}>Moeda</button>
+        <button aria-pressed={tab === 'money'} onClick={() => setTab('money')}>{cash ? 'Moeda' : L.tab}</button>
       </nav>
-      {tab === 'budget' && <Budget view={view} />}
+      {tab === 'budget' && (cash ? <Budget view={view} /> : <Labour view={view} />)}
       {tab === 'taxes' && (
         <Orders title="Impostos" ids={c.pol ? TAXES : TAXES.filter((k) => COLONIAL_LEVERS.includes(k))} view={view} onOrder={onOrder}>
           {c.pol && <>
             <h3>Decretos</h3>
             <Decrees ids={TAX_DECREES} view={view} onOrder={onOrder} />
-            {(c.econ.rent >= 0.5 || c.econ.fund > 0) && <>
-              <h3>Petróleo</h3>
-              <p className="muted">
-                A renda do petróleo é de {pct(c.econ.rent)} do PIB, com o preço em {fmt(view.world.global.oil, 1)} vezes o normal, e você tem {fmt(100 * oilShare(view.world, c))}% das jazidas do mundo.
-                {c.econ.fund > 0 && ` O fundo soberano guarda ${pct(c.econ.fund)} do PIB.`} Com integridade abaixo de 0,93, quanto maior a renda, menor o crescimento do resto; hoje a sua é {n2(c.fiscal.iq)}.
-              </p>
-              <Decrees ids={[c.econ.saving ? 'spendFund' : 'oilFund', 'oilEmbargo']} view={view} onOrder={onOrder} />
-            </>}
+            <Oil view={view} onOrder={onOrder} />
           </>}
         </Orders>
       )}
@@ -92,7 +92,22 @@ export function Treasury({ view, onOrder }: Props) {
           </>}
         </Orders>
       )}
-      {tab === 'money' && <MoneyTab view={view} onOrder={onOrder} />}
+      {tab === 'money' && (cash ? <MoneyTab view={view} onOrder={onOrder} /> : <Abroad view={view} onOrder={onOrder} />)}
+    </>
+  );
+}
+
+function Oil({ view, onOrder }: Props) {
+  const { c } = view;
+  if (c.econ.rent < 0.5 && c.econ.fund <= 0) return null;
+  return (
+    <>
+      <h3>Petróleo</h3>
+      <p className="muted">
+        A renda do petróleo é de {pct(c.econ.rent)} do PIB, com o preço em {fmt(view.world.global.oil, 1)} vezes o normal, e você tem {fmt(100 * oilShare(view.world, c))}% das jazidas do mundo.
+        {c.econ.fund > 0 && ` O fundo soberano guarda ${pct(c.econ.fund)} do PIB.`} Com integridade abaixo de 0,93, quanto maior a renda, menor o crescimento do resto; hoje a sua é {n2(c.fiscal.iq)}.
+      </p>
+      <Decrees ids={[c.econ.saving ? 'spendFund' : 'oilFund', 'oilEmbargo']} view={view} onOrder={onOrder} />
     </>
   );
 }
@@ -118,7 +133,7 @@ function Orders({ title, ids, view, onOrder, children }: Props & { title: string
   return (
     <section className="card" aria-label={title}>
       <Balance view={view} />
-      <p className="muted">Mudanças valem no próximo trimestre, junto com a arrecadação.</p>
+      <p className="muted">Mudanças valem no próximo trimestre{moneyless(view.c) ? '' : ', junto com a arrecadação'}.</p>
       <Split ids={ids} view={view} onOrder={onOrder} />
       {children}
     </section>
@@ -134,8 +149,94 @@ function planned({ view }: { view: PlayerView }): Country | null {
 
 /** Receita, gasto e saldo em uma linha, para quem mexe nas alavancas longe da tabela. */
 function Balance({ view }: { view: PlayerView }) {
-  const x = planned({ view }) ?? view.c, T = treasury(x), G = spending(x);
+  const x = planned({ view }) ?? view.c, T = treasury(x), G = spending(x), { plan } = x.fiscal.spending;
+  if (moneyless(x))
+    return (
+      <>
+        <p aria-live="polite">{L.consumption} <strong>{pct(100 - G)}</strong> · {L.services} <strong>{pct(G - plan)}</strong> · {L.plan} <strong>{pct(plan)}</strong>{x !== view.c && ' (previsto)'}</p>
+        {strain(x) > 0 && <p className="due">{L.strain(fmt(100 * strain(x), 1))}</p>}
+      </>
+    );
   return <p aria-live="polite">Receita <strong>{pct(T)}</strong> · gasto <strong>{pct(G)}</strong> · saldo <strong>{signed(T - G, 1)}%</strong> do PIB{x !== view.c && ' (previsto)'}</p>;
+}
+
+/** Sem dinheiro, no lugar do orçamento: como o trabalho do país se reparte. */
+function Labour({ view }: { view: PlayerView }) {
+  const { c } = view, next = planned({ view }), later = next && new Map(labourRows(next)), now = new Map(labourRows(c)), shown = next ?? c;
+  return (
+    <section className="card" aria-label="Orçamento">
+      <table className="budget">
+        <caption>{L.title}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Item</th>
+            <th scope="col">Agora</th>
+            {later && <th scope="col">Previsto</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {[...new Set([...now.keys(), ...(later?.keys() ?? [])])].map((k) => {
+            const a = pct(now.get(k) ?? 0), b = pct(later?.get(k) ?? 0);
+            return (
+              <tr key={k}>
+                <th scope="row">{k}</th>
+                <td>{a}</td>
+                {later && <td className={a !== b ? 'changed' : ''}>{b}</td>}
+              </tr>
+            );
+          })}
+          <tr className="total">
+            <th scope="row">{L.total}</th>
+            <td>{pct(100)}</td>
+            {later && <td>{pct(100)}</td>}
+          </tr>
+        </tbody>
+      </table>
+      <p className="muted">{L.about}</p>
+      {strain(shown) > 0 && <p className="due">{L.strain(fmt(100 * strain(shown), 1))}</p>}
+      {c.debtPct > 0 && <p className="muted">{L.owed(fmt(c.debtPct, 1))}</p>}
+    </section>
+  );
+}
+
+/** Sem dinheiro, no lugar da aba Moeda: o que ainda passa pela fronteira. */
+function Abroad({ view, onOrder }: Props) {
+  const { c } = view, f = c.sfc, ctx = { year: view.clock.year, world: view.world };
+  const rows: [string, string][] = [
+    ['Conta corrente', `${signed(f.ca, 1)}% do PIB`],
+    [f.ext < 0 ? 'Crédito no exterior' : 'Dívida externa', `${pct(Math.abs(f.ext))} do PIB`],
+    ...(c.debtPct > 0 ? [[L.debt + ', do Estado', `${pct(c.debtPct)} do PIB`] as [string, string]] : []),
+    ...(c.mon.pfx > 0.05 ? [['Câmbio paralelo', `${fmt(100 * c.mon.pfx)}% acima do oficial`] as [string, string]] : []),
+  ];
+  return (
+    <section className="card" aria-label={L.tab}>
+      <h3>{L.tab}</h3>
+      <p className="muted">{L.abroad}</p>
+      <dl>
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <Reserves view={view} />
+      <Oil view={view} onOrder={onOrder} />
+      <h3>{L.levers}</h3>
+      <Levers ids={RULES.filter((k) => canOrder(ctx, c, k).ok)} view={view} onOrder={onOrder} />
+    </section>
+  );
+}
+
+function Reserves({ view }: { view: PlayerView }) {
+  return (
+    <>
+      <Indicator k="reserves" view={view} />
+      <p className="muted">
+        Pressão cambial {fmt(100 * pressure(view.c))} de 100; acima de {SUDDEN_STOP}, o crédito externo pode parar. Déficit externo e falta de metal aumentam a pressão.
+      </p>
+    </>
+  );
 }
 
 function Budget({ view }: { view: PlayerView }) {
@@ -144,7 +245,7 @@ function Budget({ view }: { view: PlayerView }) {
   return (
     <section className="card" aria-label="Orçamento">
       <table className="budget">
-        <caption>{moneyless(c) ? 'Orçamento do tempo de trabalho (% do produto por ano). Não há impostos: o Estado vive do que se deduz do trabalho' : 'Orçamento (% do PIB por ano)'}</caption>
+        <caption>Orçamento (% do PIB por ano)</caption>
         <thead>
           <tr>
             <th scope="col">Item</th>
@@ -153,7 +254,7 @@ function Budget({ view }: { view: PlayerView }) {
           </tr>
         </thead>
         <tbody>
-          {BUDGET.filter(([, f, kind]) => (kind === 'cash' ? !moneyless(c) : kind !== 'rare') || f(c) !== 0 || (next && f(next) !== 0)).map(([label, f, kind]) => (
+          {BUDGET.filter(([, f, kind]) => kind !== 'rare' || f(c) !== 0 || (next && f(next) !== 0)).map(([label, f, kind]) => (
             <tr key={label} className={kind === 'total' ? 'total' : ''}>
               <th scope="row">{label}</th>
               <td>{pct(f(c))}</td>
@@ -224,10 +325,7 @@ function MoneyTab({ view, onOrder }: Props) {
             ? `Alerta: crédito ${fmt(creditGap, 1)} p.p. acima da tendência. Se o produto cair, os bancos quebram.`
             : `O crédito está perto da tendência. O alerta acende com ${bust} p.p. acima dela.`}
       </p>
-      <Indicator k="reserves" view={view} />
-      <p className="muted">
-        Pressão cambial {fmt(100 * pressure(c))} de 100; acima de {SUDDEN_STOP}, o crédito externo pode parar. Déficit externo e falta de metal aumentam a pressão.
-      </p>
+      <Reserves view={view} />
       {c.pol && <>
         <h3>Decretos da moeda</h3>
         <Decrees ids={MONEY_DECREES} view={view} onOrder={onOrder} />

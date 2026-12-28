@@ -1,10 +1,11 @@
 // Grupos de interesse (doc 2 §2 + doc 9 B3). Números de design: docs/pesquisa/equacoes/grupos.md.
 import { signals } from '../economy/adapter.ts';
+import { moneyless } from '../economy/planned.ts';
 import { CEDULAR, ABOLITION, available, slavesOf, type Ctx } from '../unlock.ts';
 import type { Country, GroupId, Tax } from '../types.ts';
 import { affinity } from './ideology.ts';
 import { ruling, skillMods } from './skills.ts';
-import { inCivilWar, dCens, netEmpire, rationed, treasury } from './state.ts';
+import { cens, inCivilWar, dCens, netEmpire, rationed, treasury } from './state.ts';
 
 export const GROUPS: GroupId[] = ['FA', 'GC', 'SIN', 'EA', 'BUR', 'IR', 'IE', 'GER'];
 /** Grupos que existem no país: sem minorias não há GER. */
@@ -26,7 +27,7 @@ export const COALITION: Record<string, GroupId[]> = {
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 /** Soldos atrasados sob crédito racionado (design; calibrado no sim: 1789 em ≥ 25% das rodadas). */
-const K_ARREARS = 0.35;
+const K_ARREARS = 0.7;
 /** Alíquota que de fato se cobra: tributo travado não pesa nos grupos. */
 const effectiveRate = (s: Ctx, c: Country, k: Tax) => (available(s, c, k).ok ? c.policy.rates[k] : 0);
 
@@ -55,18 +56,41 @@ export type TermKey =
   | 'subsidy' | 'excise' | 'wage' | 'land' | 'revenue' | 'cadastre' | 'tithe' | 'clergy' | 'liberty'
   | 'centralization' | 'landCustom' | 'regional' | 'schools' | 'autonomy' | 'income' | 'unemployment'
   | 'censorship' | 'corruption' | 'civilWar' | 'ideology' | 'skills' | 'empire' | 'slavery'
-  | 'welfare' | 'modernTaxes' | 'labor' | 'inflation' | 'services' | 'way';
+  | 'welfare' | 'modernTaxes' | 'labor' | 'inflation' | 'services' | 'way' | 'floor' | 'conformity';
 
 /** Peso da ideologia no poder sobre a lealdade, por ponto de afinidade a mais ou a menos que a do conservadorismo de 1771 (design). */
 const K_IDEOLOGY = 0.025;
-/** Termos da meta de lealdade: base pela coalizão, movida pelas alavancas, pela ideologia e pelas habilidades. A soma recortada é a meta; a lista é o "Por quê?". */
-export const terms = (s: Ctx, c: Country, g: GroupId): [TermKey, number][] => [
+/** O que o governo faz a um grupo: base pela coalizão, movida pelas alavancas, pela ideologia e pelas habilidades. */
+const causes = (s: Ctx, c: Country, g: GroupId): [TermKey, number][] => [
   ...interests(s, c, g),
   ['ideology', K_IDEOLOGY * (affinity(ruling(c), g) - affinity('conservatism', g))],
   ['skills', skillMods(c).loy[g] ?? 0],
   ...(c.era >= 3 || c.mon.trend > 0.05 ? modern(c, g) : []),
   ...(c.econ.way ? ([['way', transition(c, g)]] as [TermKey, number][]) : []),
 ];
+
+// Conformidade (design): o grupo se acostuma ao que dura, e a geração seguinte já nasce com aquilo. Só a raiva passa; quem ganha com o governo segue contente
+/** Dor de agora: enquanto dura, ninguém se acostuma a ela. */
+const ACUTE = new Set<TermKey>(['default', 'service', 'arrears', 'wage', 'unemployment', 'inflation', 'civilWar']);
+/** Lealdade de quem não quer nem mal nem bem ao governo, e a pior que há. */
+const NEUTRAL = 0.5, WORST = 0.05;
+/** A mágoa de sempre cai pela metade a cada 14 anos, por mês. Com 10, a revolução de 1789 sumia de metade dos mundos. */
+const SETTLE = 1 - 0.5 ** (1 / (12 * 14));
+/** Piora que o grupo sente como golpe novo, por política ou por choque, e a parte da mágoa antiga que ela pode acordar. */
+const NEW_BLOW = 0.02, NEW_SHOCK = 0.05, MEMORY = 1 / 6;
+/** Só lembra quem lê sobre o que houve, e onde se pode escrever. */
+const recall = (c: Country) => MEMORY * c.demo.literacy * (1 - cens(c));
+/** Separa o que o governo faz de costume (nunca abaixo do fundo) da dor de agora. */
+function mood(list: [TermKey, number][]): { usual: number; low: number; acute: number } {
+  let raw = 0, acute = 0;
+  for (const [k, v] of list) ACUTE.has(k) ? (acute += v) : (raw += v);
+  return { usual: Math.max(WORST, raw), low: Math.max(0, WORST - raw), acute };
+}
+/** Termos da meta de lealdade. A soma recortada é a meta; a lista é o "Por quê?". */
+export function terms(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
+  const list = causes(s, c, g), { low } = mood(list), { calm } = c.pol!.groups[g];
+  return [...list, ...(low ? ([['floor', low]] as [TermKey, number][]) : []), ...(calm ? ([['conformity', calm]] as [TermKey, number][]) : [])];
+}
 /** Transição socialista (doc 8; design). Zero em quem já tinha plano no dia em que a conta começou. */
 function transition(c: Country, g: GroupId): number {
   const w = c.econ.way!, queue = c.econ.plan ? w.short - w.short0 : 0;
@@ -110,7 +134,7 @@ function interests(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
         base,
         ['army', 0.5 * clip(r.army / Math.max(0.5, c.policy.target.army) - 1, -1, 0.3)],
         ['default', since < 2 ? -0.2 : 0],
-        ['service', -0.8 * Math.max(0, m.fiscalStress / 100 - 0.45)],
+        ['service', moneyless(c) ? 0 : -0.8 * Math.max(0, m.fiscalStress / 100 - 0.45)],
         ['arrears', -K_ARREARS * Math.min(1, arrears / Math.max(0.5, r.army))],
       ];
     }
@@ -144,17 +168,27 @@ function interests(s: Ctx, c: Country, g: GroupId): [TermKey, number][] {
 const slavery = ({ world: w }: Ctx, c: Country) => (w.global.abolitionPressure >= ABOLITION && slavesOf(w, c).some((o) => !o.freeing) ? -0.08 * w.global.abolitionPressure : 0);
 
 /** Meta de lealdade. */
-export const target = (s: Ctx, c: Country, g: GroupId) => clip(terms(s, c, g).reduce((t, [, v]) => t + v, 0), 0.05, 0.95);
+export const target = (s: Ctx, c: Country, g: GroupId) => clip(terms(s, c, g).reduce((t, [, v]) => t + v, 0), WORST, 0.95);
 
-/** Mensal: a lealdade persegue a meta com meia-vida de ~8 meses. */
+/** Mensal: o grupo se acostuma um pouco mais, e a lealdade persegue a meta com meia-vida de ~8 meses. */
 export function monthGroups(s: Ctx, c: Country) {
-  for (const g of GROUPS) c.pol!.groups[g].loy += (target(s, c, g) - c.pol!.groups[g].loy) / 12;
+  for (const g of GROUPS) {
+    const x = c.pol!.groups[g], { usual, acute } = mood(causes(s, c, g)), sore = Math.max(0, NEUTRAL - usual);
+    if (sore - x.sore >= NEW_BLOW) x.calm *= 1 - recall(c);
+    x.calm = Math.min(sore, x.calm + (sore - x.calm) * SETTLE); // quem se alivia esquece na hora: apertar de novo é golpe novo
+    x.sore = sore;
+    x.loy += (clip(usual + acute + x.calm, WORST, 0.95) - x.loy) / 12;
+  }
 }
 
 /** Choque direto (decreto, crise, ruptura); se dissipa rumo à meta. */
 export function shock(c: Country, d: Partial<Record<GroupId, number>>) {
   if (!c.pol) return;
-  for (const [g, v] of Object.entries(d) as [GroupId, number][]) c.pol.groups[g].loy = clip(c.pol.groups[g].loy + v);
+  for (const [g, v] of Object.entries(d) as [GroupId, number][]) {
+    const x = c.pol.groups[g];
+    x.loy = clip(x.loy + v);
+    if (v <= -NEW_SHOCK) x.calm *= 1 - recall(c);
+  }
 }
 
 /** Confiança nas instituições: lealdade média ponderada pelo peso. */

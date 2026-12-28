@@ -34,6 +34,21 @@ A 4a trouxe integridade, valores por coorte, coesão, confiança, crime, censura
 
 A 4c trouxe ideologias, habilidades, IA ideológica e o modo `PLAN`: `docs/pesquisa/equacoes/ideologias-a4.md` e `docs/specs/skills.md`.
 
+## Grupos de interesse
+
+| Item | Vai para | Situação |
+|---|---|---|
+| **Gente e influência dos grupos de interesse:** quanta gente há em cada grupo, como isso vira influência e como as pessoas passam de um grupo a outro | quando chegar o deep search (doc 10). O prompt está em `docs/pesquisa/prompt-grupos.md` | NÃO implementado |
+
+O que já se sabe (dez. 2026):
+
+- A porcentagem da tela é **influência**, e não gente. O título diz só "peso". Ela sai em linha reta das fatias do PIB (`weigh`, em `groups.ts`), e por isso, no fim da partida de 1950, a elite agrária marca 0% em 26 de 38 países, e a Igreja, em 36 de 38.
+- Nenhum país fica sem uma classe: o lugar de quem sai é ocupado por outros. O motor ainda não tem isso.
+- O doc 2 §2 (Olson) manda pesar a organização: grupo pequeno se organiza melhor. Com a raiz quadrada do peso atual, as linhas com 0% caem de 23% para perto de 2%. A Igreja ainda pede um piso pelos fiéis.
+- A mobilidade entre 4 classes de renda já roda (`systems/classes.ts`, doc 9 §A3, em `classes-a3.md`; o doc 1 traz a mesma cadeia de Markov), e nenhuma tela mostra.
+- Falta fonte para o tamanho de cada grupo, a elite que foge, quem ocupa o lugar dela e a passagem entre grupos.
+- Rever junto: a conformidade acalma também as minorias (GER), com menos revoltas regionais e guerras civis nos primeiros 50 anos de 1771. O Gemini testou deixá-las de fora, e o D1 piorou (`docs/correcao6.md`).
+
 ## Doc 9 B1 — Bancos centrais
 
 | Item | Vai para | Situação |
@@ -88,7 +103,11 @@ A arquitetura está pronta: `src/ui/lang/` tem um arquivo por idioma, com o tipo
 
 ## O que a 8a deixou
 
-Da transição socialista ficou só o que pede mais de um produto (doc 9 A4, acima). A IA compra habilidades da Era 1 em diante e aprende com as crises da Era 3 em diante: antes disso, as duas coisas mudavam as revoluções e os bancos do século XIX.
+Da transição socialista ficou só o que pede mais de um produto (doc 9 A4, acima), e o caminho comunal. A IA compra habilidades da Era 1 em diante e aprende com as crises da Era 3 em diante: antes disso, as duas coisas mudavam as revoluções e os bancos do século XIX.
+
+| Item | Vai para | Situação |
+|---|---|---|
+| **Caminho comunal (Canudos):** terra e trabalho em comum sem passar por indústria nem Estado forte, como Canudos, as coletividades da Espanha de 1936 e o kibutz. A transição da 8a é a de um país industrial. O doc 8 não cobre isto | quando o usuário trouxer os textos (Facó ou Moniz, e Leval). Falta saber quanta gente, o que era comum, como dividiam o trabalho, como trocavam com os vizinhos e por que acabou | NÃO implementado |
 
 ## Isenções do D1
 

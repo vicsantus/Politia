@@ -1,3 +1,4 @@
+import { moneyless } from '../engine/economy/planned.ts';
 import type { CommandBody } from '../engine/commands.ts';
 import type { GameEvent } from '../engine/types.ts';
 import { ColonyPanel } from './ColonyPanel.tsx';
@@ -29,7 +30,7 @@ export function PlayerPanel({ view, events, tab, onTab, worldTab, onWorldTab, on
       {tab === 'pais' && (
         <>
           <section className="card" aria-label="Indicadores">
-            {(['gdp', 'wage', 'revenue', 'debt', 'pop'] as const).map((k) => (
+            {(['gdp', 'wage', 'revenue', 'debt', 'pop'] as const).filter((k) => !moneyless(view.c) || (k !== 'revenue' && (k !== 'debt' || view.c.debtPct > 0))).map((k) => (
               <Indicator key={k} k={k} view={view} />
             ))}
           </section>

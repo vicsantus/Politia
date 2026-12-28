@@ -12,7 +12,7 @@ import { mulberry32, type Rng } from '../src/engine/rng.ts';
 import { deserialize, migrate, serialize } from '../src/engine/save.ts';
 import { aiYear } from '../src/engine/systems/ai.ts';
 import { checkCrises, openCrisis, resolveCrisis } from '../src/engine/systems/crises.ts';
-import { accepts, addHostility, canDip, cinc, doDip, hostilityOf, ideoDistance, isRival, neighborWarDrag, pactOf, sanctionOf, tariffSurge, threat, tradeWars, yearDiplomacy, type DipAction } from '../src/engine/systems/diplomacy.ts';
+import { accepts, addHostility, canDip, cinc, doDip, ftaGain, ftaNeed, hostilityOf, ideoDistance, isRival, neighborWarDrag, pactCount, pactOf, sanctionOf, tariffSurge, threat, tradeWars, yearDiplomacy, type DipAction } from '../src/engine/systems/diplomacy.ts';
 import { peoplesOf, topology, transitPenalty } from '../src/engine/systems/geo.ts';
 import { yearIdeologies } from '../src/engine/systems/ideology.ts';
 import { yearMigration } from '../src/engine/systems/migration.ts';
@@ -282,11 +282,12 @@ describe('diplomacia', () => {
     expect(doDip(s, a.id, b.id, 'rival', null)).toBe(true);
     locked('rival', 'ainda não é rival');
     locked('ally', 'nenhuma rivalidade');
-    locked('fta', 'nenhuma rivalidade');
+    expect(canDip(s, a, b, 'fta').ok).toBe(true); // rival também comercia
     a.cest = 0.2;
     locked('covert', 'capacidade estatal');
     expect(doDip(s, a.id, b.id, 'sanction', null)).toBe(true);
     locked('sanction', 'ainda sem sanção');
+    locked('fta', 'nenhuma sanção');
     expect(doDip(s, a.id, b.id, 'liftSanction', null)).toBe(true);
     expect(doDip(s, a.id, b.id, 'endRival', null)).toBe(true);
     expect([isRival(w, a.id, b.id), !!sanctionOf(w, a.id, b.id)]).toEqual([false, false]);
@@ -297,8 +298,8 @@ describe('diplomacia', () => {
 
   it('aliança pede inimigo comum e governo parecido; acordo pede comércio; a recusa não muda o mundo', () => {
     const s = newGame1771(33), w = s.world, [b, a] = partners(s);
-    b.econ.merc = 0.9;
-    expect(accepts(s, b, a, 'fta').falta).toEqual(['mercantilismo dele abaixo de 0,85']);
+    b.econ.merc = 60; // nenhum ganho paga tanta proteção
+    expect(accepts(s, b, a, 'fta').falta).toMatchObject([expect.stringContaining('ganho')]);
     expect(doDip(s, a.id, b.id, 'fta', null)).toBe(false);
     b.econ.merc = 0.5;
     expect(accepts(s, b, a, 'fta').falta).toEqual([]);
@@ -323,8 +324,60 @@ describe('diplomacia', () => {
     for (const c of [a, b]) addHostility(w, foe.id, c.id, 1);
     expect(accepts(s, b, a, 'ally').falta).toEqual([]);
     expect(doDip(s, a.id, b.id, 'ally', null)).toBe(true);
-    addHostility(w, b.id, a.id, 0.9);
-    expect(accepts(s, b, a, 'fta').falta).toContain('hostilidade abaixo de 0,25');
+  });
+
+  it('acordo de comércio depende do ganho de quem assina, e não da ideologia', () => {
+    const s = newGame1771(33), w = s.world, [b, a] = partners(s);
+    b.econ.merc = 0.2;
+    ruled(a, 'liberalism'), ruled(b, 'leninism');
+    expect(ideoDistance(a, b)).toBeGreaterThan(0.12);
+    expect(accepts(s, b, a, 'fta').ok).toBe(true);
+    // Mercantilismo, rivalidade e hostilidade encarecem; simpatia não barateia abaixo do piso
+    const calm = ftaNeed(w, b, a);
+    w.dip.hostility = {};
+    addHostility(w, b.id, a.id, -0.8);
+    expect(ftaNeed(w, b, a)).toBeCloseTo(0.0012 * (1 + 8 * 0.2 ** 2), 12);
+    // Porta fechada, como no século XVIII: o mesmo par pede 5,5 vezes o ganho mínimo
+    b.econ.merc = 0.75;
+    expect(ftaNeed(w, b, a) / 0.0012).toBeCloseTo(5.5, 9);
+    b.econ.merc = 0.2;
+    addHostility(w, b.id, a.id, 1.3);
+    expect(ftaNeed(w, b, a)).toBeGreaterThan(calm);
+    const cold = ftaNeed(w, b, a);
+    w.dip.rivals.push([Math.min(a.id, b.id), Math.max(a.id, b.id)]);
+    expect(ftaNeed(w, b, a) - cold).toBeCloseTo(0.0012 * 1.2, 12);
+    // Quem propõe decide por si: só o ganho do outro lado é conferido
+    a.econ.merc = 60;
+    expect(accepts(s, b, a, 'fta').ok).toBe(ftaGain(gravity(s), b, a) >= ftaNeed(w, b, a));
+  });
+
+  it('rivalidade não rompe o acordo; sanção rompe; e não há limite de acordos', () => {
+    const s = newGame1771(33), w = s.world, [b, a] = partners(s);
+    a.econ.merc = b.econ.merc = 0;
+    expect(doDip(s, a.id, b.id, 'fta', null)).toBe(true);
+    expect(doDip(s, a.id, b.id, 'rival', null)).toBe(true);
+    expect(!!pactOf(w, a.id, b.id, 'fta')).toBe(true);
+    expect(doDip(s, a.id, b.id, 'sanction', null)).toBe(true);
+    expect(!!pactOf(w, a.id, b.id, 'fta')).toBe(false);
+    for (const o of sovs(s).filter((c) => c !== a && c !== b).slice(0, 6)) w.dip.pacts.push({ a: Math.min(a.id, o.id), b: Math.max(a.id, o.id), kind: 'fta', since: 0 });
+    const next = sovs(s).filter((c) => c !== a && c !== b)[6];
+    expect(pactCount(w, a.id, 'fta')).toBe(6);
+    expect(canDip(s, a, next, 'fta').falta).toEqual([]);
+  });
+
+  it('assinar e romper em sequência não rende nada', () => {
+    const s = newGame1771(33), w = s.world, [b, a] = partners(s);
+    a.econ.merc = b.econ.merc = 0;
+    const read = () => [a, b].flatMap((c) => [c.pol!.groups.GC.loy, c.pol!.groups.EA.loy]), before = read(), mood = hostilityOf(w, b.id, a.id);
+    for (let k = 0; k < 5; k++) for (const act of ['fta', 'breakFta'] as const) expect(doDip(s, a.id, b.id, act, null)).toBe(true);
+    read().forEach((v, i) => expect(v).toBeCloseTo(before[i], 9));
+    expect(hostilityOf(w, b.id, a.id)).toBeGreaterThanOrEqual(mood);
+    expect(hostilityOf(w, a.id, b.id)).toBeGreaterThanOrEqual(mood);
+    // Com um rival o acordo é só negócio: a hostilidade fica onde estava
+    doDip(s, a.id, b.id, 'rival', null);
+    const cold = hostilityOf(w, b.id, a.id);
+    expect(doDip(s, a.id, b.id, 'fta', null)).toBe(true);
+    expect(hostilityOf(w, b.id, a.id)).toBe(cold);
   });
 
   it('romper aliança nova entre afins custa credibilidade; a velha ou entre opostos, não', () => {
@@ -422,15 +475,16 @@ describe('ordens do jogador', () => {
     expect(q).toMatchObject([{ target: c.id }]);
   });
 
-  it('acordo e rivalidade no mesmo mês: vale a primeira, a segunda é conferida de novo, e a recusa vira aviso', () => {
+  it('sanção e acordo no mesmo mês: vale a primeira, a segunda é conferida de novo, e a recusa vira aviso', () => {
     const s = newGame1771(33), [a, b] = partners(s), events: GameEvent[] = [];
     s.playerId = a.id;
-    const q = order(s, { kind: 'diplomacy', action: 'rival', target: b.id });
+    s.world.dip.rivals.push([Math.min(a.id, b.id), Math.max(a.id, b.id)]);
+    const q = order(s, { kind: 'diplomacy', action: 'sanction', target: b.id });
     order(s, { kind: 'diplomacy', action: 'fta', target: b.id }, q);
-    eventHook.on = (e) => e.c === a.id && (e.kind === 'pact' || e.kind === 'rival') && events.push(e);
+    eventHook.on = (e) => e.c === a.id && (e.kind === 'pact' || e.kind === 'sanction') && events.push(e);
     step(s, takeDue(q, s.tickIndex));
-    expect(events).toMatchObject([{ kind: 'rival', other: b.id }, { kind: 'pact', pact: 'fta', ok: false }]);
-    expect([isRival(s.world, a.id, b.id), !!pactOf(s.world, a.id, b.id, 'fta')]).toEqual([true, false]);
+    expect(events).toMatchObject([{ kind: 'sanction', other: b.id }, { kind: 'pact', pact: 'fta', ok: false }]);
+    expect([!!sanctionOf(s.world, a.id, b.id), !!pactOf(s.world, a.id, b.id, 'fta')]).toEqual([true, false]);
   });
 
   it('replay com diplomacia, propaganda e portos é idêntico', () => {

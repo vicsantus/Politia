@@ -3,12 +3,12 @@ import { MODERN_TAXES, noModern } from './content/levers.ts';
 import { emptyMoney } from './economy/money.ts';
 import { emptyBloc } from './systems/blocs.ts';
 import { emptyComecon } from './systems/comecon.ts';
-import { matureWay } from './economy/planned.ts';
+import { matureWay, moneyless } from './economy/planned.ts';
 import { emptyLegacy } from './systems/modern.ts';
 import { placeOil } from './economy/oil.ts';
 import { industrialShare } from './economy/eras.ts';
 import { NO_INDUSTRY } from './economy/organic.ts';
-import { initSfc } from './economy/sfc.ts';
+import { initSfc, restGap } from './economy/sfc.ts';
 import { SERIES, shown, VALUE, type Series } from './explain.ts';
 import { generateGeography } from './gen/geography.ts';
 import { addFinance, addSociety, initColonies, initPolitics, newGame1771 } from './gen/world1771.ts';
@@ -20,7 +20,7 @@ import { emptyHegemony } from './systems/hegemony.ts';
 import { initIdeology } from './systems/ideology.ts';
 import { traits } from './systems/leaders.ts';
 import { initCulture } from './systems/society.ts';
-import { emptyMil, empireAccounts, fillHistory, inCivilWar, initInstitutions, noSpend } from './systems/state.ts';
+import { collect, emptyMil, empireAccounts, fillHistory, inCivilWar, initInstitutions, noSpend } from './systems/state.ts';
 import { emptyWar } from './systems/war.ts';
 import { SCHEMA_VERSION, type Country, type GameState, type LeverId, type ModernSpend, type World } from './types.ts';
 import { trading } from './systems/trade.ts';
@@ -219,6 +219,11 @@ function addWays(s: any) {
   }
 }
 
+/** Conformidade (v20): ninguém ainda se acostumou a nada. Roda antes das outras etapas, que já medem a lealdade. Pode rodar mais de uma vez. */
+function addConformity(w: any) {
+  for (const c of w.countries) for (const g of Object.values(c.pol?.groups ?? {}) as any[]) (g.calm ??= 0), (g.sore ??= 0);
+}
+
 /** Séries que cada versão guardava: cada passo acrescenta só as dele. */
 const SERIES_V7 = SERIES.slice(0, 11), SERIES_V8 = SERIES.slice(0, 15), SERIES_V9 = SERIES.slice(0, 18);
 
@@ -262,7 +267,7 @@ const migrations: Record<number, (s: any) => any> = {
     for (const c of s.world.countries as Country[]) {
       if (!c.pol || c.pol.groups.GER) continue;
       c.pol.coalition = COALITION[c.regime];
-      c.pol.groups.GER = { w: 0, loy: 0 };
+      c.pol.groups.GER = { w: 0, loy: 0, calm: 0, sore: 0 };
       weigh(s, c);
       c.pol.groups.GER.loy = target(s, c, 'GER');
       c.pol.cooldown.regional = s.tickIndex + 12;
@@ -343,6 +348,22 @@ const migrations: Record<number, (s: any) => any> = {
   17: (s) => ({ ...s, schemaVersion: 18, quarters: [] }),
   // v18 → v19: mesmas séries; addWays já rodou
   18: (s) => ({ ...s, schemaVersion: 19, quarters: [] }),
+  // v19 → v20: mesmas séries; addConformity já rodou. Quem já vivia sem dinheiro acumulou, como dívida, um déficit que não existe mais
+  19: (s) => {
+    for (const c of s.world.countries as Country[]) {
+      if (!c.alive || !moneyless(c)) continue;
+      c.debtPct = Math.min(c.debtPct, 40 * c.mon.fx);
+      c.sfc.cash = c.mon.pi = 0;
+      c.policy.subsidy = false;
+      c.mil.finance = 'bonds';
+      c.econ.way!.shelf = { audit: c.policy.rates.audit, minWage: c.policy.rates.minWage, ...c.econ.way!.shelf };
+      c.policy.rates.audit = c.policy.rates.minWage = 0;
+      collect(s, c);
+      fillHistory(c);
+      restGap(s, c);
+    }
+    return { ...s, schemaVersion: 20, quarters: [] };
+  },
 };
 
 export function migrate(raw: any): GameState {
@@ -353,6 +374,7 @@ export function migrate(raw: any): GameState {
   if (s?.schemaVersion >= 3 && s.schemaVersion < 17) addBlocs(s.world);
   if (s?.schemaVersion >= 3 && s.schemaVersion < 18) addModern(s);
   if (s?.schemaVersion >= 3 && s.schemaVersion < 19) addWays(s);
+  if (s?.schemaVersion >= 3 && s.schemaVersion < 20) addConformity(s.world);
   while (s?.schemaVersion < SCHEMA_VERSION) {
     const m = migrations[s.schemaVersion];
     if (!m) throw new Error(`Save sem migração a partir da versão ${s.schemaVersion}`);

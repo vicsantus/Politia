@@ -1,4 +1,5 @@
 import { coalAccess } from '../engine/economy/organic.ts';
+import { moneyless } from '../engine/economy/planned.ts';
 import { censored, seen, seenPol, type SeenKey } from '../engine/observed.ts';
 import { enemies } from '../engine/systems/geo.ts';
 import { groupsOf } from '../engine/systems/groups.ts';
@@ -29,8 +30,9 @@ export function CountryCard({ world, id, seed, year, compact }: { world: World; 
     ['Províncias', String(provinces)],
     ...(foes.length ? ([['Em guerra com', foes.map((o) => o.name).join(', ')]] as [string, string][]) : []),
     ...(c.pol && !compact ? ([['Doutrina militar', DOCTRINE[c.mil.doctrine] + (c.mil.conscription ? ' + conscrição' : '')]] as [string, string][]) : []),
-    ['Moeda', CURRENCY[c.currency] + (c.centralBank ? ' + Banco Central' : '') + (c.sfc.lolr ? ' + última instância' : '')],
-    ...(compact ? [] : ([['Receita do Tesouro', `${fmt(treasury(c), 1)}% do PIB`], ['Dívida pública', `${fmt(c.debtPct)}% do PIB`]] as [string, string][])),
+    moneyless(c) ? ['Moeda', t.labour.none[c.econ.way!.phase as 3 | 4]] : ['Moeda', CURRENCY[c.currency] + (c.centralBank ? ' + Banco Central' : '') + (c.sfc.lolr ? ' + última instância' : '')],
+    ...(moneyless(c) && !compact ? ([[t.labour.state, `${fmt(treasury(c), 1)}%`], ...(c.debtPct ? [[t.labour.debt, `${fmt(c.debtPct)}% do produto`]] : [])] as [string, string][]) : []),
+    ...(compact || moneyless(c) ? [] : ([['Receita do Tesouro', `${fmt(treasury(c), 1)}% do PIB`], ['Dívida pública', `${fmt(c.debtPct)}% do PIB`]] as [string, string][])),
     ...(c.pol && !compact ? ([[INDICATOR.iq.label, guess('iq')], ['Censura', `${fmt(c.policy.rates.censorship)}%`]] as [string, string][]) : []),
   ];
   if (!compact && rationed({ year, world }, c)) {

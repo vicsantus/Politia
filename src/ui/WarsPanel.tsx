@@ -1,3 +1,4 @@
+import { moneyless } from '../engine/economy/planned.ts';
 import type { CommandBody } from '../engine/commands.ts';
 import { DETERRENT } from '../engine/systems/blocs.ts';
 import { inWar, mobCap } from '../engine/systems/state.ts';
@@ -49,7 +50,7 @@ export function WarsPanel({ view, onOrder, onSelect }: Props) {
       ))}
       {!mine.length && <p className="muted">{c.pol ? 'O país está em paz. Para declarar guerra, toque num soberano do mapa.' : 'A colônia está em paz. A guerra que ela pode travar é a da independência.'}</p>}
 
-      {inWar(c) && (
+      {inWar(c) && !moneyless(c) && (
         <>
           <h3>Como pagar a guerra</h3>
           <ul className="orders">

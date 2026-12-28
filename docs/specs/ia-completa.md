@@ -5,7 +5,7 @@ Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas:
 ## Princípios
 
 - Usa `canDip`, `accepts` e `doDip`, as mesmas funções do jogador. Nenhum atalho exclusivo.
-- **Nunca propõe aliança nem acordo ao jogador.** Pode romper, rivalizar, sancionar, agir em segredo e declarar guerra contra ele. Ofertas de paz chegam a ele por card.
+- **Nunca assina com o jogador sem ele escolher.** A proposta chega por card, e só quando os dois ganham. Pode romper, rivalizar, sancionar, agir em segredo e declarar guerra contra ele. Ofertas de paz chegam a ele por card.
 - Decide uma vez por ano, em janeiro, em ordem de `id` e com o `rng` do estado.
 
 ## Regras
@@ -15,7 +15,7 @@ Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas:
 15. **Portos, propaganda e comércio.**
     - Fecha os portos com 1,5% de chance por ano só a autocracia rural (Lib < 0,18, Leg < 0,25, indústria < 5%, abertura ≤ 0,14), com serviço < 25% e sem déficit, quando já existe um país industrial (θ ≥ 0,15). Reabre com Lib ≥ 0,35, na Era 1 ou com serviço > 45%.
     - Propaganda: sobe 1 passo por ano com serviço < 18%, superávit ≥ 0,5% do PIB e crédito, até 0,4% do PIB (0,6% para potência não conservadora com 6% ou mais do poder mundial). Desce com serviço > 30% ou déficit > 1,5%.
-    - Acordo de comércio: até 3, com chance de 6% por ano, com quem vale 2% ou mais do seu PIB e aceitaria. O parceiro ainda exige 4%.
+    - Acordo de comércio: sem limite, com chance de 6% por ano, com qualquer país em que os dois ganhem o que exigem (`geopolitica-doc4.md`), rival ou não. Encerra o que rende menos de metade do que ela exige.
     - Tarifa agressiva de um parceiro de 5% ou mais do PIB soma 0,12 de hostilidade por ano. Baixada a tarifa, a sanção de retaliação cai.
     - Uma tarifa agressiva vira a crise `tradeWar` com 30% de chance por ano. O jogador sempre recebe a carta. Na crise, a família aberta recua; a linha-dura ou o mercantilista (Merc ≥ 0,60) retalia; os demais absorvem.
     - Refugiados: a família aberta acolhe; a linha-dura e quem tem Lib < 0,25 fecham a fronteira; os demais recolhem os refugiados em campos.
@@ -30,6 +30,7 @@ Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas:
 
 17. **Exército e financiamento da guerra.**
     - Corrida armamentista (Collier e Hoeffler, doc 4 §3): soma ao alvo do exército 0,65 do que o vizinho mais armado gasta acima do alvo dele, se for rival ou ameaçar em 0,55 ou mais, e 1 p.p. depois de uma derrota. Só com serviço < 15% da receita e superávit > 1% do PIB. Sem essa folga, ela dobrava as crises da Coroa.
+    - Sem dinheiro, a guerra custa trabalho, e não há o que escolher.
     - Financia com títulos. Passa a imposto de guerra com dívida ≥ 90% do PIB ou juros ≥ 10% da receita de paz, se a lealdade do GC for de 0,40 ou mais; só o larga abaixo de 0,30. Passa a emissão com crédito racionado ou dívida > 130%. Revê na declaração e a cada trimestre.
     - Decreta a conscrição se está perdendo e ela destrava. Encerra em paz, com chance de 30% por ano, passada a janela de derrota.
     - O orçamento anual (regras 1 a 11) olha a receita e o gasto de paz: a IA não sobe imposto comum para cobrir a guerra.
@@ -68,6 +69,7 @@ Continua `ia-minima.md` (regras 1 a 13), que segue valendo. Equações e travas:
 
 23. **Estado moderno** (6b, `moeda-6b.md`). Vale da Era 3 em diante, ou para todos depois da conferência, e troca as regras 3 e 9.
     - Escolhe o gasto pela renda, pela técnica do mundo, pelo voto e pela família (`WELFARE`), e depois o imposto que rende mais por ponto de incômodo (`LEVY`).
+    - O gasto social vai de 7% do PIB no país pobre a 25,3% no rico (`7 + 18,3 × renda`), antes do peso da família. Era `19,5`: com os grupos mais calmos o imposto passa mais fácil, e o D1 de 2025 no cenário de 1950 caía para 88%.
     - Aceita déficit menor quanto maior a dívida, e corta o maior gasto quando o imposto chega ao limite.
     - Mantém o cadastro até 0,60, porque o IVA o exige.
 24. **Moeda** (6b). Regra de Taylor, menos 2 p.p. no populismo; adere a Bretton Woods, dá autonomia ao banco central (mais à direita e com inflação alta), e o populismo a tira.

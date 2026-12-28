@@ -2,7 +2,7 @@
 // menos e a produtividade para. Equações e design: docs/pesquisa/equacoes/sfc-3c.md. Só abre na Era 4 (unlock.ts).
 import { collect, fillHistory } from '../systems/state.ts';
 import type { Country } from '../types.ts';
-import { marketShare, matureWay, primitive, settlePlan, wayFactory } from './planned.ts';
+import { marketShare, matureWay, moneyless, primitive, settlePlan, wayFactory } from './planned.ts';
 import type { Ctx } from '../unlock.ts';
 import { offGold, setCurrency } from './money.ts';
 import { THETA_MAX } from './limits.ts';
@@ -11,6 +11,8 @@ import { keepGap } from './sfc.ts';
 
 /** Parte do capital na CES, investimento (% do PIB) e depreciação por ano. */
 const ALPHA_K = 0.35, INVEST = 0.32, DELTA_K = 0.05;
+/** Parte do capital de entrada que sempre sobra (design). */
+export const K_MIN = 0.1;
 /** K/Y na entrada; a elasticidade vai de 0,30 a 0,40 na planificação soviética. */
 const KY0 = 2, SIGMA0 = 0.35;
 /** Ritmo cheio: 1,5 p.p. do trabalho por ano para a fábrica e produtividade +2,8% ao ano (URSS, 1950–59). */
@@ -40,7 +42,8 @@ export const planTfp = (c: Country) =>
 export function quarterPlan(c: Country): number {
   const p = c.econ.plan!;
   p.a *= 1 + planTfp(c) / 4;
-  p.k += (INVEST * primitive(c) * potentialGdp(c) - DELTA_K * p.k) / 4;
+  // Sem dinheiro, investe-se o que os serviços deixam das deduções. O piso segura a CES, que não aceita capital zero
+  p.k = Math.max(K_MIN * p.k0, p.k + ((moneyless(c) ? c.fiscal.spending.plan / 100 : INVEST * primitive(c)) * potentialGdp(c) - DELTA_K * p.k) / 4);
   return Math.min(THETA_MAX, c.econ.theta + (MOBILIZE * primitive(c) * slack(c)) / 4);
 }
 /** Janeiro: conta os anos de produtividade parada. */

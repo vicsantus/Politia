@@ -3,6 +3,7 @@
 import { signals } from '../economy/adapter.ts';
 import { offGold, setCurrency } from '../economy/money.ts';
 import { gdp } from '../economy/organic.ts';
+import { moneyless } from '../economy/planned.ts';
 import { logEvent } from '../events.ts';
 import { normal, type Rng } from '../rng.ts';
 import type { Country, GameState, PeaceDemand, Reparation, Truce, War, WarFinance, WarKind, WarState, World } from '../types.ts';
@@ -191,7 +192,7 @@ function answerCalls(s: GameState, war: War, r: Rng) {
 
 /** Como pagar a guerra. A emissão suspende o ouro. */
 export function setFinance(c: Country, mode: WarFinance) {
-  if (c.mil.finance === mode) return;
+  if (c.mil.finance === mode || moneyless(c)) return; // sem dinheiro, a guerra se paga em trabalho
   c.mil.finance = mode;
   if (mode !== 'fiat' || c.currency !== 'GOLD') return;
   setCurrency(c, offGold(c));

@@ -1,8 +1,8 @@
 // Tesouro e capacidade fiscal (doc 9 A1 + B1). Equações e design: docs/pesquisa/equacoes/fiscal-a1.md e economia-era0.md.
 import { gdp, openness, potentialGdp } from '../economy/organic.ts';
 import { live, tanzi } from '../economy/money.ts';
-import { planSpending, planSurplus } from '../economy/plan.ts';
-import { marketShare } from '../economy/planned.ts';
+import { K_MIN, planSpending, planSurplus } from '../economy/plan.ts';
+import { marketShare, moneyless } from '../economy/planned.ts';
 import { DEFAULT_RATES, FISCAL_START, LEVER, MODERN_SPENDS, TAXES } from '../content/levers.ts';
 import { range, type Rng } from '../rng.ts';
 import { available, CEDULAR, coloniesOf, LAND_CAP, NO_CADASTRE, rateCap, sabot, sovereign, type Ctx } from '../unlock.ts';
@@ -85,7 +85,7 @@ export function warEffort(c: Country): number {
   return inWar(c) ? Math.min(room, Math.max(2, room * Math.min(1, c.mil.mob / mobCap(c)))) : 0;
 }
 /** Parte do esforço paga por imposto de guerra. */
-export const warTax = (c: Country) => (c.mil.finance === 'tax' ? 0.4 * c.fiscal.spending.campaign : 0);
+export const warTax = (c: Country) => (c.mil.finance === 'tax' && !moneyless(c) ? 0.4 * c.fiscal.spending.campaign : 0);
 /** Indenizações recebidas menos pagas, em milhões de US$ por ano. */
 export const netReparations = (w: World, id: number) => w.war.reparations.reduce((t, x) => t + (x.to === id ? x.annualUsd : x.from === id ? -x.annualUsd : 0), 0);
 
@@ -183,8 +183,12 @@ function taxes(c: Country): number {
 }
 /** Excedente das estatais, só na planificação. */
 export const stateSurplus = (c: Country) => (c.econ.plan ? planSurplus(c, taxes(c)) : 0);
-/** Receita do Tesouro. */
-export const treasury = (c: Country) => taxes(c) + stateSurplus(c) + warTax(c) + c.fiscal.colonialRev + c.fiscal.oilRev;
+/** Receita do Tesouro. Sem dinheiro, é o trabalho que o Estado usa: a conta fecha sempre, e o aperto aparece no investimento e na escassez. */
+export const treasury = (c: Country): number => (moneyless(c) ? spending(c) : taxes(c) + stateSurplus(c) + warTax(c) + c.fiscal.colonialRev + c.fiscal.oilRev);
+/** Sem dinheiro: a parte do trabalho que não vai para o consumo, em % do produto (as deduções de Marx, doc 8). */
+export const deductions = (c: Country) => planSurplus(c, 0) + c.fiscal.colonialRev + c.fiscal.oilRev;
+/** Sem dinheiro: o que os serviços pedem além das deduções, como fração do produto. Sai do consumo, e vira fila. */
+export const strain = (c: Country) => (moneyless(c) ? Math.max(0, spending(c) - c.fiscal.spending.plan - deductions(c)) / 100 : 0);
 export function spending(c: Country): number {
   const sp = c.fiscal.spending;
   let t = 0;
@@ -195,14 +199,17 @@ export function spending(c: Country): number {
  * Receita e gasto sem a guerra e as indenizações. É o que a IA equilibra (ai.ts): quem subisse imposto para cobrir a guerra teria recessão e quebra
  * de bancos. Caixa, dívida e racionamento cobram tudo.
  */
-export const peaceBudget = (c: Country) => ({ T: treasury(c) - warTax(c), G: spending(c) - c.fiscal.spending.campaign - c.fiscal.spending.reparations });
+export function peaceBudget(c: Country): { T: number; G: number } {
+  const G = spending(c) - c.fiscal.spending.campaign - c.fiscal.spending.reparations;
+  return { T: moneyless(c) ? G : treasury(c) - warTax(c), G };
+}
 /**
  * O orçamento de paz sem o império. É o que move a demanda (sfc.ts): a guerra desloca consumo em vez de criar produto, o tributo não sai do bolso de
  * quem mora na metrópole, e a guarnição gasta do outro lado do mar. `T` é também o que o próprio povo paga (revolta fiscal e D1).
  */
 export function domesticBudget(c: Country): { T: number; G: number } {
-  const { T, G } = peaceBudget(c);
-  return { T: T - c.fiscal.colonialRev, G: G - c.fiscal.spending.empire };
+  const { T, G } = peaceBudget(c), home = G - c.fiscal.spending.empire;
+  return { T: moneyless(c) ? home : T - c.fiscal.colonialRev, G: home };
 }
 
 /** O que o credor cobra a mais de uma moeda que perde valor, e a menos sob Bretton Woods, com o capital preso (repressão financeira, A2; design). */
@@ -227,10 +234,11 @@ export function defaultDebt(s: Ctx, c: Country) {
 
 /**
  * Crédito racionado (B1: calote corta o acesso a crédito em 50% por 8–15 anos): só metade do déficit vira dívida.
- * A outra metade são atrasos (soldos, fornecedores), derivados: 0,5 × déficit. Sem campo novo no estado.
+ * A outra metade são atrasos (soldos, fornecedores), derivados: 0,5 × déficit. Sem campo novo no estado. Sem dinheiro não há o que atrasar; o prazo segue
+ * contando, e volta a valer se o dinheiro voltar antes.
  * shortcut: dependências e fronteiras seguem com o calote automático da 2a, sem racionamento.
  */
-export const rationed = (s: Ctx, c: Country) => sovereign(c) && s.year < rationEnd(c);
+export const rationed = (s: Ctx, c: Country) => sovereign(c) && !moneyless(c) && s.year < rationEnd(c);
 /** Ano em que o crédito volta inteiro, depois de um calote ou de uma renegociação; −1 = nunca faltou. */
 export const rationEnd = ({ fiscal: f }: Country) => Math.max(f.lastDefault >= 0 ? f.lastDefault + RATION_YEARS : -1, f.rationUntil ?? -1);
 
@@ -261,6 +269,9 @@ export const pensionDrift = (c: Country) => 1 + 1.2 * Math.max(0, elderly(c) - 0
 /** Gasto moderno em % do PIB. O seguro repõe parte do salário de quem está sem emprego formal na cidade (design: o salário urbano vale 60% do PIB por pessoa). */
 const spendOf = (c: Country, k: ModernSpend) => (k === 'jobless' ? 0.6 * c.policy.rates.jobless * (c.sfc?.u ?? 0) * c.demo.urban : k === 'transfers' ? c.policy.rates.transfers * pensionDrift(c) : c.policy.rates[k]);
 
+/** Sem dinheiro, parte da dívida de fora que se paga por ano em exportações (design: uns 20 anos). */
+const REPAY = 0.05;
+
 export function collect(s: Ctx, c: Country) {
   const f = c.fiscal;
   f.lAdm = lAdm(c);
@@ -272,16 +283,17 @@ export function collect(s: Ctx, c: Country) {
   sp.canals = c.policy.rates.canals;
   sp.schools = c.policy.rates.schools;
   sp.subsidy = c.policy.subsidy ? 100 * c.demo.urban * S_C * (0.05 + Math.max(0, 1 - c.econ.harvest)) : 0;
-  sp.debt = f.coupon * c.debtPct;
+  sp.debt = (f.coupon + (moneyless(c) ? REPAY : 0)) * c.debtPct;
   sp.war = inCivilWar(c) ? 1.5 : 0;
   sp.propaganda = c.policy.rates.propaganda;
   sp.planNet = c.policy.rates.planNet;
   sp.nukes = nukeCost(c);
   for (const k of MODERN_SPENDS) sp[k] = spendOf(c, k);
-  sp.campaign = warEffort(c) * (c.mil.finance === 'fiat' ? 0.5 : 1); // a emissão paga a outra metade
+  sp.campaign = warEffort(c) * (c.mil.finance === 'fiat' && !moneyless(c) ? 0.5 : 1); // a emissão paga a outra metade
   sp.reparations = (-100 * netReparations(s.world, c.id)) / (gdp(c) || 1) + 0; // + 0: o JSON do save não guarda −0
-  sp.plan = c.econ.plan ? planSpending(c, stateSurplus(c)) : 0;
   empireAccounts(s.world, c);
+  sp.plan = 0;
+  if (c.econ.plan) sp.plan = moneyless(c) ? Math.max(0, deductions(c) - spending(c)) : planSpending(c, stateSurplus(c));
 }
 /** Tributo recebido e custo do império, em % do PIB da metrópole. No gerador as dependências nascem depois do Tesouro. */
 export function empireAccounts(w: World, c: Country) {
@@ -302,8 +314,13 @@ export function forecast(s: Ctx, c: Country, rates: Partial<Policy['rates']>, su
   return x;
 }
 
-/** Soma `d` p.p. do PIB à dívida. O caixa do Tesouro paga primeiro. */
+/** Soma `d` p.p. do PIB à dívida. O caixa do Tesouro paga primeiro. Sem dinheiro não se deve: o trabalho sai das obras do plano. */
 export function adjustDebt(c: Country, d: number) {
+  if (d > 0 && moneyless(c)) {
+    const p = c.econ.plan!;
+    p.k = Math.max(K_MIN * p.k0, p.k - (d / 100) * potentialGdp(c));
+    return;
+  }
   const paid = Math.min(c.sfc.cash, Math.max(0, d));
   c.sfc.cash -= paid;
   c.debtPct = Math.max(0, c.debtPct + d - paid);
@@ -316,6 +333,11 @@ export const saving = (c: Country) => Math.min(treasury(c) - spending(c), 4 * Ma
 export function quarterFiscal(s: Ctx, c: Country) {
   collect(s, c);
   const f = c.fiscal;
+  if (moneyless(c)) {
+    c.sfc.cash = 0;
+    c.debtPct = c.debtPct < 0.05 ? 0 : c.debtPct * (1 - REPAY / 4);
+    return;
+  }
   const deficit = spending(c) - treasury(c); // % do PIB por ano
   const quarter = deficit / 4;
   // shortcut: sob racionamento, cadastro e subsídio do pão seguem com 100% do efeito; só a FA sente os atrasos (groups.ts)

@@ -16,7 +16,7 @@ import { forgetBloc } from './blocs.ts';
 import { incomeBase } from './classes.ts';
 import { decapitate, initColony, setForced } from './colonies.ts';
 import { crisisOf, dropCrisis, openCrisis } from './crises.ts';
-import { addHostility, pactCount } from './diplomacy.ts';
+import { addHostility } from './diplomacy.ts';
 import { neighborsOf, topology } from './geo.ts';
 import { FA_CRIT } from './groups.ts';
 import { forgetHegemony } from './hegemony.ts';
@@ -469,7 +469,7 @@ export function emancipate(s: GameState, c: Country, r: Rng, peaceful: boolean) 
   g.borderVersion++;
   g.normDecolonization = clip(g.normDecolonization + NORM);
   for (const [x, y] of [[c.id, old.id], [old.id, c.id]]) addHostility(w, x, y, peaceful ? -0.2 : 0.3);
-  if (peaceful && !old.econ.closedPorts && pactCount(w, old.id, 'fta') < 4) dip.pacts.push({ a: Math.min(c.id, old.id), b: Math.max(c.id, old.id), kind: 'fta', since: t });
+  if (peaceful && !old.econ.closedPorts) dip.pacts.push({ a: Math.min(c.id, old.id), b: Math.max(c.id, old.id), kind: 'fta', since: t });
   logEvent(s, { t, c: c.id, other: old.id, kind: 'independence', ok: peaceful });
   if (c.id === s.playerId) s.quarters = []; // o país ganhou governo, Ψ e grupos agora
 }

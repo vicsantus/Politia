@@ -122,6 +122,9 @@ export function keepGap(s: Ctx, c: Country, change: () => void) {
   c.sfc.norm = now.D - gap * (1 - now.slope);
 }
 
+/** Põe o hiato em zero: para saves cuja conta do Estado mudou de regra. */
+export const restGap = (s: Ctx, c: Country) => void (c.sfc.norm = demand(s, c, creditFlow(s, c)).D);
+
 /** Trimestral: Tesouro de todos, depois crédito, demanda e desemprego de cada soberano e colônia e, no fim, o comércio do mundo. Devolve os fluxos bilaterais. */
 export function quarterSfc(s: GameState): Gravity {
   for (const c of s.world.countries) if (c.alive) quarterFiscal(s, c);

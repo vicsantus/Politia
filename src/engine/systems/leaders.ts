@@ -131,6 +131,9 @@ type Exit = 'death' | 'abdication' | 'coup' | 'revolt' | 'assassination' | 'exte
  */
 const LOST_WAR = 4, LOST_VOTE = 1.5;
 
+/** Quanto um exército satisfeito (0,90) reduz o golpe, e o que sobra do risco nos meses depois de um que falhou, com os conspiradores presos (design). */
+const LOYAL = 0.35, PURGED = 0.4, PURGE_MONTHS = 36;
+
 /** Taxas mensais de saída (riscos concorrentes, image138) com os multiplicadores de design. */
 export function hazards(c: Country, t: number): Record<Exit, number> {
   const p = c.pol!, L = p.leader, a = c.axes, id = rowOf(c.regime), row = A61[id];
@@ -146,7 +149,7 @@ export function hazards(c: Country, t: number): Record<Exit, number> {
     (t < p.vacuumUntil ? 3 : 1) *
     (inAnyWar(c) ? 1.5 : 1) *
     beaten *
-    (1 + (4 * Math.max(0, FA_CRIT - fa)) / FA_CRIT) *
+    (fa < FA_CRIT ? 1 + (4 * (FA_CRIT - fa)) / FA_CRIT : 1 - LOYAL * clip((fa - FA_CRIT) / FA_CRIT)) *
     Math.max(0.25, 1 + skillMods(c).coup);
   // Armadilha do golpe: um golpe chama outro por 5 anos. A junta já tem a sua taxa na tabela
   const trap = id !== 'junta' && (!hereditary(c) || a.mil >= 0.55) && since >= 12 && since < 60 ? 0.06 : 0;
@@ -155,7 +158,7 @@ export function hazards(c: Country, t: number): Record<Exit, number> {
   return {
     death: hNat(L.age, L.health, c.demo.e0),
     abdication: monthly(reg * (lost && isDemocracy(c) ? LOST_VOTE : 1)),
-    coup: monthly(Math.min(0.3, coup + trap)),
+    coup: monthly(Math.min(0.3, (coup + trap) * ((p.cooldown.militaryCoup ?? -1) > t ? PURGED : 1))),
     revolt: monthly(row.rev * beaten * (pop ? 1.5 : 1) * (1 + (4 * Math.max(0, p.psi.v - 0.5)) / 0.5)),
     assassination: monthly(row.ass * (0.5 + 2.2 * a.pers ** 2) * (pop ? 1.3 : 1)),
     externalRemoval: inWar(c) ? monthly(row.ext * (c.mil.ws! < -25 ? 2.5 : 1)) : 0,
@@ -186,6 +189,7 @@ export const pCoup = (c: Country) =>
 function coupFailed(s: GameState, c: Country, r: Rng) {
   const t = s.tickIndex;
   personalize(c, 0.1);
+  c.pol!.cooldown.militaryCoup = t + PURGE_MONTHS;
   shock(c, { FA: 0.05, BUR: -0.05 });
   c.soc.trustGen = Math.max(0.05, c.soc.trustGen - 0.04);
   if (c.axes.mil > 0.5 && c.pol!.groups.FA.loy < 0.3 && !inCivilWar(c) && r.next() < 0.25) startCivilWar(c, t, 24);

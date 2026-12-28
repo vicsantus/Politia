@@ -61,7 +61,7 @@ Cada pré-condição vira uma sigmoide $\sigma(x) = 1/(1 + e^{-k(x - x_0)})$, e 
 | Anarquismo | θ 0,13 ou camponeses 0,35; censura ou proscrição 0,50; Pol < 0,25; alienação clerical; Lit 0,20 | migração e portos |
 | Social-Democracia | θ 0,13; Pol 0,38; peso do SIN 0,12; Lit 0,38 | densidade sindical (usa o peso do SIN) |
 | Democracia Cristã | SEC 0,38; Pol 0,34; IR com peso 0,07 ou Cler 0,25 | o limiar da IR era 0,30; nenhum país da 4c chega lá |
-| Comunismo Leninista | Soc 0,09; e um entre Ψ 0,58, guerra, e Pol < 0,20 com θ 0,12 | patrocínio de bloco (Fase 6) |
+| Leninismo (no doc 9, "Comunismo Leninista") | Soc 0,09; e um entre Ψ 0,58, guerra, e Pol < 0,20 com θ 0,12 | patrocínio de bloco (Fase 6) |
 | Fascismo | Pol ou abertura 0,30; recessão ou desemprego 12%; Soc + Len 0,13; e um entre Mil 0,40, exército 4,5% do PIB e guerra | veteranos, inflação (Fases 5 e 6) |
 | Desenvolvimentismo | renda < 60% da fronteira; Urb 0,18; $C_{\text{est}}$ 0,38; θ < 0,24; × 0,15 antes da Era 2 mundial | termos de troca (Fase 6) |
 | Neoliberalismo | dívida 75% do PIB ou receita 24%; $B_{\text{fin}}$ 0,52; SD + Desenv + Len 0,15; × 0,05 antes da Era 2 | estagflação e FMI (Fase 6) |

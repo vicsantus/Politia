@@ -125,7 +125,7 @@ function setRegime(c: Country, regime: string) {
 const GRACE: CrisisId[] = ['fiscalRevolt', 'subsistence', 'company', 'crownFiscal', 'riot', 'gresham', 'luddite', 'regional', 'bankingCrisis', 'suddenStop', 'youthRevolt', 'corruptionScandal', 'ethnicCivilWar', 'cascade', 'wave1848', 'impeachment', 'autogolpe', 'juntaExit', 'planStagnation', 'tradeWar', 'refugeeWave', 'rearCollapse', 'warDebtSpiral', 'bondVigilantes', 'imperialFatigue', 'coalitionWarning', 'pactOffer'];
 /** Política de um soberano que nasce no tick `t`: grupos na meta, líder e carência. Com `ideo`, as ideias de quem se separou, e o líder é o da revolta, a não ser que `rise` diga outra coisa (1950). */
 export function initCountryPolitics(s: Ctx, c: Country, r: Rng, t: number, ideo?: IdeologyState, rise: Rise = ideo ? 'revolt' : 'normal', age: [number, number] = [25, 60]) {
-  const groups = Object.fromEntries(GROUPS.map((g) => [g, { w: 0, loy: 0 }])) as NonNullable<Country['pol']>['groups'];
+  const groups = Object.fromEntries(GROUPS.map((g) => [g, { w: 0, loy: 0, calm: 0, sore: 0 }])) as NonNullable<Country['pol']>['groups'];
   c.pol = {
     leader: null!, // nasce por último: os traços leem a polarização, que lê Ψ
     groups,

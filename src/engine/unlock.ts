@@ -24,7 +24,7 @@ export const MINORITY = 0.1;
 export const ABOLITION = 0.45;
 
 /** O que não existe numa economia sem dinheiro. */
-const MONEY = new Set<LeverId | DecreeId>(['land', 'tithe', 'customs', 'excise', 'income', 'payroll', 'corp', 'lvt', 'wealth', 'vat', 'transfers', 'jobless', 'minWage', 'policyRate', 'consolidateDebt', 'adoptGold', 'floatCurrency', 'joinBretton']);
+const MONEY = new Set<LeverId | DecreeId>(['land', 'tithe', 'customs', 'excise', 'income', 'payroll', 'corp', 'lvt', 'wealth', 'vat', 'transfers', 'jobless', 'audit', 'minWage', 'policyRate', 'consolidateDebt', 'adoptGold', 'leaveGold', 'issueFiat', 'floatCurrency', 'joinBretton', 'centralBank', 'lolr', 'bankIndependence', 'endIndependence', 'taxPrivileged', 'abolishTaxFarming', 'breadSubsidy', 'joinFund']);
 /** Pré-requisitos institucionais de uma alavanca ou decreto. Só lê o estado, então muda sozinho com ele. */
 export function available(s: Ctx, c: Country, id: LeverId | DecreeId): Unlock {
   const f: string[] = [];

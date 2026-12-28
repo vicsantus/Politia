@@ -1,17 +1,21 @@
 // Transição socialista (doc 8): quatro fases e duas saídas sobre o modo PLAN de plan.ts. Medidas físicas (pisos, EROI, saturação, tempo livre),
 // escassez, tesoura e o que cada estado muda no resto da economia. Equações e design: docs/pesquisa/equacoes/transicao-8a.md.
 import { sabot, type Ctx } from '../unlock.ts';
-import { fillHistory, collect, RATION_YEARS } from '../systems/state.ts';
+import { collect, fillHistory, RATION_YEARS, strain } from '../systems/state.ts';
 import type { Country, SocialistWay, WayExit, WayPhase, World } from '../types.ts';
 import { thirst } from './oil.ts';
 import { coalAccess, applyTfp } from './organic.ts';
 import { activatePlan, deactivatePlan } from './plan.ts';
+import { keepGap } from './sfc.ts';
 
 const clip = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 
 // ── Em que estado o país está ─────────────────────────────────────
 
-/** Fase 3 em diante: sem dinheiro para o consumo. Não há imposto nem transferência, e o Estado vive das deduções do trabalho. */
+/**
+ * Fase 3 em diante: sem dinheiro para o consumo. Não há imposto, transferência, déficit nem dívida interna: o Estado vive das deduções do trabalho, e o
+ * que os serviços não usam vira investimento (state.ts).
+ */
 export const moneyless = (c: Country) => (c.econ.way?.phase ?? 0) >= 3;
 /** Parte vendida a preço livre no preço duplo. */
 export const marketShare = (c: Country) => (c.econ.way?.exit === 'dual' ? c.econ.way.market : 0);
@@ -110,7 +114,7 @@ export function rupture(s: Ctx, c: Country) {
 }
 
 /** O que só existe com dinheiro. */
-const CASH = ['land', 'tithe', 'customs', 'excise', 'income', 'payroll', 'corp', 'lvt', 'wealth', 'vat', 'transfers', 'jobless'] as const;
+export const CASH = ['land', 'tithe', 'customs', 'excise', 'income', 'payroll', 'corp', 'lvt', 'wealth', 'vat', 'transfers', 'jobless', 'audit', 'minWage'] as const;
 /** O dinheiro volta, e com ele os impostos e as transferências de antes. */
 function remint(c: Country) {
   Object.assign(c.policy.rates, c.econ.way!.shelf);
@@ -126,6 +130,13 @@ export function setPhase(s: Ctx, c: Country, phase: WayPhase) {
   w.market = 0;
   if (phase >= 2 && !c.econ.plan) activatePlan(s, c);
   if (phase === 1 && c.econ.plan) deactivatePlan(s, c), (w.short = w.short0 = 0);
+  // Sem mexer no hiato: a conta do Estado muda inteira num dia, e isso não é recessão nem euforia
+  keepGap(s, c, () => switchCash(s, c, phase, was));
+  fillHistory(c); // a troca de regime não é alta de imposto
+}
+/** Abole o dinheiro, ou o traz de volta, conforme a fase. */
+function switchCash(s: Ctx, c: Country, phase: WayPhase, was: WayPhase) {
+  const w = c.econ.way!;
   w.phase = phase;
   w.since = s.year;
   if (phase >= 3 && was < 3) {
@@ -135,23 +146,26 @@ export function setPhase(s: Ctx, c: Country, phase: WayPhase) {
     c.policy.rates.farmQuota = 0; // sem preço não há tesoura, e a cota renderia de graça
     if (c.debtPct > 1) (c.phiCred = clip(c.phiCred - 0.25)), (c.fiscal.rationUntil = s.year + RATION_YEARS);
     c.debtPct *= c.mon.fx;
-    w.overhang = 0;
-    c.mon.pi = 0;
+    w.overhang = c.mon.pi = c.sfc.cash = 0;
+    c.policy.subsidy = false; // o pão já é gratuito
+    c.mil.finance = 'bonds'; // nem imposto de guerra nem emissão
   } else if (phase < 3 && was >= 3) remint(c);
   collect(s, c);
-  fillHistory(c); // a troca de regime não é alta de imposto
 }
 
 /** Abre uma saída. Na autogestão as fábricas são dos operários e competem; no preço duplo a cota segue tabelada, e o resto vai ao mercado. */
 export function takeExit(s: Ctx, c: Country, exit: WayExit) {
   const w = c.econ.way!;
-  if (moneyless(c)) remint(c);
-  w.phase = 2; // antes de recalcular a receita: na fase 3 os impostos não existem
-  if (exit === 'self' && c.econ.plan) deactivatePlan(s, c), burst(c, 0.5);
-  if (exit === 'dual' && !c.econ.plan) activatePlan(s, c);
-  Object.assign(w, { exit, since: s.year, market: exit === 'dual' ? 0.15 : 0, comecon: exit === 'dual' && w.comecon });
-  if (exit === 'self') w.short = w.short0 = w.overhang = c.policy.rates.farmQuota = 0;
-  collect(s, c);
+  if (moneyless(c)) setPhase(s, c, 2);
+  // Como em setPhase: a conta do Estado muda num dia, e o hiato fica onde estava
+  keepGap(s, c, () => {
+    w.phase = 2;
+    if (exit === 'self' && c.econ.plan) deactivatePlan(s, c), burst(c, 0.5);
+    if (exit === 'dual' && !c.econ.plan) activatePlan(s, c);
+    Object.assign(w, { exit, since: s.year, market: exit === 'dual' ? 0.15 : 0, comecon: exit === 'dual' && w.comecon });
+    if (exit === 'self') w.short = w.short0 = w.overhang = c.policy.rates.farmQuota = 0;
+    collect(s, c);
+  });
   fillHistory(c);
 }
 
@@ -164,9 +178,9 @@ function burst(c: Country, f: number) {
 }
 /** Volta ao mercado. */
 export function leaveWay(s: Ctx, c: Country) {
+  if (moneyless(c)) setPhase(s, c, 2);
   if (c.econ.plan) deactivatePlan(s, c);
   if (!c.econ.way) return;
-  if (moneyless(c)) remint(c);
   if (c.econ.way.exit !== 'self') burst(c, 1);
   c.econ.aInd *= wayFactory(c); // os técnicos que faltam não voltam no dia da mudança
   c.econ.way = null;
@@ -200,7 +214,7 @@ export function quarterWay(c: Country, year: number) {
   if (!c.econ.plan) return;
   if (w.exit === 'dual') up('market', 0.015 + 0.025 * c.axes.lib + 0.02 * Math.min(1, 2 * c.econ.open));
   w.ratchet += 0.05 * (ratchetGoal(w) - w.ratchet);
-  w.short += 0.25 * (planShort(w) - w.short);
+  w.short += 0.25 * (clip(planShort(w) + strain(c)) - w.short);
   if (w.phase === 2) w.overhang = clip(w.overhang + (0.05 * Math.max(0, w.short - 0.1) - 0.04 * w.overhang * (w.exit ? 2 : 1)) / 4);
 }
 

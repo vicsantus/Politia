@@ -1,7 +1,7 @@
 import type { CommandBody } from '../engine/commands.ts';
 import { canColonial } from '../engine/systems/colonies.ts';
 import { canUnequal } from '../engine/systems/hegemony.ts';
-import { accepts, canDip, hostilityOf, ideoDistance, isRival, pactOf, sanctionOf, threat, type DipAction } from '../engine/systems/diplomacy.ts';
+import { accepts, canDip, ftaGain, hostilityOf, ideoDistance, isRival, pactOf, sanctionOf, threat, type DipAction } from '../engine/systems/diplomacy.ts';
 import { enemies } from '../engine/systems/geo.ts';
 import { gravity } from '../engine/systems/trade.ts';
 import { canWar, odds, truceOf, willing } from '../engine/systems/war.ts';
@@ -9,6 +9,7 @@ import { aidCost, canBloc, type BlocAction } from '../engine/systems/blocs.ts';
 import type { Country } from '../engine/types.ts';
 import type { Unlock } from '../engine/unlock.ts';
 import type { PlayerView } from './Indicator.tsx';
+import { t } from './lang/index.ts';
 import { BLOC, COLONIAL, DECLARE, DIP, fmt, n2, tickDate } from './text.ts';
 
 /** Uma ordem sobre outro país: rótulo, botão, efeito e o que falta para valer. */
@@ -30,6 +31,7 @@ export function Action({ label, button, effect, lock, when, onClick }: { label: 
 export function Diplomacy({ view, other, onOrder }: { view: PlayerView; other: Country; onOrder: (body: CommandBody) => void }) {
   const { seed, world, clock, c, data } = view, s = { seed, tickIndex: clock.tickIndex, year: clock.year, world }, a = c.id, b = other.id;
   const g = gravity(s), i = g.idx[a], j = g.idx[b];
+  const gain = (x: Country, y: Country) => fmt(100 * ftaGain(g, x, y), 2);
   const actions: DipAction[] = [
     pactOf(world, a, b, 'ally') ? 'breakAlly' : 'ally',
     pactOf(world, a, b, 'fta') ? 'breakFta' : 'fta',
@@ -111,6 +113,7 @@ export function Diplomacy({ view, other, onOrder }: { view: PlayerView; other: C
               </div>
               {when !== undefined && <p className="due">Na fila: vale em {tickDate(when)}.</p>}
               <p className="muted">{DIP[action].effect}</p>
+              {action === 'fta' && <p className="muted">{t.trade.gain(gain(c, other), gain(other, c), other.name)}</p>}
               {!lock.ok && <p className="muted">Travada: exige {lock.falta.join(' e ')}.</p>}
               {will && <p className={will.ok ? 'due' : 'muted'}>{will.ok ? `${other.name} aceitaria hoje.` : `${other.name} recusa: exige ${will.falta.join(' e ')}.`}</p>}
             </li>

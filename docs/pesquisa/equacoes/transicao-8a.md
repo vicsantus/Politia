@@ -60,7 +60,23 @@ O motor segue medindo o produto por baixo: comércio, guerra e D1 leem esse núm
 
 ## Fases 3 e 4
 
-Impostos, transferências e seguro-desemprego vão a zero e ficam guardados: voltam com o dinheiro. O Estado vive do excedente das estatais (45 a 60% do produto), que são as deduções do trabalho. A dívida na própria moeda some, ao preço de credibilidade −0,25 e crédito racionado por 10 anos. Gini de partida −0,16 e −0,20; a pressão das massas cai até 30%; a moradia é gratuita. A produtividade ganha $0{,}4\% + 1{,}4\%N$ ao ano com conselhos, e perde até 0,8% sem eles.
+Impostos, transferências, seguro-desemprego, fiscalização digital e salário mínimo vão a zero e ficam guardados: voltam com o dinheiro. O Estado vive do excedente das estatais (45 a 60% do produto), que são as deduções do trabalho. A dívida na própria moeda some, ao preço de credibilidade −0,25; se o dinheiro voltar antes de 10 anos, o crédito volta racionado. Gini de partida −0,16 e −0,20; a pressão das massas cai até 30%; a moradia é gratuita. A produtividade ganha $0{,}4\% + 1{,}4\%N$ ao ano com conselhos, e perde até 0,8% sem eles.
+
+### Orçamento do trabalho (28/12/2026)
+
+Até a v19, abolir o dinheiro tirava os impostos e deixava os gastos: o investimento do plano engolia o que os impostos pagavam, e nascia um déficit de 16% do produto, com dívida, crédito cortado e soldo atrasado. Agora a conta é uma repartição do trabalho, e fecha por identidade.
+
+$$100 = \text{consumo} + \text{serviços} + \text{investimento}, \qquad \text{investimento} = \max(0;\ \text{deduções} - \text{serviços})$$
+
+- **Deduções:** o excedente das estatais sem imposto nenhum (45 a 60% do produto), mais o tributo das colônias e a renda do petróleo.
+- **Investimento:** alimenta o capital do plano no lugar dos 32% fixos. Exército de 4% ou de 14% muda o ritmo da fábrica. O capital nunca cai abaixo de 10% do de entrada, porque a CES não aceita zero.
+- **Aperto:** o que os serviços pedem além das deduções soma direto na escassez $S$.
+- **Dívida de fora:** paga juros e 5% do que resta por ano, em exportações. Dívida nova não existe: o custo avulso de crise ou decreto sai do capital do plano.
+- **Preços:** inflação zero, e o câmbio paralelo segue a cobertura dos pisos. `quarterMoney` sai antes da conta que faria a dívida crescer por inflação abaixo da esperada.
+- **Demanda:** na conta de paz, receita e gasto são o mesmo número, também em guerra. Igualar só o total criava uma recessão de 12% numa guerra de 20% do produto.
+- **Troca sem salto:** `keepGap` segura o hiato ao abolir e ao trazer o dinheiro de volta. Antes, o produto ia a +8% e depois a −12%. Vale também ao abrir uma saída (`takeExit`): o preço duplo derrubava o hiato em 9 p.p. no primeiro ano, sem recessão nenhuma por trás. `leaveWay` não precisa: ali o hiato já não saltava.
+- **Não abrem:** crise fiscal da Coroa, espiral da dívida de guerra, revolta fiscal, bimetalismo, espiral informal e rebelião dos credores. A parada súbita abre, porque lá fora se paga em moeda. As opções das outras cartas não religam imposto, transferência nem inflação.
+- **Guerra:** custa o esforço inteiro em trabalho. Não há imposto de guerra, título nem emissão.
 
 ## Saídas
 

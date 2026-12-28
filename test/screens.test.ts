@@ -14,6 +14,13 @@ import { byGame } from '../src/ui/Saves.tsx';
 import { findCountries } from '../src/ui/Search.tsx';
 import { Stress, stressRows } from '../src/ui/Stress.tsx';
 import { asSeen, Transition } from '../src/ui/Transition.tsx';
+import { Diplomacy } from '../src/ui/Diplomacy.tsx';
+import { labourRows, Treasury } from '../src/ui/Treasury.tsx';
+import { CountryCard } from '../src/ui/CountryCard.tsx';
+import { WarsPanel } from '../src/ui/WarsPanel.tsx';
+import { setPhase } from '../src/engine/economy/planned.ts';
+import { ftaGain } from '../src/engine/systems/diplomacy.ts';
+import { gravity } from '../src/engine/systems/trade.ts';
 import { newGame1950 } from '../src/engine/gen/world1950.ts';
 import { CRISES } from '../src/engine/content/crises.ts';
 import { CRISIS } from '../src/ui/text.ts';
@@ -158,6 +165,35 @@ describe('transição socialista', () => {
     const { c, view } = at('superPlano'), x = asSeen(view);
     expect(x.demo.literacy).not.toBe(c.demo.literacy);
     expect(x.demo.e0).not.toBe(c.demo.e0);
+  });
+
+  it('sem dinheiro: o orçamento reparte o trabalho, e some tudo o que é imposto, déficit ou soldo atrasado', () => {
+    const { s, c, view } = at('superPlano'), html = () => renderToStaticMarkup(createElement(Treasury, { view, onOrder: () => {} }));
+    c.debtPct = 40;
+    expect(html()).toContain('Impostos');
+    setPhase(s, c, 3);
+    const page = html();
+    expect(page).toContain('Orçamento do trabalho');
+    expect(page).toContain('Contas externas');
+    for (const gone of ['Impostos', 'Receita', 'Saldo', 'Crédito racionado', 'soldos', 'crise fiscal']) expect(page, gone).not.toContain(gone);
+    expect(labourRows(c).reduce((t, [, v]) => t + v, 0)).toBeCloseTo(100, 9);
+    expect(labourRows(c)[0][1]).toBeGreaterThan(20);
+    expect(stressRows(view).map((r) => r.key)).toEqual(['psi', 'currency', 'unrest']);
+    const card = renderToStaticMarkup(createElement(CountryCard, { world: s.world, id: c.id, seed: s.seed, year: s.year }));
+    expect(card).toContain('vales-trabalho');
+    for (const gone of ['Receita do Tesouro', 'racionado', 'Dívida pública']) expect(card, gone).not.toContain(gone);
+    c.mil.ws = -5;
+    expect(renderToStaticMarkup(createElement(WarsPanel, { view, onOrder: () => {}, onSelect: () => {} }))).not.toContain('Como pagar a guerra');
+  });
+
+  it('o acordo de comércio mostra o ganho dos dois lados', () => {
+    const { s, c, view } = at('superCapital'), g = gravity(s);
+    const other = s.world.countries.filter((o) => o.pol && o !== c).reduce((a, b) => (ftaGain(g, b, c) > ftaGain(g, a, c) ? b : a));
+    s.world.dip = { ...s.world.dip, pacts: [], sanctions: [] };
+    const two = (v: number) => (100 * v).toFixed(2).replace('.', ',');
+    const html = renderToStaticMarkup(createElement(Diplomacy, { view: view as never, other, onOrder: () => {} }));
+    expect(html).toContain(`+${two(ftaGain(gravity(s), c, other))}%`);
+    expect(html).toContain(`+${two(ftaGain(gravity(s), other, c))}%`);
   });
 
   it('toda crise tem um texto por opção', () => {

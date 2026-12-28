@@ -122,7 +122,7 @@ export const IDEOLOGY: Record<IdeologyId, string> = {
   anarchism: 'Anarquismo',
   socialDemocracy: 'Social-Democracia',
   christianDemocracy: 'Democracia Cristã',
-  leninism: 'Comunismo Leninista',
+  leninism: 'Leninismo',
   fascism: 'Fascismo',
   developmentalism: 'Desenvolvimentismo',
   neoliberalism: 'Neoliberalismo',
@@ -675,9 +675,9 @@ export const PACT: Record<PactKind, string> = { ally: 'aliança', fta: 'acordo d
 export const DIP: Record<DipAction, { label: string; button: string; effect: string }> = {
   ally: { label: 'Aliança', button: 'Propor', effect: 'Reduz a ameaça entre os dois e esfria a hostilidade. Romper antes de 10 anos com um governo parecido custa credibilidade.' },
   breakAlly: { label: 'Aliança', button: 'Romper', effect: 'A hostilidade dele sobe. Se a aliança tem menos de 10 anos e os governos são parecidos, a credibilidade cai 0,03.' },
-  fta: { label: 'Acordo de comércio', button: 'Propor', effect: 'O comércio entre os dois cresce por 8 anos. Agrada o grande capital e irrita a elite agrária dos dois lados.' },
-  breakFta: { label: 'Acordo de comércio', button: 'Encerrar', effect: 'O comércio entre os dois volta ao que era.' },
-  rival: { label: 'Rivalidade', button: 'Declarar', effect: 'Encerra o acordo de comércio e abre caminho para sanções e operações secretas. Sobe a hostilidade dos dois.' },
+  fta: { label: 'Acordo de comércio', button: 'Propor', effect: 'O comércio entre os dois cresce por 8 anos. Agrada um pouco o grande capital e irrita um pouco a elite agrária dos dois lados.' },
+  breakFta: { label: 'Acordo de comércio', button: 'Encerrar', effect: 'O comércio entre os dois volta ao que era, e o que os grupos ganharam ou perderam com ele também.' },
+  rival: { label: 'Rivalidade', button: 'Declarar', effect: 'Abre caminho para sanções e operações secretas. Sobe a hostilidade dos dois. O acordo de comércio, se houver, continua.' },
   endRival: { label: 'Rivalidade', button: 'Encerrar', effect: 'A hostilidade que sobrou esfria 10% ao ano.' },
   sanction: { label: 'Sanção comercial', button: 'Impor', effect: 'Corta o comércio entre os dois, e custa aos dois. Dura até você levantar. Com três países ou mais contra o alvo, o corte é maior.' },
   liftSanction: { label: 'Sanção comercial', button: 'Levantar', effect: 'O comércio entre os dois volta.' },
@@ -687,11 +687,11 @@ export const DIP: Record<DipAction, { label: string; button: string; effect: str
 /** Fases e saídas da transição socialista (engine/economy/planned.ts). */
 export const WAY: Record<WayPhase | WayExit, { label: string; effect: string; event: string }> = {
   1: { label: 'Fase 1: ruptura', effect: 'Bancos, energia e grandes fábricas passam ao Estado aos poucos. Técnicos e capital fogem, e o resto da economia segue no mercado.', event: 'o Estado toma bancos, energia e grandes fábricas' },
-  2: { label: 'Fase 2: plano com moeda', effect: 'O plano decide o que produzir, e o salário ainda é em dinheiro. Cresce trazendo gente do campo; o erro de cálculo vira fila.', event: 'a economia passa a ser planificada' },
-  3: { label: 'Fase 3: vales-trabalho', effect: 'O básico é gratuito, e o resto se troca por horas trabalhadas. Não há imposto nem inflação: o Estado vive do que se deduz do trabalho.', event: 'vales-trabalho tomam o lugar do dinheiro' },
-  4: { label: 'Fase 4: sem dinheiro', effect: 'Cada um pega o que precisa. A medida do sucesso deixa de ser o PIB e passa a ser o tempo livre.', event: 'a economia deixa de usar dinheiro' },
+  2: { label: 'Fase 2: plano com moeda', effect: 'Socialismo com moeda, até onde a URSS chegou. O plano decide o que produzir, e o salário ainda é em dinheiro. Cresce trazendo gente do campo; o erro de cálculo vira fila.', event: 'a economia passa a ser planificada' },
+  3: { label: 'Fase 3: vales-trabalho', effect: 'A primeira fase do comunismo, para Marx: a cada um conforme o seu trabalho. O básico é gratuito, e o resto se troca por horas trabalhadas. Não há imposto, dívida nem inflação: o Estado vive do que se deduz do trabalho.', event: 'vales-trabalho tomam o lugar do dinheiro' },
+  4: { label: 'Fase 4: sem dinheiro', effect: 'A fase superior: a cada um conforme a necessidade. Cada um pega o que precisa. A medida do sucesso deixa de ser o PIB e passa a ser o tempo livre.', event: 'a economia deixa de usar dinheiro' },
   self: { label: 'Autogestão', effect: 'As fábricas são dos operários e competem entre si. Rende bem por uns dez anos; depois vêm desemprego, inflação e dívida externa.', event: 'as fábricas passam à autogestão dos operários' },
-  dual: { label: 'Preço duplo', effect: 'A cota do plano segue tabelada, e a sobra vai ao mercado. As filas somem, a desigualdade sobe, e o mercado pode engolir o plano.', event: 'adota o preço duplo: cota para o plano, sobra para o mercado' },
+  dual: { label: 'Preço duplo', effect: 'O recuo de Lenin em 1921 (a NEP) e da China em 1978. A cota do plano segue tabelada, e a sobra vai ao mercado. As filas somem, a desigualdade sobe, e o mercado pode engolir o plano.', event: 'adota o preço duplo: cota para o plano, sobra para o mercado' },
 };
 
 /** `other`: o nome do outro país nos eventos entre dois países. */
@@ -844,6 +844,8 @@ export const DRIVER: Record<DriverKey, string> = {
 
 /** Termos da meta de lealdade (engine/systems/groups.ts). */
 export const TERM: Record<TermKey, string> = {
+  conformity: 'Conformidade com o tempo',
+  floor: 'A raiva não passa daqui',
   coalition: 'Está na coalizão no poder',
   base: 'Fora da coalizão',
   army: 'Tamanho do exército',
@@ -973,7 +975,7 @@ export const DECREE_EFFECT: Record<DecreeId, string> = {
   abolitionImmediate: 'Fim da escravidão na hora, sem indenização. A elite agrária não perdoa, e as colônias se agitam. Se mais de 12% do seu próprio povo é escravizado, pode haver guerra civil.',
   marketReform: 'Devolve as empresas ao mercado e os impostos voltam a ser a única receita. Liberdades +0,08. O dinheiro represado nas filas sai de uma vez, e vira inflação.',
   nationalize: 'Começa a transição socialista. De 32% a 52% dos técnicos vão embora, um terço das reservas foge, e o privilégio cai 0,40. O controle do Estado sobre bancos e fábricas cresce ano a ano.',
-  labourVouchers: 'O básico passa a ser gratuito, e o resto se paga com horas de trabalho. Impostos e transferências acabam. A dívida na sua moeda some, mas a credibilidade cai 0,25 e o crédito fica cortado pela metade por 10 anos.',
+  labourVouchers: 'O básico passa a ser gratuito, e o resto se paga com horas de trabalho. Impostos e transferências acabam. A dívida na sua moeda some, e a de fora passa a ser paga em exportações. Não há mais déficit: gastar mais num serviço tira do investimento. A credibilidade cai 0,25, e, se o dinheiro voltar antes de 10 anos, o crédito volta cortado pela metade.',
   abolishMoney: 'Acabam também os vales. Exige conselhos em vigor para se sustentar.',
   selfManagement: 'As fábricas passam aos operários, e o plano acaba. A produtividade sobe por uns dez anos; depois a empresa para de contratar, os salários puxam os preços, e a dívida externa cresce.',
   dualTrack: 'A fábrica entrega a cota ao preço do plano e vende o resto livremente. As filas somem aos poucos. A corrupção cresce entre os dois preços, e com 75% livre o plano deixa de existir.',

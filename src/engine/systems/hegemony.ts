@@ -2,6 +2,7 @@
 // Equações e design: docs/pesquisa/equacoes/hegemonia-doc6.md. O que é de eras futuras (petrodólar, refino, patentes) fica na Fase 8.
 import { signals } from '../economy/adapter.ts';
 import { gdp } from '../economy/organic.ts';
+import { moneyless } from '../economy/planned.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
 import type { Country, GameState, HegemonyPhase, HegemonyState, World } from '../types.ts';
@@ -152,7 +153,7 @@ export function monthHegemony(s: GameState, r: Rng) {
   const ready = (c: Country, id: 'bondVigilantes' | 'imperialFatigue' | 'coalitionWarning') => !c.pol!.crisis && (c.pol!.cooldown[id] ?? -1) <= t;
   if (now?.pol) {
     const gap = spending(now) - treasury(now);
-    if (ready(now, 'bondVigilantes') && now.debtPct >= 85 && gap >= 3.5 && (now.phiCred < 0.55 || tariffSurge(now) || h.weaponized >= 0.3)) openCrisis(s, now, 'bondVigilantes', { debt: now.debtPct, gap }, r);
+    if (!moneyless(now) && ready(now, 'bondVigilantes') && now.debtPct >= 85 && gap >= 3.5 && (now.phiCred < 0.55 || tariffSurge(now) || h.weaponized >= 0.3)) openCrisis(s, now, 'bondVigilantes', { debt: now.debtPct, gap }, r);
     else if (ready(now, 'imperialFatigue') && h.overstretch >= 0.65 && now.pol.psi.v >= 0.45) openCrisis(s, now, 'imperialFatigue', { over: h.overstretch, psi: now.pol.psi.v }, r);
   }
   if (s.month !== 1) return;

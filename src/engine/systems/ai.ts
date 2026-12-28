@@ -7,6 +7,7 @@ import { capability, inForce, tide } from '../economy/eras.ts';
 import { takeoff } from '../economy/industry.ts';
 import { coalAccess } from '../economy/organic.ts';
 import { taylor } from '../economy/money.ts';
+import { moneyless } from '../economy/planned.ts';
 import type { Rng } from '../rng.ts';
 import { available, coloniesOf, isDemocracy, rateCap, SABOTAGE, slavesOf } from '../unlock.ts';
 import type { Country, CrisisId, GameState, GroupId, IdeologyId, LeverId, Tax, War, World } from '../types.ts';
@@ -16,7 +17,7 @@ import { rethink, scold, yearLessons } from './lessons.ts';
 import { KIN } from './ways.ts';
 import { canColonize, canProtect, demandProtectorate, grantDominion, pSubmit, TRIBUTE_STEP } from './colonies.ts';
 import { crisisOf, openCrisis, optionLoy, optionOk } from './crises.ts';
-import { accepts, addHostility, canDip, cinc, commonThreat, doDip, hostilityOf, ideoDistance, isRival, pactCount, pactOf, rivalCount, RUPTURE, sanctionOf, tariffSurge, threat } from './diplomacy.ts';
+import { accepts, addHostility, canDip, cinc, commonThreat, doDip, ftaGain, ftaNeed, hostilityOf, ideoDistance, isRival, pactCount, pactOf, rivalCount, RUPTURE, sanctionOf, tariffSurge, threat } from './diplomacy.ts';
 import { FA_CRIT, strongest } from './groups.ts';
 import { canUnequal, imposeUnequal } from './hegemony.ts';
 import { banIdeology } from './ideology.ts';
@@ -123,7 +124,7 @@ const SOFT: LeverId[] = ['transfers', 'admin', 'health', 'subsidies', 'energy', 
 /** Metas de gasto pela renda (Wagner), pela técnica do mundo, pelo voto e pela família no poder, em % do PIB. */
 function socialGoals(g: GameState['world']['global'], c: Country): Partial<Record<LeverId, number>> {
   const rise = Math.min(1, Math.max(0, (g.front - 3.2) / 2.25 + (g.conference >= 0 ? 0.12 : 0))), rich = Math.min(1, Math.max(0, Math.log(c.gdpPerCap / 1500) / Math.log(14)));
-  const [spend, labor] = WELFARE[ruling(c)], total = rise * (7 + 19.5 * rich) * spend * (isDemocracy(c) ? 1 : 0.85) * Math.min(1.05, c.cest / 0.65);
+  const [spend, labor] = WELFARE[ruling(c)], total = rise * (7 + 18.3 * rich) * spend * (isDemocracy(c) ? 1 : 0.85) * Math.min(1.05, c.cest / 0.65);
   const part = (x: number, step: number) => Math.round((x * total) / step) * step;
   return {
     schools: Math.max(part(0.17, 0.1), Math.min(2, SCHOOLS[c.era])), health: part(0.2, 0.5), transfers: part(0.38, 0.5), admin: part(0.25, 0.5), canals: 1.5,
@@ -234,7 +235,7 @@ export function aiYear(s: GameState, c: Country, r: Rng, flows = gravity(s), pow
   }
   // 4. Subsistência
   const harvest = 0.6 + (0.6 * m.harvest) / 100;
-  if (!c.policy.subsidy && c.wageRatio < 1 && harvest < 0.9) c.policy.subsidy = true;
+  if (!c.policy.subsidy && c.wageRatio < 1 && harvest < 0.9 && !moneyless(c)) c.policy.subsidy = true;
   else if (c.policy.subsidy && c.wageRatio >= 1.1) c.policy.subsidy = false;
   // 5. Pressão dos grupos: FA primeiro abaixo de 0,45; depois o mais insatisfeito abaixo do limiar de radicalização
   const pressed = g.FA.loy < FA_CRIT ? 'FA' : (Object.keys(RELIEF) as GroupId[]).filter((k) => g[k].loy < SABOTAGE).sort((a, b) => g[a].loy - g[b].loy)[0];
@@ -339,14 +340,20 @@ function abroadYear(s: GameState, c: Country, r: Rng, flows: Gravity, power: Map
     if (tariffSurge(o)) dep(o) >= 0.05 && addHostility(w, me, o.id, 0.12);
     else if (sanctionOf(w, me, o.id)?.reason === 'tariff') act(o, 'liftSanction');
   }
-  if (!c.econ.closedPorts && pactCount(w, me, 'fta') < 3 && r.next() < 0.06) {
-    const fit = peers.filter((o) => dep(o) >= 0.02 && canDip(s, c, o, 'fta').ok && accepts(s, o, c, 'fta', power, flows).ok);
+  // Acordo de comércio: assina quando os dois ganham, com quem for, e larga o que já não rende metade do que ela exige
+  for (const p of w.dip.pacts) {
+    if (p.kind !== 'fta' || (p.a !== me && p.b !== me)) continue;
+    const o = w.countries[p.a === me ? p.b : p.a];
+    if (o.pol && ftaGain(flows, c, o) < 0.5 * ftaNeed(w, c, o)) act(o, 'breakFta');
+  }
+  if (!c.econ.closedPorts && r.next() < 0.06) {
+    const fit = peers.filter((o) => ftaGain(flows, c, o) >= ftaNeed(w, c, o) && canDip(s, c, o, 'fta').ok && accepts(s, o, c, 'fta', power, flows).ok);
     if (fit.length) act(fit[Math.floor(r.next() * fit.length)], 'fta');
   }
   // Proposta ao jogador: só a que a IA assinaria se ele pedisse, e quem decide é ele, num card
   const you = w.countries[s.playerId];
   if (you?.pol && !crisisOf(you) && (you.pol.cooldown.pactOffer ?? -1) <= s.tickIndex && r.next() < P_OFFER) {
-    const kind = (['ally', 'fta'] as const).find((k) => pactCount(w, me, k) < 2 && canDip(s, c, you, k).ok && accepts(s, c, you, k, power, flows).ok);
+    const kind = (['ally', 'fta'] as const).find((k) => (k === 'fta' ? ftaGain(flows, you, c) >= ftaNeed(w, you, c) : pactCount(w, me, 'ally') < 2) && canDip(s, c, you, k).ok && accepts(s, c, you, k, power, flows).ok);
     if (kind) openCrisis(s, you, 'pactOffer', { other: me, fta: +(kind === 'fta') }, r);
   }
   // 16. Balanceamento de Walt: rivaliza com quem mais ameaça e se alia a quem teme o mesmo país

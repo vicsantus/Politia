@@ -23,8 +23,15 @@ export function keepPeace<T extends { world: any }>(s: T): T {
   return s;
 }
 
-/** Tira de um save os campos da v19 (transição socialista, COMECON e lições). */
+/** Tira de um save os campos da v20 (conformidade dos grupos). */
+export function stripConformity(s: any) {
+  for (const c of s.world.countries) for (const g of Object.values(c.pol?.groups ?? {}) as any[]) delete g.calm, delete g.sore;
+  return s;
+}
+
+/** Tira de um save os campos da v19 (transição socialista, COMECON e lições), e os da v20. */
 export function stripWays(s: any) {
+  stripConformity(s);
   delete s.world.comecon;
   delete s.legacy?.comSince;
   for (const c of s.world.countries) {

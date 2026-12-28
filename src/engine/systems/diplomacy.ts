@@ -3,7 +3,7 @@
 import { gdp } from '../economy/organic.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
-import type { Country, DiplomacyState, GameState, PactKind, Sanction, World } from '../types.ts';
+import type { Country, DiplomacyState, GameState, Pact, PactKind, Sanction, World } from '../types.ts';
 import { isDemocracy, sovereign, type Unlock } from '../unlock.ts';
 import { enemies, topology } from './geo.ts';
 import { GROUPS, shock } from './groups.ts';
@@ -21,10 +21,14 @@ const dirKey = (from: number, to: number) => `${from}>${to}`;
 export const emptyDip = (): DiplomacyState => ({ pacts: [], sanctions: [], rivals: [], hostility: {}, diaspora: {}, covertCd: {} });
 
 const between = (a: number, b: number) => (p: { a: number; b: number }) => p.a === Math.min(a, b) && p.b === Math.max(a, b);
-// Laços simples: a IA faz estas duas perguntas sobre cada par de países, todo ano
-export function pactOf(w: World, a: number, b: number, kind: PactKind) {
-  const lo = Math.min(a, b), hi = Math.max(a, b);
-  for (const p of w.dip.pacts) if (p.a === lo && p.b === hi && p.kind === kind) return p;
+// A IA faz esta pergunta sobre cada par de países, todo ano. O índice vale enquanto a lista for a mesma: quem mexe nela só acrescenta ou a troca por outra
+const pactIndex = new WeakMap<Pact[], { size: number; map: Map<number, Pact> }>();
+const pactKey = (lo: number, hi: number, kind: PactKind) => 2 * (4096 * lo + hi) + +(kind === 'fta');
+export function pactOf(w: World, a: number, b: number, kind: PactKind): Pact | undefined {
+  const { pacts } = w.dip;
+  let found = pactIndex.get(pacts);
+  if (found?.size !== pacts.length) pactIndex.set(pacts, (found = { size: pacts.length, map: new Map(pacts.map((p) => [pactKey(p.a, p.b, p.kind), p])) }));
+  return found.map.get(pactKey(Math.min(a, b), Math.max(a, b), kind));
 }
 export function isRival(w: World, a: number, b: number) {
   const lo = Math.min(a, b), hi = Math.max(a, b);
@@ -70,8 +74,8 @@ export function threat(s: DipCtx, from: Country, to: Country, power = cinc(s.wor
 }
 
 export type DipAction = 'ally' | 'breakAlly' | 'fta' | 'breakFta' | 'rival' | 'endRival' | 'sanction' | 'liftSanction' | 'covert';
-/** Quantos pactos de cada tipo um país sustenta, e com quantos rivais ele ainda abre outra rivalidade (design). */
-const MAX_PACTS: Record<PactKind, number> = { ally: 3, fta: 4 }, MAX_RIVALS = 3;
+/** Quantas alianças um país sustenta, e com quantos rivais ele ainda abre outra rivalidade (design). Acordo de comércio não tem limite. */
+const MAX_ALLIES = 3, MAX_RIVALS = 3;
 /** Meses entre duas operações secretas contra o mesmo país. */
 const COVERT_EVERY = 36;
 /** Aliança entre afins rompida antes disto custa credibilidade. */
@@ -92,15 +96,17 @@ export function canDip(s: DipCtx, from: Country, to: Country, action: DipAction,
   switch (action) {
     case 'ally':
     case 'fta': {
-      const max = MAX_PACTS[action], full = (id: number) => pactCount(w, id, action) >= max;
-      return unlock([
+      const bar = [
         !!pactOf(w, a, b, action) && 'pacto ainda não assinado',
         enemies(w, a, b) && 'nenhuma guerra entre os dois',
-        rival && 'nenhuma rivalidade entre os dois',
         !!(sanctionOf(w, a, b) ?? sanctionOf(w, b, a)) && 'nenhuma sanção entre os dois',
-        action === 'fta' && (from.econ.closedPorts || to.econ.closedPorts) && 'portos abertos nos dois países',
-        full(a) && `menos de ${max} pactos deste tipo`,
-        full(b) && `menos de ${max} pactos deste tipo no outro país`,
+      ];
+      if (action === 'fta') return unlock([...bar, (from.econ.closedPorts || to.econ.closedPorts) && 'portos abertos nos dois países']);
+      return unlock([
+        ...bar,
+        rival && 'nenhuma rivalidade entre os dois',
+        pactCount(w, a, 'ally') >= MAX_ALLIES && `menos de ${MAX_ALLIES} pactos deste tipo`,
+        pactCount(w, b, 'ally') >= MAX_ALLIES && `menos de ${MAX_ALLIES} pactos deste tipo no outro país`,
       ]);
     }
     case 'breakAlly':
@@ -141,12 +147,28 @@ export function commonThreat(s: DipCtx, to: Country, from: Country, power = cinc
   return best;
 }
 
-/** O que `to` exige para assinar com `from`. */
+/** O que um acordo soma ao comércio no 1º ano (Baier e Bergstrand, doc 4), e o ganho mínimo para valer a pena assinar, como fração do PIB (design). */
+const FIRST_YEAR = 0.43, WORTH = 0.0012;
+/** O que `x` ganha no 1º ano de um acordo de comércio com `y`, como fração do próprio PIB. */
+export const ftaGain = ({ dep, idx }: Gravity, x: Country, y: Country) => FIRST_YEAR * dep[idx[x.id]][idx[y.id]];
+/** O ganho que `x` exige. Ideologia não entra: mercantilismo, rivalidade e hostilidade encarecem, e nenhum deles proíbe. */
+export const ftaNeed = (w: World, x: Country, y: Country) => WORTH * (1 + 8 * x.econ.merc ** 2 + 1.2 * +isRival(w, x.id, y.id) + 2 * Math.max(0, hostilityOf(w, x.id, y.id)));
+const pctOf = (v: number) => `${(100 * v).toFixed(2).replace('.', ',')}%`;
+
+/** O que `to` exige para assinar com `from`. Quem propõe já decidiu por si. */
 export function accepts(s: DipCtx, to: Country, from: Country, kind: PactKind, power?: Map<number, number>, g?: Gravity): Unlock {
-  const calm = hostilityOf(s.world, to.id, from.id) >= 0.25 && 'hostilidade abaixo de 0,25';
-  if (kind === 'ally') return unlock([ideoDistance(to, from) > 0.15 && 'governos de ideologia próxima', calm, !commonThreat(s, to, from, power) && 'uma ameaça comum aos dois']);
-  const { dep, idx } = g ?? gravity(s);
-  return unlock([ideoDistance(to, from) > 0.12 && 'governos de ideologia próxima', calm, dep[idx[to.id]][idx[from.id]] < 0.04 && 'comércio com você ≥ 4% do PIB dele', to.econ.merc >= 0.85 && 'mercantilismo dele abaixo de 0,85']);
+  if (kind === 'ally')
+    return unlock([ideoDistance(to, from) > 0.15 && 'governos de ideologia próxima', hostilityOf(s.world, to.id, from.id) >= 0.25 && 'hostilidade abaixo de 0,25', !commonThreat(s, to, from, power) && 'uma ameaça comum aos dois']);
+  const gain = ftaGain(g ?? gravity(s), to, from), need = ftaNeed(s.world, to, from);
+  return unlock([gain < need && `ganho comercial de ${pctOf(need)} do PIB dele (hoje ${pctOf(gain)})`]);
+}
+
+/** Assinar (1) ou romper (−1) um acordo de comércio: um desfaz o outro. Com um rival é só negócio, e a relação não muda. */
+function tradeMood(w: World, a: Country, b: Country, way: 1 | -1) {
+  for (const c of [a, b]) shock(c, { GC: 0.02 * way, EA: -0.02 * way });
+  if (isRival(w, a.id, b.id)) return;
+  addHostility(w, a.id, b.id, -0.05 * way);
+  addHostility(w, b.id, a.id, -0.05 * way);
 }
 
 const feed = (s: GameState, a: number, b: number) => a === s.playerId || b === s.playerId;
@@ -160,7 +182,7 @@ export function endPact(s: GameState, a: Country, b: Country, kind: PactKind, br
     const betrayal = broken || (s.tickIndex - p.since < YOUNG && ideoDistance(a, b) < RUPTURE);
     addHostility(w, b.id, a.id, betrayal ? 0.35 : 0.12);
     if (betrayal) a.phiCred = clip(a.phiCred - 0.03);
-  }
+  } else tradeMood(w, a, b, -1);
   logEvent(s, { t: s.tickIndex, c: a.id, other: b.id, kind: 'pact', pact: kind, ended: true }, feed(s, a.id, b.id));
 }
 
@@ -168,9 +190,8 @@ export function endPact(s: GameState, a: Country, b: Country, kind: PactKind, br
 export function signPact(s: GameState, a: Country, b: Country, kind: PactKind) {
   const w = s.world, t = s.tickIndex;
   w.dip.pacts.push({ a: Math.min(a.id, b.id), b: Math.max(a.id, b.id), kind, since: t });
-  for (const c of kind === 'fta' ? [a, b] : []) shock(c, { GC: 0.04, EA: -0.04 });
-  addHostility(w, a.id, b.id, -0.15);
-  addHostility(w, b.id, a.id, -0.15);
+  if (kind === 'fta') tradeMood(w, a, b, 1);
+  else addHostility(w, a.id, b.id, -0.15), addHostility(w, b.id, a.id, -0.15);
   logEvent(s, { t, c: a.id, other: b.id, kind: 'pact', pact: kind }, feed(s, a.id, b.id));
 }
 
@@ -193,7 +214,6 @@ export function doDip(s: GameState, fromId: number, toId: number, action: DipAct
       endPact(s, a, b, action === 'breakAlly' ? 'ally' : 'fta');
       return true;
     case 'rival':
-      endPact(s, a, b, 'fta');
       w.dip.rivals.push([Math.min(fromId, toId), Math.max(fromId, toId)]);
       addHostility(w, fromId, toId, 0.25);
       addHostility(w, toId, fromId, 0.25);

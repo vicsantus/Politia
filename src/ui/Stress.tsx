@@ -1,3 +1,4 @@
+import { moneyless } from '../engine/economy/planned.ts';
 import { pressure } from '../engine/economy/sfc.ts';
 import { censored, seenPol } from '../engine/observed.ts';
 import { SUDDEN_STOP } from '../engine/systems/crises.ts';
@@ -19,9 +20,10 @@ export function stressRows({ seed, clock, c }: Pick<PlayerView, 'seed' | 'clock'
     const parts = blind ? undefined : (['mass', 'elite', 'state'] as const).map((key): Row => ({ key, v: p.psi[key], shown: n2(p.psi[key]), warn: 0.45, danger: 0.6 }));
     rows.push({ key: 'psi', v: guess.value, shown: n2(guess.value), warn: 0.45, danger: 0.6, parts, ...(blind && { note: band('psi', guess) }) });
   }
-  rows.push({ key: 'banks', v: c.sfc.stress, shown: of100(c.sfc.stress), warn: 0.05, danger: 0.25 });
+  const cash = !moneyless(c); // sem dinheiro não há banco para quebrar nem juro para apertar o Tesouro
+  if (cash) rows.push({ key: 'banks', v: c.sfc.stress, shown: of100(c.sfc.stress), warn: 0.05, danger: 0.25 });
   if (sovereign(c)) rows.push({ key: 'currency', v: pressure(c), shown: of100(pressure(c)), warn: SUDDEN_STOP / 200, danger: SUDDEN_STOP / 100 });
-  rows.push({ key: 'debt', v: serviceShare(c), shown: `${of100(serviceShare(c))}%`, warn: TALKS_AT, danger: 0.45 });
+  if (cash) rows.push({ key: 'debt', v: serviceShare(c), shown: `${of100(serviceShare(c))}%`, warn: TALKS_AT, danger: 0.45 });
   if (c.era >= 3) rows.push({ key: 'unrest', v: c.mon.unrest, shown: of100(c.mon.unrest), warn: 0.2, danger: 0.4 });
   if (inAnyWar(c) || c.mil.ww >= 0.005) rows.push({ key: 'war', v: c.mil.ww, shown: `${of100(c.mil.ww)}%`, warn: 0.4, danger: 0.75 });
   return rows;

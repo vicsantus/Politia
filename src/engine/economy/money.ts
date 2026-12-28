@@ -78,6 +78,14 @@ export function quarterMoney(w: World, c: Country, deficit: number, rationed: bo
   m.stance += 0.06 * (deficit - m.stance);
   if (c.era >= 3) lag(m.kg, works(c), LAG.kg), lag(m.hc, people(g, c), LAG.hc);
   m.nairu += (f.u > m.nairu ? 0.04 : 0.012) * (f.u - m.nairu); // doc 1: o desemprego longo vira permanente, e volta 3 vezes mais devagar
+  if (moneyless(c)) {
+    // Sem preços não há inflação, e a dívida que sobra é de fora: nada a corrói nem a engorda
+    m.pi = 0;
+    m.trend -= TREND * m.trend;
+    m.pfx += 0.1 * (0.6 * (1 - dls(c)) - m.pfx);
+    m.tight = [0, 0];
+    return;
+  }
   if (!live(c)) {
     // Metal: os preços acompanham a safra e o ciclo e voltam. Só a tela lê
     m.pi += 0.5 * (0.25 * f.gap + (0.1 * (1 - c.econ.harvest) * c.econ.yAgr) / gdp(c) - m.pi);
@@ -92,8 +100,8 @@ export function quarterMoney(w: World, c: Country, deficit: number, rationed: bo
   if (c.econ.plan) {
     // Preço tabelado: a inflação some da etiqueta e aparece na fila e no câmbio paralelo. No preço duplo ela volta com a parte livre
     const w = c.econ.way!, free = marketShare(c);
-    m.pi += 0.3 * ((moneyless(c) ? 0 : 0.01 + 0.08 * free) - m.pi);
-    m.pfx += 0.1 * ((moneyless(c) ? 0.6 * (1 - dls(c)) : Math.min(2, (0.8 * w.short) / w.short0) * (1 - free)) - m.pfx);
+    m.pi += 0.3 * (0.01 + 0.08 * free - m.pi);
+    m.pfx += 0.1 * (Math.min(2, (0.8 * w.short) / w.short0) * (1 - free) - m.pfx);
   } else m.pi += (1 - inertia) * (expected(c) - m.pi) + (SLOPE * (high ? STEEP : 1) * f.gap - SLACK * (f.u - m.nairu) + (PRINT * printed(c, deficit, rationed)) / 100 - RESOLVE * m.tight[1] + wagePush(c)) / 4;
 
   // Câmbio real: o flutuante segue a conta externa e o juro; o fixo encarece com a inflação que passa da de fora
@@ -119,7 +127,7 @@ function move(c: Country, d: number) {
   const m = c.mon, was = m.reer;
   m.reer = clip(m.reer + d, 0.5, 2);
   const fall = Math.max(0, (was - m.reer) / was);
-  m.pi += PASS * fall;
+  if (!moneyless(c)) m.pi += PASS * fall;
   c.debtPct *= 1 + m.fx * fall;
 }
 /** Maxidesvalorização de uma vez, em fração (crises). */

@@ -7,7 +7,7 @@ import { signals } from '../economy/adapter.ts';
 import { capability, tide } from '../economy/eras.ts';
 import { live } from '../economy/money.ts';
 import { planKY, stagnant } from '../economy/plan.ts';
-import { dls, eroi, saturation, SCISSORS } from '../economy/planned.ts';
+import { CASH, dls, eroi, moneyless, saturation, SCISSORS } from '../economy/planned.ts';
 import { reserveGoal } from '../economy/sfc.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
@@ -74,8 +74,9 @@ function applyOption(s: GameState, c: Country, id: CrisisId, k: number, trigger:
   if (o.psi) psiShock(c, o.psi);
   if (o.debt) adjustDebt(c, o.debt);
   if (o.decree) decree(s, c, o.decree, false, true);
-  if (o.bread) c.policy.subsidy = true;
+  if (o.bread && !moneyless(c)) c.policy.subsidy = true;
   o.act?.(s, c, trigger);
+  if (moneyless(c)) (c.mon.pi = 0), CASH.forEach((k) => (c.policy.rates[k] = 0)); // a carta é a mesma de quem usa dinheiro: aqui não há tarifa, aposentadoria nem preço para ela mexer
   if (!c.alive) return logEvent(s, { t: s.tickIndex, c: c.id, kind: 'crisis', crisis: id, option: k }, c.id === s.playerId); // a paz aceita acabou com o país
   if (id === 'bankingCrisis' || id === 'suddenStop') contagion(s, c);
   if (c.pol) syncRegime(s, c);
@@ -132,7 +133,8 @@ export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
   const open = (id: CrisisId, trigger: Record<string, number>) => openCrisis(s, c, id, trigger, r);
   const svc = m.fiscalStress / 100;
   // Acima de 80% a crise fiscal ignora o cooldown: sempre há saída (calote de emergência)
-  if ((ready('crownFiscal') || svc > 0.8) && ((svc > 0.45 && c.phiCred < 0.4) || svc > 0.6)) return open('crownFiscal', { svc: 100 * svc, phi: c.phiCred });
+  const cash = !moneyless(c); // o que é crise de dinheiro não abre sem ele. A parada súbita fica: lá fora ainda se paga em moeda
+  if (cash && (ready('crownFiscal') || svc > 0.8) && ((svc > 0.45 && c.phiCred < 0.4) || svc > 0.6)) return open('crownFiscal', { svc: 100 * svc, phi: c.phiCred });
   if (inWar(c)) {
     // A5: o cansaço, ou menos comida por safra ruim, terra arrasada e braços em armas, somados
     const { ww, mob, warDmg } = c.mil, food = 1 - Math.min(1, c.econ.harvest) * (1 - warDmg) * (1 - 0.85 * mob) ** 0.65;
@@ -141,7 +143,7 @@ export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
       if (ww >= 0.8 && c.soc.minority >= 0.25 && p.groups.GER.loy < 0.35 && r.next() < 0.35) breakAway(s, c, r);
       return open('rearCollapse', { ww: 100 * ww, food: 100 * food });
     }
-    if (ready('warDebtSpiral') && c.debtPct > 130 && c.phiCred < 0.5) return open('warDebtSpiral', { debt: c.debtPct, phi: c.phiCred });
+    if (cash && ready('warDebtSpiral') && c.debtPct > 130 && c.phiCred < 0.5) return open('warDebtSpiral', { debt: c.debtPct, phi: c.phiCred });
   }
   // Doc 1 (Basileia III) e A2: crédito 10 p.p. acima da tendência, ou 2 p.p. com o produto caindo
   const x = c.sfc, creditGap = x.credit - x.trend;
@@ -160,7 +162,7 @@ export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
     if (ready('stagflation') && c.era >= 3 && money.pi > 0.07 && x.gap < -0.008 && x.u > money.nairu + 0.005) return open('stagflation', { pi: 100 * money.pi, unemp: 100 * x.u });
   }
   const rho = s.world.global.globalMetallicRatio;
-  if (ready('gresham') && c.currency === 'BIM' && Math.abs(rho - f.legalRatio) > 0.5) return open('gresham', { mkt: rho, legal: f.legalRatio });
+  if (cash && ready('gresham') && c.currency === 'BIM' && Math.abs(rho - f.legalRatio) > 0.5) return open('gresham', { mkt: rho, legal: f.legalRatio });
   // Doc 3 §1: jovens em 25% dos adultos, sem trabalho e na cidade
   const young = youthShare(c);
   if (ready('youthRevolt') && c.demo.urban >= 0.15 && young >= 0.25 && m.unemployment >= 15) return open('youthRevolt', { young: 100 * young, unemp: m.unemployment });
@@ -201,7 +203,7 @@ export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
   const harvest = 0.6 + (0.6 * m.harvest) / 100;
   if (ready('subsistence') && harvest < 0.8 && c.wageRatio < 1) return open('subsistence', { harvest, wr: c.wageRatio });
   const rise = f.revHist[2] - f.revHist[0];
-  if (ready('fiscalRevolt') && !inWar(c) && rise > 2.5 && f.lAdm < 0.4 && c.axes.leg < 0.5) return open('fiscalRevolt', { rise, lAdm: f.lAdm, leg: c.axes.leg });
+  if (cash && ready('fiscalRevolt') && !inWar(c) && rise > 2.5 && f.lAdm < 0.4 && c.axes.leg < 0.5) return open('fiscalRevolt', { rise, lAdm: f.lAdm, leg: c.axes.leg });
   const h = c.econ.hist, dTheta = h[3][0] - h[2][0], dWage = h[3][1] / h[0][1] - 1;
   if (ready('luddite') && dTheta >= LUDDITE && dWage <= 0.03) return open('luddite', { rise: 100 * dTheta, wage: 100 * dWage });
   if (ready('company') && m.company > 60 && c.econ.companyLoss >= 3) return open('company', { comp: m.company / 100, years: c.econ.companyLoss });
@@ -209,7 +211,7 @@ export function checkCrises(s: GameState, c: Country, r: Rng, abroad?: Abroad) {
     return open('corruptionScandal', { iq: f.iq, cens: censorship });
   const rel = c.gdpPerCap / s.world.global.yFrontier, take = treasury(c);
   if (ready('middleIncome') && s.world.global.front >= 4.5 && c.era >= 2 && c.era <= 4 && rel > 0.15 && rel < 0.4 && capability(c) < 0.85 && r.next() < 0.05) return open('middleIncome', { rel: 100 * rel, literacy: 100 * c.demo.literacy });
-  if (ready('informalSpiral') && s.world.global.conference >= 0 && c.era >= 1 && take < 13 && money.informal > 0.38 && r.next() < 0.1) return open('informalSpiral', { informal: 100 * money.informal, take });
+  if (cash && ready('informalSpiral') && s.world.global.conference >= 0 && c.era >= 1 && take < 13 && money.informal > 0.38 && r.next() < 0.1) return open('informalSpiral', { informal: 100 * money.informal, take });
   // Doc 5 e doc 3, só com o mundo na Era 3 em diante: antes, mudariam o que já está calibrado
   const g = s.world.global, front = g.front;
   if (front >= 3) {

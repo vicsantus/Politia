@@ -14,7 +14,7 @@
 // v15: Eras 3 a 6, adaptações, educação das meninas e conferência mundial (Fase 6a)
 // v16: inflação, câmbio, Bretton Woods, impostos modernos, gasto social e regulação do trabalho (Fase 6b)
 // v19: transição socialista, COMECON e o que cada país aprende com as próprias decisões (Fase 8a)
-export const SCHEMA_VERSION = 19;
+export const SCHEMA_VERSION = 20;
 
 /** Cenário de partida: a campanha de 1771 e o mundo de 1950. */
 export type Scenario = '1771' | '1950';
@@ -148,9 +148,15 @@ export type LegacyId = 'industry' | 'abolition' | 'hegemony' | 'democracy' | 'st
 /** Marcos do país do jogador, e o que é preciso lembrar para dá-los. */
 export interface Legacy { got: { id: LegacyId; year: number }[]; slaves: boolean; demSince: number; storm: number; comSince: number }
 
+export interface Group {
+  w: number; // peso (soma 1)
+  loy: number; // lealdade 0–1
+  calm: number; // mágoa a que já se acostumou, 0–0,45
+  sore: number; // mágoa do mês anterior: o que passa dela é golpe novo
+}
 export interface Politics {
   leader: Leader;
-  groups: Record<GroupId, { w: number; loy: number }>; // peso (soma 1) e lealdade 0–1
+  groups: Record<GroupId, Group>;
   coalition: GroupId[]; // coalizão dominante (B3.1)
   psi: { v: number; mass: number; elite: number; state: number; shock: number }; // Ψ e componentes; shock decai
   crisis: Crisis | null; // só fica pendente no país do jogador

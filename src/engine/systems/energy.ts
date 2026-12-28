@@ -2,6 +2,7 @@
 // Nada disto existe antes da Era 4 do mundo. Equações e design: docs/pesquisa/equacoes/moderna-6d.md.
 import { CALM, CARTEL, demand, thirst } from '../economy/oil.ts';
 import { applyTfp, gdp } from '../economy/organic.ts';
+import { moneyless } from '../economy/planned.ts';
 import { logEvent } from '../events.ts';
 import type { Rng } from '../rng.ts';
 import type { Country, GameState, World } from '../types.ts';
@@ -75,7 +76,7 @@ export function cutSupply(s: GameState, by: Country | undefined, r: Rng) {
     const dry = thirst(c);
     if (by && by !== c && dry > 0.3) addHostility(w, c.id, by.id, 0.25);
     if (dry < 0.35) continue;
-    c.mon.pi += 0.05 * dry * (c.currency === 'MET' || c.currency === 'BIM' ? 0 : 1);
+    if (!moneyless(c)) c.mon.pi += 0.05 * dry * (c.currency === 'MET' || c.currency === 'BIM' ? 0 : 1);
     c.sfc.norm += 2 * dry; // a conta do combustível tira demanda do resto
     if (c.id !== s.playerId || !crisisOf(c)) openCrisis(s, c, 'energyShock', { price: g.oil, dep: 100 * dry }, r);
   }

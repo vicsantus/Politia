@@ -8,15 +8,17 @@ import { newGame1950 } from '../src/engine/gen/world1950.ts';
 import { newGame1771 } from '../src/engine/gen/world1771.ts';
 import { deserialize, serialize } from '../src/engine/save.ts';
 import { joinComecon, members, yearComecon } from '../src/engine/systems/comecon.ts';
-import { resolveCrisis } from '../src/engine/systems/crises.ts';
+import { checkCrises, openCrisis, resolveCrisis } from '../src/engine/systems/crises.ts';
+import { terms } from '../src/engine/systems/groups.ts';
+import { mulberry32 } from '../src/engine/rng.ts';
 import { agencyOf, decree, enactDue } from '../src/engine/systems/policy.ts';
-import { spending, treasury } from '../src/engine/systems/state.ts';
+import { adjustDebt, collect, domesticBudget, rationed, spending, treasury } from '../src/engine/systems/state.ts';
 import { gravity } from '../src/engine/systems/trade.ts';
 import { nextStep, readiness } from '../src/engine/systems/ways.ts';
 import { step } from '../src/engine/tick.ts';
 import { SCHEMA_VERSION, type Country, type DecreeId, type GameEvent, type GameState } from '../src/engine/types.ts';
 import { available } from '../src/engine/unlock.ts';
-import { keepPeace, stripWays } from './helpers.ts';
+import { keepPeace, stripConformity, stripWays } from './helpers.ts';
 
 /** Mundo de 1950 em paz, com o jogador na superpotência planificada ou num país de mercado industrial. */
 const world = (kind: 'superPlano' | 'ocidental', seed = 5) => {
@@ -165,7 +167,7 @@ describe('fases 3 e 4', () => {
     expect(c.phiCred).toBeCloseTo(Math.max(0, phi - 0.25), 9);
     for (const k of ['vat', 'income', 'transfers', 'jobless'] as const) expect([c.policy.rates[k], available(s, c, k).ok]).toEqual([0, false]);
     expect(treasury(c)).toBeGreaterThan(40);
-    expect(Math.abs(spending(c) - treasury(c))).toBeLessThan(25);
+    expect(spending(c)).toBe(treasury(c));
     expect([c.policy.rates.farmQuota, primitive(c)]).toEqual([0, 1]);
     ideal(c);
     expect(readiness(s, c, 'abolishMoney')).toMatchObject({ missing: [], cut: 0 });
@@ -227,6 +229,124 @@ describe('fases 3 e 4', () => {
   });
 });
 
+describe('orçamento do trabalho', () => {
+  /** Superpotência planificada que acaba de abolir o dinheiro, com dívida e déficit. */
+  const vouchers = (seed = 5) => {
+    const { s, c } = world('superPlano', seed);
+    run(s, 12, () => { c.pol!.crisis = null; });
+    c.debtPct = 40;
+    setPhase(s, c, 3);
+    return { s, c };
+  };
+  const calm = (c: Country) => () => { c.pol!.crisis = null; };
+
+  it('dez anos sem dinheiro: a conta fecha todo mês, a dívida de fora só cai, e não há soldo atrasado nem inflação', () => {
+    const { s, c } = vouchers();
+    // Em valor: a fração do PIB sobe quando a safra derruba o PIB
+    const owed = () => c.debtPct * gdp(c);
+    let debt = owed();
+    expect(c.debtPct).toBeLessThan(40);
+    for (let m = 0; m < 120; m++) {
+      if (m === 30) s.world.global.oil = 2.5;
+      calm(c)();
+      step(s, []);
+      expect(spending(c)).toBe(treasury(c));
+      expect(owed()).toBeLessThanOrEqual(debt * (1 + 1e-9));
+      expect([c.sfc.cash, rationed(s, c)]).toEqual([0, false]);
+      expect(terms(s, c, 'FA').filter(([k, v]) => (k === 'arrears' || k === 'service') && v)).toEqual([]);
+      debt = owed();
+    }
+    expect(c.mon.pi).toBe(0);
+    expect(c.debtPct).toBeLessThan(8);
+    expect(c.pol!.groups.FA.loy).toBeGreaterThan(0.5);
+  });
+
+  it('mais exército sai do investimento, e o que passa das deduções vira escassez', () => {
+    const end = (army: number) => {
+      const { s, c } = vouchers();
+      const k0 = c.econ.plan!.k;
+      run(s, 60, () => (calm(c)(), (c.policy.rates.army = army)));
+      return { plan: c.fiscal.spending.plan, k: c.econ.plan!.k / k0, short: c.econ.way!.short };
+    };
+    const low = end(4), high = end(14), far = end(60);
+    expect(high.plan).toBeLessThan(low.plan - 8);
+    expect(high.k).toBeLessThan(low.k);
+    expect(far.plan).toBe(0);
+    expect(far.short).toBeGreaterThan(high.short + 0.05);
+    expect(far.k).toBeGreaterThan(0.1);
+  });
+
+  it('guerra sem dinheiro custa trabalho, e não recessão, imposto nem emissão', () => {
+    const { s, c } = vouchers();
+    c.mil.finance = 'fiat';
+    c.fiscal.spending.campaign = 20;
+    c.fiscal.spending.reparations = 3;
+    const { T, G } = domesticBudget(c);
+    expect(T).toBe(G);
+    expect(spending(c)).toBe(treasury(c));
+    const { c: peace } = vouchers();
+    c.mil.ws = -10, c.mil.mob = 0.05;
+    collect(s, c);
+    expect(c.fiscal.spending.campaign).toBeGreaterThan(5);
+    expect(c.fiscal.spending.plan).toBeLessThan(peace.fiscal.spending.plan);
+    const cost = c.fiscal.spending.campaign;
+    c.mil.finance = 'bonds';
+    collect(s, c);
+    expect(c.fiscal.spending.campaign).toBe(cost);
+  });
+
+  it('gasto avulso sai do capital do plano, sem dívida e sem zerá-lo', () => {
+    const { c } = vouchers(), { k, k0 } = c.econ.plan!, debt = c.debtPct;
+    adjustDebt(c, 4);
+    expect([c.econ.plan!.k < k, c.debtPct]).toEqual([true, debt]);
+    adjustDebt(c, 1e6);
+    expect(c.econ.plan!.k).toBeCloseTo(0.1 * k0, 9);
+  });
+
+  it('crise de dinheiro não abre, e nenhuma opção traz imposto ou inflação de volta', () => {
+    const { s, c } = vouchers();
+    Object.assign(c.fiscal, { revHist: [10, 12, 20], lAdm: 0.2 }), (c.axes.leg = 0.2), (c.phiCred = 0.1), (c.debtPct = 300);
+    c.pol!.cooldown = {};
+    s.month = 1;
+    for (let k = 0; k < 40; k++) {
+      checkCrises(s, c, mulberry32(k));
+      expect(['crownFiscal', 'warDebtSpiral', 'fiscalRevolt', 'informalSpiral', 'gresham', 'bondVigilantes']).not.toContain(c.pol!.crisis?.id);
+      c.pol!.crisis = null;
+    }
+    for (const id of ['demographicWinter', 'generalStrike', 'energyShock'] as const) {
+      openCrisis(s, c, id, { price: 2, dep: 80, unemp: 12, pi: 9, tfr: 1.2, old: 30, loy: 0.3 }, mulberry32(1));
+      for (let k = 0; c.pol!.crisis && k < 5; k++) resolveCrisis(s, k);
+      expect([c.policy.rates.transfers, c.policy.rates.customs, c.mon.pi]).toEqual([0, 0, 0]);
+    }
+  });
+
+  it('entrar e sair não mexe no ciclo, e a fiscalização e o salário mínimo voltam com os impostos', () => {
+    for (const back of [(s: GameState, c: Country) => setPhase(s, c, 2), (s: GameState, c: Country) => takeExit(s, c, 'dual'), leaveWay]) {
+      const { s, c } = world('superPlano');
+      run(s, 12, () => { c.pol!.crisis = null; });
+      Object.assign(c.policy.rates, { audit: 0.3, minWage: 45 });
+      setPhase(s, c, 3);
+      expect([c.policy.rates.audit, c.policy.rates.minWage]).toEqual([0, 0]);
+      const u = c.sfc.u, worst = (x: GameState, o: Country, months: number) => {
+        const start = o.sfc.gap;
+        let gap = 0;
+        run(x, months, () => { o.pol!.crisis = null; gap = Math.min(gap, o.sfc.gap - start); });
+        return gap;
+      };
+      expect(worst(s, c, 12)).toBeGreaterThan(-0.03);
+      expect(c.sfc.u).toBeLessThan(u + 0.02);
+      back(s, c);
+      expect([c.policy.rates.audit, c.policy.rates.minWage]).toEqual([0.3, 45]);
+      // A saída tem o seu próprio custo: ele é o mesmo de quem a abre com o dinheiro ainda em uso
+      const { s: s2, c: c2 } = world('superPlano');
+      c2.policy.rates.audit = 0.3;
+      run(s2, 24, () => { c2.pol!.crisis = null; });
+      back(s2, c2);
+      expect(worst(s, c, 6)).toBeGreaterThan(worst(s2, c2, 6) - 0.03);
+    }
+  });
+});
+
 describe('saídas', () => {
   it('autogestão: sem plano, com inflação livre; os vícios vêm depois dos anos bons', () => {
     const { s, c } = world('superPlano');
@@ -250,6 +370,18 @@ describe('saídas', () => {
     delete eventHook.on;
     expect([c.econ.way, c.econ.plan]).toEqual([null, null]);
     expect(log.some((e) => e.kind === 'way' && e.c === c.id && e.ended && e.ok)).toBe(true);
+  });
+
+  it('abrir o preço duplo ou a autogestão não é recessão: só a conta do Estado mudou de regra', () => {
+    for (const exit of ['dual', 'self'] as const) {
+      const { s, c } = world('superPlano');
+      run(s, 12, () => { c.pol!.crisis = null; });
+      const start = c.sfc.gap;
+      let gap = 0;
+      takeExit(s, c, exit);
+      run(s, 12, () => { c.pol!.crisis = null; gap = Math.min(gap, c.sfc.gap - start); });
+      expect(gap, exit).toBeGreaterThan(-0.03);
+    }
   });
 
   it('largar o plano com dinheiro represado solta a inflação', () => {
@@ -336,6 +468,26 @@ describe('estado, tela e save v19', () => {
       });
       run(m, 6);
     }
+  });
+
+  it('um save v19 sem dinheiro perde a dívida que o déficit inventou, e segue sem recessão', () => {
+    const { s, c } = world('superPlano');
+    run(s, 12, () => { c.pol!.crisis = null; });
+    c.policy.rates.audit = 0.3;
+    setPhase(s, c, 3);
+    // Como a v19 deixava: dívida de dez anos de déficit, caixa, pão subsidiado e fiscalização ainda ligada
+    const old = stripConformity(JSON.parse(serialize(s))), o = old.world.countries[c.id];
+    old.schemaVersion = 19;
+    Object.assign(o, { debtPct: 106 }), (o.sfc.cash = 3), (o.sfc.norm -= 16), (o.mon.pi = 0.01), (o.policy.subsidy = true), (o.mil.finance = 'fiat'), (o.policy.rates.audit = 0.3), (o.policy.rates.minWage = 45);
+    delete o.econ.way.shelf.audit, delete o.econ.way.shelf.minWage;
+    const m = deserialize(JSON.stringify(old)), d = m.world.countries[c.id];
+    expect(m.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(d.debtPct).toBeCloseTo(40 * d.mon.fx, 9);
+    expect([d.sfc.cash, d.mon.pi, d.policy.subsidy, d.mil.finance, d.policy.rates.audit, d.econ.way!.shelf!.audit]).toEqual([0, 0, false, 'bonds', 0, 0.3]);
+    expect([d.policy.rates.minWage, d.econ.way!.shelf!.minWage]).toEqual([0, 45]);
+    for (const x of m.world.countries) for (const g of Object.values(x.pol?.groups ?? {})) expect([g.calm, g.sore]).toEqual([0, 0]);
+    run(m, 6, () => { d.pol!.crisis = null; });
+    expect(Math.abs(d.sfc.gap)).toBeLessThan(0.03);
   });
 
   it('ida e volta do save e repetição dão o mesmo mundo', () => {

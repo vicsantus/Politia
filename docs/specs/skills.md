@@ -140,7 +140,7 @@ Metas: democracia; autonomia regional ou escolas ≥ 0,2% do PIB.
 | Grande coalizão | 3 | Fundos regionais | `veto`, `trust` |
 | Mercado comum | 3 | Economia social | `trade`, `tfp` |
 
-### Comunismo Leninista
+### Leninismo
 
 Metas: estado de partido único; indústria ≥ 20% do trabalho.
 

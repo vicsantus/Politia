@@ -92,6 +92,8 @@ O calote de um soberano raciona o crédito por **10 anos** (meio da faixa de 8�
 - a outra metade são **atrasos**: soldos e fornecedores não pagos, que não viram dívida. Eles são derivados ($0{,}5\cdot\text{déficit}$) e não ficam no estado;
 - os atrasos derrubam a meta da FA (`grupos.md`), e a IA não sobe o exército (`ia-minima.md`).
 
+Sem dinheiro (fases 3 e 4 da transição, `transicao-8a.md`), não há déficit, dívida nova nem atraso: o prazo segue contando e só vale se o dinheiro voltar.
+
 Sem isso, impérios continentais e reinos agrários caíam numa armadilha: terra travada em 5% sem cadastro, excise travada, exército no piso e $r_{\text{sov}}$ de ~12,5% depois do calote. O déficit era só de juros, a dívida virava bola de neve e a crise fiscal da Coroa reabria a cada fim de cooldown (3,5 por soberano em 50 anos; um país chegava a 30).
 
 - shortcut: dependências e fronteiras seguem com o calote automático, sem racionamento. Na guerra de independência ele espera a paz.
